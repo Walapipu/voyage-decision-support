@@ -8,7 +8,6 @@ from voyage.assets import brand_logo_uri
 from voyage.data import load_tables, index
 from voyage.market import offer_table, quote_table
 from voyage.dashboard_data import dashboard_case, candidates_case, suggested_lift
-from voyage.decision import OBJECTIVES
 from voyage.voyages_view import voyages_page, apply_suggested_lift, lift_edited, ranking_basis_changed
 from voyage.dashboard import (apply_theme, heading, voyage_summary, comparison_table, economics, timeline, result_frame)
 from voyage.plan import build_plan, plan_summary
@@ -19,6 +18,7 @@ from voyage.policy import load_policy, conventions
 from voyage.openrouter import load_settings
 from voyage.report import analytics_report
 from voyage.ui import render_evidence
+from voyage.analytics_data import ranking_lift
 from voyage.analytics_view import analytics_page
 from voyage.profile import toggle_theme, profile_menu
 from voyage.tour import tour
@@ -60,6 +60,8 @@ if st.session_state.pop("suggest_lift", False):
 def reset_lift():
     # A new cargo starts at the ranking's suggested lift; the lift box stays editable.
     apply_suggested_lift()
+    if st.session_state.get("page") == "Analytics":
+        st.session_state.an_basis = "selected" if st.session_state.selected_lift else "best"
     # A cargo picked in the top bar ends any Voyages search in progress.
     st.session_state.voyage_port = st.session_state.voyage_query = None
 
@@ -369,10 +371,12 @@ with st.container(key={"Overview": "home", "AI Assistant": "assistant_page"}.get
     elif page == "Analytics":
         cargo_id = st.session_state.selected_cargo
         objective = st.session_state.get("ranking_objective", "contribution")
-        optimise = not lift_selected or st.session_state.get("optimise_rank_lift", False)
+        basis = st.session_state.get("an_basis") or ("selected" if lift_selected else "best")
+        if basis == "selected" and not lift_selected:
+            basis = "best"
+        lift = ranking_lift(cargo_id, basis, st.session_state.selected_lift) if cargo_id else None
         analytics = case
-        if cargo_id and (analytics is None or optimise or objective != "contribution"):
-            lift = None if optimise else st.session_state.selected_lift
+        if cargo_id and (case is None or lift != st.session_state.selected_lift or objective != "contribution"):
             analytics = dashboard_case(cargo_id, lift, st.session_state.price_period,
                                        st.session_state.selected_vessel, objective=objective)
 
@@ -389,19 +393,12 @@ with st.container(key={"Overview": "home", "AI Assistant": "assistant_page"}.get
         def ranking_panel():
             with st.expander("Rank the selected cargo", expanded=bool(analytics), key="an_ranking"):
                 if analytics is None:
-                    st.caption("Select a committed cargo to rank vessels.")
+                    st.caption("Select a cargo to rank vessels.")
                     return
-                objective_col, lift_col = st.columns(2)
-                objective_col.selectbox("Ranking objective", list(OBJECTIVES), format_func=lambda key: OBJECTIVES[key][1],
-                                        key="ranking_objective", on_change=ranking_basis_changed)
-                if lift_selected:
-                    lift_col.checkbox("Optimise lift within cargo tolerance", key="optimise_rank_lift")
-                else:
-                    lift_col.caption("No lift selected. The ranking searches the cargo tolerance.")
                 render_evidence([{"tool": "compare_vessels", "result": analytics["comparison"]}],
                                 key_prefix="cargo_ranking", compact=True)
 
-        analytics_page(report_button, ranking_panel)
+        analytics_page(report_button, ranking_panel, basis, objective, ranking_basis_changed)
 
     elif page == "Reports" and not case:
         heading(page)

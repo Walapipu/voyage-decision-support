@@ -701,9 +701,9 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 
 /* Analytics dashboard */
 .st-key-an_filters{flex-wrap:wrap!important;gap:8px 16px!important;padding:2px 0 4px;}
-.st-key-an_filters>div{width:auto!important;flex:0 0 auto!important;}
+.st-key-an_filters>div{width:auto!important;max-width:100%;flex:0 1 auto!important;min-width:0;}
 .st-key-an_filters label p{font-size:12px!important;color:var(--text2)!important;}
-[class*="st-key-an_"] [data-testid="stPlotlyChart"]{margin-top:-4px;}
+[class*="st-key-an_"] [data-testid="stPlotlyChart"]{margin-top:0;}
 .st-key-an_row1 [data-testid="stColumn"]>div,.st-key-an_row2 [data-testid="stColumn"]>div,.st-key-an_row3 [data-testid="stColumn"]>div{height:100%;}
 .st-key-an_heat,.st-key-an_tce,.st-key-an_costs,.st-key-an_time,.st-key-an_months,.st-key-an_lift{height:100%;}
 .an-facts{display:flex;flex-direction:column;align-items:flex-start;gap:10px;}

@@ -13,6 +13,7 @@ from plotly.subplots import make_subplots
 
 from voyage.analysis import STAGES, STAGE_COLOURS
 from voyage.analytics_data import margin
+from voyage.decision import OBJECTIVES
 
 CHECKS = {"quantity": "lift", "laycan": "laycan", "deadweight": "deadweight", "draft": "draft",
           "fuel": "fuel", "port_draft": "port draft"}
@@ -45,7 +46,10 @@ def short(value):
 
 
 def failed(row):
-    return ", ".join(CHECKS.get(c, c) for c in row["failed_checks"])
+    checks = [CHECKS.get(c, c) for c in row["failed_checks"]]
+    if not row["ranking_eligible"]:
+        checks.extend("stress " + CHECKS.get(c, c) for c in row["stress_failed_checks"] if c not in row["failed_checks"])
+    return ", ".join(checks)
 
 
 def style(fig, dark, height):
@@ -63,10 +67,11 @@ def style(fig, dark, height):
 
 
 def _hover(row):
-    status = "Feasible" if row["feasible"] else "Fails: " + failed(row)
+    status = "Feasible" if row["ranking_eligible"] else "Fails: " + failed(row)
     m = margin(row)
     return (f"<b>{label(row)}</b> · {row['selected_lift_tonnes']:,.0f} t<br>{status}<br>"
             f"Contribution ${row['voyage_contribution_usd']:,.0f}" + (f" ({m:.1f}%)" if m is not None else "") +
+            f"<br>Stressed contribution ${row['stress_contribution_usd']:,.0f}"
             f"<br>TCE ${row['tce_usd_per_day']:,.0f}/day · {row['voyage_days']:.1f} days"
             f"<br>Laycan slack {row['laycan_slack_days']:+.1f} days · draft headroom {row['limiting_draft_margin_m']:.3f} m")
 
@@ -128,11 +133,13 @@ def _place_labels(xs, ys, width_px=420, height_px=230):
     return out
 
 
-def heatmap(rows, vessels, cargoes, focus, dark):
+def heatmap(rows, vessels, cargoes, focus, dark, objective="contribution"):
     """Contribution by vessel (rows) and cargo (columns). Infeasible cells stay empty and name the failed check."""
+    metric, metric_label, unit = OBJECTIVES[objective]
+    suffix = "/day" if unit == "USD/day" else ""
     c = ink(dark)
     cell = {(r["vessel_id"], r["cargo_id"]): r for r in rows}
-    values = [r["voyage_contribution_usd"] for r in rows if r["feasible"]]
+    values = [r[metric] for r in rows if r["ranking_eligible"]]
     low, high = (min(values), max(values)) if values else (0, 1)
     diverging = low < 0 < high
     scale = DIVERGING[dark] if diverging else SEQ[dark]
@@ -146,22 +153,23 @@ def heatmap(rows, vessels, cargoes, focus, dark):
         z.append([]), text.append([]), hover.append([])
         for cg in cargoes:
             r = cell.get((v, cg))
-            ok = r is not None and r["feasible"]
-            z[-1].append(r["voyage_contribution_usd"] if ok else None)
-            hover[-1].append(_hover(r) if r else "Not evaluated")
+            ok = r is not None and r["ranking_eligible"]
+            z[-1].append(r[metric] if ok else None)
+            hover[-1].append(f"{metric_label}: ${r[metric]:,.0f}{suffix}<br>" + _hover(r) if r else "Not evaluated")
             if r is None:
                 continue
             if ok:
-                t = (r["voyage_contribution_usd"] + span) / (2 * span) if diverging else (
-                    (r["voyage_contribution_usd"] - low) / (high - low) if high > low else .6)
+                t = (r[metric] + span) / (2 * span) if diverging else (
+                    (r[metric] - low) / (high - low) if high > low else .6)
                 rgb = _ramp_rgb(scale, t)
                 colour = "#0b0b0b" if _luma(rgb) > .32 else "#ffffff"
-                note = (f'<b>{short(r["voyage_contribution_usd"])}</b>' if compact else
-                        f'<b>{short(r["voyage_contribution_usd"])}</b><br>{short(r["tce_usd_per_day"])}/day · {r["selected_lift_tonnes"] / 1e3:,.1f}k t')
+                note = f"<b>{short(r[metric])}{suffix}</b>"
+                if not compact:
+                    note += f'<br>{r["selected_lift_tonnes"] / 1e3:,.1f}k t'
             else:
                 colour = c["muted"]
                 # Two checks per line, so long failure lists stay inside their own cell.
-                names = [CHECKS.get(k, k) for k in r["failed_checks"]]
+                names = failed(r).split(", ")
                 note = "✕" if compact else "✕ " + "<br>".join(", ".join(names[i:i + 2]) for i in range(0, len(names), 2))
             fig.add_annotation(x=cg, y=v, text=note, showarrow=False, font=dict(size=10 if compact else 11, color=colour))
     fig.add_trace(go.Heatmap(z=z, x=cargoes, y=vessels, customdata=hover, hovertemplate="%{customdata}<extra></extra>",
@@ -169,12 +177,12 @@ def heatmap(rows, vessels, cargoes, focus, dark):
                              zmid=0 if diverging else None, zmin=None if diverging else low, zmax=None if diverging else high,
                              xgap=3, ygap=3, hoverongaps=False,
                              colorbar=dict(thickness=8, len=.9, outlinewidth=0, tickprefix="$", tickformat="~s",
-                                           tickfont=dict(size=10, color=c["muted"]), title=dict(text="", side="right"))))
+                                           tickfont=dict(size=10, color=c["muted"]), title=dict(text=unit, side="top"))))
     # Infeasible cells: a neutral tile under the empty heat cell, so "no value" reads as a surface, not a colour.
     for v in vessels:
         for cg in cargoes:
             r = cell.get((v, cg))
-            if r is not None and not r["feasible"]:
+            if r is not None and not r["ranking_eligible"]:
                 fig.add_shape(type="rect", xref="x", yref="y", x0=cargoes.index(cg) - .49, x1=cargoes.index(cg) + .49,
                               y0=vessels.index(v) - .49, y1=vessels.index(v) + .49, fillcolor=c["field"], line_width=0, layer="below")
     focused = bool(focus) and focus in cell
@@ -210,7 +218,7 @@ def scatter(rows, focus, dark):
     top = max([abs(r["voyage_contribution_usd"]) for r in rows] or [1]) or 1
     radius = lambda r: max(10, 34 * math.sqrt(abs(r["voyage_contribution_usd"]) / top))
     for group in (False, True):
-        part = [r for r in rows if r["feasible"] is group]
+        part = [r for r in rows if r["ranking_eligible"] is group]
         if not part:
             continue
         is_focus = [(r["vessel_id"], r["cargo_id"]) == focus for r in part]
@@ -227,7 +235,7 @@ def scatter(rows, focus, dark):
             name="Feasible" if group else "Fails a check"))
     # Label the focus first, then feasible pairings by contribution, then the rest, wherever there is room.
     # Every bubble is still named on hover and in the table.
-    order = sorted(rows, key=lambda r: ((r["vessel_id"], r["cargo_id"]) != focus, not r["feasible"], -r["voyage_contribution_usd"]))
+    order = sorted(rows, key=lambda r: ((r["vessel_id"], r["cargo_id"]) != focus, not r["ranking_eligible"], -r["voyage_contribution_usd"]))
     for r, pos in zip(order, _place_labels([r["laycan_slack_days"] for r in order], [r["tce_usd_per_day"] for r in order])):
         if not pos:
             continue
@@ -287,13 +295,14 @@ def stages(rows, dark):
     return fig
 
 
-def months(series, cargoes, vessels, focus, dark):
+def months(series, cargoes, vessels, focus, dark, objective="contribution"):
     """Contribution by bunker month, one panel per cargo; filled markers are feasible, open ones fail a check."""
+    metric, axis_label, unit = OBJECTIVES[objective]
     c = ink(dark)
     fig = make_subplots(rows=1, cols=len(cargoes), shared_yaxes=True, subplot_titles=cargoes, horizontal_spacing=.04)
     periods = list(series)
     ticks = [f'{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][int(p[5:]) - 1]}' for p in periods]
-    values = [r["voyage_contribution_usd"] for rows in series.values() for r in rows]
+    values = [r[metric] for rows in series.values() for r in rows]
     span = (max(values) - min(min(values), 0)) * 1.1 if values else 1
     for col, cargo in enumerate(cargoes, 1):
         order = sorted(vessels, key=lambda v: (v, cargo) == focus)  # focus drawn last, on top
@@ -305,16 +314,16 @@ def months(series, cargoes, vessels, focus, dark):
             hot = (v, cargo) == focus
             colour = c["accent"] if hot else c["other"]
             fig.add_trace(go.Scatter(
-                x=ticks, y=[r["voyage_contribution_usd"] if r else None for r in pts], mode="lines+markers",
+                x=ticks, y=[r[metric] if r else None for r in pts], mode="lines+markers",
                 line=dict(color=colour, width=2.5 if hot else 1.5),
-                marker=dict(size=8, color=[colour if r and r["feasible"] else c["surface"] for r in pts],
+                marker=dict(size=8, color=[colour if r and r["ranking_eligible"] else c["surface"] for r in pts],
                             line=dict(color=colour, width=1.5), symbol="circle"),
                 hovertext=[_hover(r) if r else "" for r in pts], hovertemplate="%{hovertext}<extra></extra>"), row=1, col=col)
             last = next(r for r in reversed(pts) if r)
-            ends.append((ticks[len(pts) - 1 - pts[::-1].index(last)], last["voyage_contribution_usd"], v, hot))
+            ends.append((ticks[len(pts) - 1 - pts[::-1].index(last)], last[metric], v, hot))
         _end_labels(fig, ends, c, span, row=1, col=col)
         fig.update_xaxes(range=[-.3, len(periods) - .2], row=1, col=col)
-    fig.update_yaxes(tickprefix="$", tickformat="~s", row=1, col=1, title_text="Contribution after hire")
+    fig.update_yaxes(tickprefix="$", tickformat="~s", row=1, col=1, title_text=f"{axis_label} ({unit})")
     for a in fig.layout.annotations:
         if a.text in cargoes:
             a.font = dict(size=11, color=c["text"], family="Source Code Pro, monospace")
@@ -323,8 +332,9 @@ def months(series, cargoes, vessels, focus, dark):
     return fig
 
 
-def lift_sensitivity(curves, cargo, focus, dark):
+def lift_sensitivity(curves, cargo, focus, dark, objective="contribution"):
     """Contribution across the contract range per vessel: solid where feasible, dotted where a check fails."""
+    metric, axis_label, unit = OBJECTIVES[objective]
     c = ink(dark)
     fig = go.Figure()
     nominal = cargo["nominal_quantity_tonnes"]
@@ -337,25 +347,25 @@ def lift_sensitivity(curves, cargo, focus, dark):
         colour = c["accent"] if hot else c["other"]
         for feasible in (True, False):
             # Keep the line continuous: include the neighbour on each side of a run.
-            y = [r["voyage_contribution_usd"] if r["feasible"] is feasible or
-                 (i and rows[i - 1]["feasible"] is feasible) or (i + 1 < len(rows) and rows[i + 1]["feasible"] is feasible)
+            y = [r[metric] if r["ranking_eligible"] is feasible or
+                 (i and rows[i - 1]["ranking_eligible"] is feasible) or (i + 1 < len(rows) and rows[i + 1]["ranking_eligible"] is feasible)
                  else None for i, r in enumerate(rows)]
             if not any(v_ is not None for v_ in y):
                 continue
             fig.add_trace(go.Scatter(x=[r["selected_lift_tonnes"] for r in rows], y=y, mode="lines", connectgaps=False,
                                      line=dict(color=colour, width=2.5 if hot else 1.5, dash="solid" if feasible else "dot"),
                                      hovertext=[_hover(r) for r in rows], hovertemplate="%{hovertext}<extra></extra>"))
-        ends.append((rows[-1]["selected_lift_tonnes"], rows[-1]["voyage_contribution_usd"], v, hot))
+        ends.append((rows[-1]["selected_lift_tonnes"], rows[-1][metric], v, hot))
         if hot and focus:
             pick = next((r for r in rows if r["selected_lift_tonnes"] == focus[2]), None)
             if pick:
-                fig.add_trace(go.Scatter(x=[pick["selected_lift_tonnes"]], y=[pick["voyage_contribution_usd"]], mode="markers",
+                fig.add_trace(go.Scatter(x=[pick["selected_lift_tonnes"]], y=[pick[metric]], mode="markers",
                                          marker=dict(size=11, color=colour, line=dict(color=c["surface"], width=2)),
                                          hovertext=[_hover(pick)], hovertemplate="%{hovertext}<extra></extra>"))
-    values = [r["voyage_contribution_usd"] for rows in curves.values() for r in rows]
+    values = [r[metric] for rows in curves.values() for r in rows]
     _end_labels(fig, ends, c, (max(values) - min(values)) * 1.1 if values else 1)
     fig.update_xaxes(title_text="Lift, tonnes", tickformat="~s", ticksuffix="t")
-    fig.update_yaxes(title_text="Contribution after hire", tickprefix="$", tickformat="~s")
+    fig.update_yaxes(title_text=f"{axis_label} ({unit})", tickprefix="$", tickformat="~s")
     style(fig, dark, 280)
     fig.update_layout(margin=dict(l=8, r=44, t=22, b=8))
     return fig

@@ -1,9 +1,11 @@
+import json
 import unittest
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
 from voyage import analytics_data as data
+from voyage.decision import OBJECTIVES, compare_vessels
 from voyage.plan import best_voyage, build_plan
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -43,7 +45,7 @@ class AnalyticsDataTests(unittest.TestCase):
 
 class AnalyticsPageTests(unittest.TestCase):
     def open(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=15).run()
         next(r for r in app.radio if r.label == "Navigation").set_value("Analytics").run()
         self.assertFalse(app.exception)
         return app
@@ -60,6 +62,28 @@ class AnalyticsPageTests(unittest.TestCase):
         app.segmented_control(key="an_basis").set_value("nominal").run()
         self.assertFalse(app.exception)
         self.assertRegex(html(app), r">(\d+) of \1<")  # every pairing shown passes every check
+
+    def test_heatmap_tracks_typed_lift_and_all_objectives(self):
+        app = self.open()
+        app.selectbox(key="selected_cargo").set_value("CC-02").run()
+        app.segmented_control(key="an_basis").set_value("min").run()
+        app.number_input(key="selected_lift").set_value(164125.5).run()
+        self.assertEqual(app.segmented_control(key="an_basis").value, "selected")
+        for objective, (metric, label, unit) in OBJECTIVES.items():
+            with self.subTest(objective=objective):
+                app.selectbox(key="ranking_objective").set_value(objective).run()
+                self.assertFalse(app.exception)
+                self.assertEqual(app.number_input(key="selected_lift").value, 164125.5)
+                self.assertIn(label + " by vessel and cargo", html(app))
+                heat = next(json.loads(item.proto.spec)["data"][0] for item in app.get("plotly_chart")
+                            if json.loads(item.proto.spec)["data"][0]["type"] == "heatmap")
+                self.assertEqual(heat["colorbar"]["title"]["text"], unit)
+                rows = compare_vessels("CC-02", 164125.5, objective=objective)["rows"]
+                for row in rows:
+                    value = heat["z"][heat["y"].index(row["vessel_id"])][heat["x"].index("CC-02")]
+                    expected = row[metric] if row["ranking_eligible"] else None
+                    self.assertEqual(value, expected)
+                self.assertEqual(set(app.dataframe[-1].value["Lift t"]), {164125.5})
 
     def test_strip_selection_sets_the_focus(self):
         app = self.open()

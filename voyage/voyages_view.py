@@ -122,6 +122,7 @@ def apply_suggested_lift():
 
 def lift_edited():
     st.session_state.lift_is_suggested = False
+    st.session_state.an_basis = "selected" if st.session_state.selected_lift else "best"
 
 
 def ranking_basis_changed():

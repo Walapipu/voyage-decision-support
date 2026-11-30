@@ -164,7 +164,7 @@ class UITests(unittest.TestCase):
         self.assertIn("Fleet analytics", "".join(h.proto.body for h in app.get("html")))
         objective = next(s for s in app.selectbox if s.label == "Ranking objective")
         self.assertEqual(objective.value, "contribution")
-        app.checkbox(key="optimise_rank_lift").check().run()
+        app.segmented_control(key="an_basis").set_value("best").run()
         next(s for s in app.selectbox if s.label == "Ranking objective").set_value("tce").run()
         self.assertFalse(app.exception)
         self.assertTrue(any("169,100 t" in item.value and "MF-04" in item.value for item in app.get("html")))

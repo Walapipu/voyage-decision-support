@@ -52,7 +52,7 @@ TOURS = {
         (".st-key-an_filters", "Compare what you can use",
          "Filter ships and cargoes, or show only feasible pairings, to weigh just the options on the table"),
         (".st-key-an_heatmap", "Every pairing at once",
-         "Contribution for each ship and cargo, so the strongest and weakest pairings stand out immediately"),
+         "Compare each ship and cargo on the selected ranking objective at the chosen lift basis"),
         (".st-key-an_ranking", "Rank one cargo",
          "Rank ships for the selected cargo by profit, TCE or stressed profit, with the evidence behind the winner"),
         (".st-key-an_report", "Share the analysis",
