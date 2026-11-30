@@ -71,6 +71,29 @@ class PlanTests(unittest.TestCase):
 
 
 class OverviewTests(unittest.TestCase):
+    def test_kpi_slack_threshold_and_contextual_help(self):
+        from xml.etree import ElementTree
+        from voyage.overview import kpis
+
+        plan = dict(build_plan(None))
+        with patch("voyage.overview.st.html") as render:
+            for days, colour, value in [(2.99, "slack-low", "<3.0 days"), (3, "slack-at", "3.0 days"),
+                                        (3.01, "slack-high", ">3.0 days"), (None, "", "—")]:
+                plan["tightest"] = dict(plan["tightest"], slack=days) if days is not None else None
+                kpis(plan)
+                cards = ElementTree.fromstring(render.call_args.args[0])
+                tce, slack = cards[1], cards[-1]
+                self.assertEqual(tce.get("data-tip"), "Select a curve month for 5TC")
+                self.assertNotIn("Select a curve month", "".join(tce.itertext()))
+                self.assertEqual(slack.get("class").strip(), ("kpi " + colour).strip())
+                self.assertEqual(slack.find(".//strong").text, value)
+                self.assertNotIn("Under 3 days", "".join(slack.itertext()))
+                self.assertEqual(bool(slack.get("data-tip")), days is not None)
+            kpis(build_plan("2026-03"))
+            tce = ElementTree.fromstring(render.call_args.args[0])[1]
+            self.assertIsNone(tce.get("data-tip"))
+            self.assertIn("vs 5TC", "".join(tce.itertext()))
+
     def test_overview_shows_plan_kpis_and_closed_drawer(self):
         app = AppTest.from_file(APP).run()
         self.assertFalse(app.exception)
@@ -95,7 +118,8 @@ class OverviewTests(unittest.TestCase):
         self.assertIn("<h1>Recommended Plan</h1>", body)
         self.assertNotIn("market rates assumed", body)  # stated on Documents, Fleet and Freight instead
         self.assertNotIn("plan-banner", body)
-        self.assertIn(f'<small>{len(build_plan(app.session_state.price_period)["voyages"])} voyages\nafter hire</small>', body)
+        count = len(build_plan(app.session_state.price_period)["voyages"])
+        self.assertIn(f'<b class="voyage-count">{count}</b> voyages\nafter hire', body)
         self.assertEqual(app.session_state.map_view, "Selected")
         self.assertIn("plan-row picked", body)  # the first row is in focus by default
         self.assertIn(f'<b>{first["vessel_id"]}</b>', body)

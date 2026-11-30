@@ -93,25 +93,45 @@ def kpis(plan):
     tightest = plan["tightest"]
     avg, fivetc = plan["avg_tce"], plan["fivetc"]
     premium = 100 * (avg - fivetc) / fivetc if avg is not None and fivetc else None
-    vs = f'vs 5TC {money(fivetc)}\n{premium:+.0f}%' if premium is not None else "Select a curve month for 5TC" if plan["period"] is None else "5TC not supplied"
+    vs = f'vs 5TC {money(fivetc)}\n{premium:+.0f}%' if premium is not None else "5TC not supplied" if plan["period"] else ""
+    tce_tip = "Select a curve month for 5TC" if not vs else ""
     covered = plan["committed"] - len(plan["uncovered"])
     month = datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "Laycan month"
+    count = len(plan["voyages"])
+    coverage = (f'{covered - len(plan["chartered"])} owned\n{len(plan["chartered"])} chartered in' if not plan["uncovered"]
+                else "uncovered: " + ", ".join(plan["uncovered"]))
+    slack_value, pairing, slack_tone, slack_tip = "—", "No voyages", "", ""
+    if tightest:
+        days = tightest["slack"]
+        threshold = TIGHT_SLACK_DAYS
+        slack_tone = "slack-low" if days < threshold else "slack-high" if days > threshold else "slack-at"
+        # Keep a value rounded to 3.0 from looking exactly on the threshold.
+        prefix = ""
+        if days != threshold and round(days, 1) == threshold:
+            prefix = "<" if days < threshold else ">"
+        slack_value = f"{prefix}{days:.1f} days"
+        pairing = f'{tightest["vessel_id"]} → {tightest["cargo_id"]}'
+        slack_tip = (f"Time from arrival at the loading port to laycan close. Under {threshold:g} days leaves a tight "
+                     f"arrival buffer. Exactly {threshold:g} days is the warning threshold. Negative slack misses laycan.")
+
+    def card(label, value, note_html, tone="", tip=""):
+        attrs = (f' tabindex="0" role="group" aria-label="{e(label)}" aria-description="{e(tip)}" data-tip="{e(tip)}"'
+                 if tip else "")
+        note = f"<small>{note_html}</small>" if note_html else ""
+        return (f'<div class="kpi {tone}"{attrs}><h4>{e(label)}</h4><div class="kpi-reading">'
+                f'<strong>{e(value)}</strong>{note}</div></div>')
+
     tiles = [
-        ("Portfolio contribution", f'${plan["contribution"]:,.0f}', f'{len(plan["voyages"])} voyages\nafter hire', "lead"),
-        ("Avg TCE", money(avg) if avg is not None else "—", vs, "" if premium is None else "good-note" if premium > 0 else "bad-note"),
-        ("Committed cargoes covered", f"{covered} of {plan['committed']}",
-         (f'{covered - len(plan["chartered"])} owned\n{len(plan["chartered"])} chartered in' if not plan["uncovered"]
-          else "uncovered: " + ", ".join(plan["uncovered"])),
-         "good-note" if not plan["uncovered"] else "warn"),
-        ("Bunker cost", f'${plan["bunker_cost"]:,.0f}', f"VLSFO and MGO\n{month} curve", ""),
-        ("Tightest laycan slack", f'{tightest["slack"]:.1f} days' if tightest else "—",
-         f'{tightest["vessel_id"]} → {tightest["cargo_id"]}' + (f"\nunder {TIGHT_SLACK_DAYS:g} days" if tightest["tight"] else "")
-         if tightest else "No voyages", "warn" if tightest and tightest["tight"] else ""),
+        card("Portfolio contribution", f'${plan["contribution"]:,.0f}',
+             f'<b class="voyage-count">{count}</b> {"voyage" if count == 1 else "voyages"}\nafter hire', "lead"),
+        card("Avg TCE", money(avg) if avg is not None else "—", e(vs),
+             "" if premium is None else "good-note" if premium > 0 else "bad-note", tce_tip),
+        card("Committed cargoes covered", f"{covered} of {plan['committed']}", e(coverage),
+             "good-note" if not plan["uncovered"] else "warn"),
+        card("Bunker cost", f'${plan["bunker_cost"]:,.0f}', e(f"VLSFO and MGO\n{month} curve")),
+        card("Tightest laycan slack", slack_value, e(pairing), slack_tone, slack_tip),
     ]
-    st.html('<div class="kpi-grid">' + "".join(
-        f'<div class="kpi {tone}"><h4>{e(label)}</h4><div class="kpi-reading">'
-        f'<strong>{e(value)}</strong><small>{e(note)}</small></div></div>'
-        for label, value, note, tone in tiles) + "</div>")
+    st.html('<div class="kpi-grid">' + "".join(tiles) + "</div>")
 
 
 def _status(voyage):

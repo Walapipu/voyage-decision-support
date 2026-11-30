@@ -16,6 +16,13 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.33", "2026-12-01 01:29", "Overview voyage count and laycan buffer", "The portfolio voyage count stands out and the tightest arrival buffer has a colour cue", [
+        ("OVERVIEW", [("UI/UX", [
+            "Portfolio contribution shows the voyage count in larger type beside its label",
+            "Hover or focus Avg TCE for the curve-month prompt, or Tightest laycan slack for the arrival-buffer explanation",
+            "The slack value is red below three days, yellow at three days and green above three days",
+        ])]),
+    ]),
     ("1.32", "2026-12-01 00:14", "Overview KPI spacing", "Overview details now appear on separate lines", [
         ("OVERVIEW", [("UI/UX", [
             "The pricing timestamp and KPI notes use line breaks in place of dot separators",

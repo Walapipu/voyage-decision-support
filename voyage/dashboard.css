@@ -218,6 +218,11 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .st-key-home .kpi-reading{align-items:flex-start;}
 .st-key-home .kpi-reading small{flex:1 1 8ch;margin:0;text-align:right;white-space:pre-line;text-wrap:pretty;}
 .kpi.lead small{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums;}
+.kpi .voyage-count{font-size:1.65em;line-height:1;font-weight:600;color:var(--text);}
+.kpi.slack-low strong{color:var(--red);}
+.kpi.slack-at strong{color:var(--yellow);}
+.kpi.slack-high strong{color:var(--green);}
+.kpi[data-tip]:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
 .kpi.warn strong,.kpi.warn small{color:var(--amber);}
 .kpi.good-note small{color:var(--green);}
 .kpi.bad-note small{color:var(--red);}

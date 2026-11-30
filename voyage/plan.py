@@ -18,7 +18,7 @@ from voyage.engine import calculate
 from voyage.market import all_cargoes, all_vessels
 from voyage.policy import load_policy
 
-TIGHT_SLACK_DAYS = 3.0      # laycan slack below this is flagged amber
+TIGHT_SLACK_DAYS = 3.0      # planning buffer; arrival at laycan close still passes the engine check
 DRAFT_AT_LIMIT_M = 0.05     # summer-draft headroom within this of the required margin
 STAGES = ("ballast", "wait", "load", "laden", "discharge")
 
