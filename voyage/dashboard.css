@@ -728,7 +728,9 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 /* Vessel and cargo codes stay in mono, as in the charts and table. */
 .st-key-an_filters .st-key-an_vessels button[data-variant] p,.st-key-an_filters .st-key-an_cargoes button[data-variant] p{font-family:var(--mono)!important;}
 .st-key-an_report button{border-radius:6px!important;}
-.st-key-an_filters>div:has(>.st-key-an_report){margin-left:auto;}
+.st-key-selection [data-testid="stColumn"]:has(.st-key-an_report){flex:1 0 max-content!important;margin-inline-start:auto;}
+.st-key-selection .st-key-an_report{justify-content:flex-end!important;}
+.st-key-an_data [data-testid="stDataFrame"]{filter:var(--pairings-grid-filter);}
 .st-key-an_report button:disabled,.st-key-an_report button:disabled:hover{background:var(--panel)!important;border-color:var(--line)!important;color:var(--muted)!important;cursor:not-allowed;opacity:.7;}
 .st-key-an_report button:disabled p,.st-key-an_report button:disabled svg{color:var(--muted)!important;}
 

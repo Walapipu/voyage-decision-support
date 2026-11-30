@@ -51,7 +51,7 @@ FEASIBLE_ONLY = "Feasible only"
 SHORT_BASES = {"selected": "Selected lift", "best": "Best feasible", "nominal": "Contract qty", "min": "Contract min", "max": "Contract max"}
 
 
-def filters(report_button, basis, on_objective_change):
+def filters(basis, on_objective_change):
     with st.container(key="an_filters", horizontal=True, vertical_alignment="bottom", gap="small"):
         st.selectbox("Ranking objective", list(OBJECTIVES), format_func=lambda key: OBJECTIVES[key][1],
                      key="ranking_objective", on_change=on_objective_change, width=200)
@@ -65,8 +65,6 @@ def filters(report_button, basis, on_objective_change):
                                              if c and c not in data.committed_ids()])
         # A one-option pill rather than a toggle, so it matches the other buttons in size and theme.
         st.pills("Show", [FEASIBLE_ONLY], selection_mode="single", key="an_show")
-        with st.container(key="an_report"):
-            report_button()
 
 
 def kpis(s, period, objective):
@@ -144,11 +142,11 @@ def table(rows, period):
                        mime="text/csv", icon=":material/download:", key="an_csv", on_click="ignore")
 
 
-def analytics_page(report_button, ranking_panel, basis, objective, on_objective_change):
+def analytics_page(ranking_panel, basis, objective, on_objective_change):
     state = st.session_state
     period, dark = state.price_period, state.get("dark_mode", True)
     heading("Fleet analytics", f"Bunkers priced at {_month(period)}" if period else "Bunkers priced at each cargo's laycan month")
-    filters(report_button, basis, on_objective_change)
+    filters(basis, on_objective_change)
     ranking_panel()
     selected_lift = state.selected_lift
     metric_label = OBJECTIVES[objective][1]
@@ -160,6 +158,24 @@ def analytics_page(report_button, ranking_panel, basis, objective, on_objective_
                      selected_lift=selected_lift, objective=objective)
     summary = data.summary(rows, objective)
     kpis(summary, period, objective)
+    with st.expander("How to read the charts"):
+        st.markdown(
+            "**Vessel and cargo heatmap.** Read across a vessel’s row to compare cargoes, or down a cargo’s "
+            "column to compare vessels. The number is your selected objective. A cross marks a failed check.\n\n"
+            "**TCE against laycan slack.** Higher bubbles earn more per day before hire. Farther right means more "
+            "days before the loading window closes. A negative value means the vessel arrives late. Bubble size "
+            "shows the magnitude of contribution. Hover for its signed value and click to focus the pairing.\n\n"
+            "**Where the freight revenue goes.** Each bar splits freight revenue into hire, bunkers, ports, "
+            "commission and the remaining contribution. If costs extend past 100%, the voyage loses money.\n\n"
+            "**Voyage time by stage.** Each segment shows days spent sailing empty, waiting, loading, sailing laden "
+            "or discharging. Compare the longest segments to see what ties up a vessel.\n\n"
+            "**Bunker-month sensitivity.** Follow a vessel’s line across fuel-price months at the same lift. "
+            "A steep drop shows greater exposure to those prices. A crossing can change which vessel leads.\n\n"
+            "**Lift sensitivity.** For the focused cargo, read left to right as tonnes increase. Look for the "
+            "highest eligible value of your objective. Dotted sections flag failed checks. The dot marks the focused lift.\n\n"
+            "**Revenue-to-contribution waterfall.** For the focused pairing, start at freight revenue and follow "
+            "each cost deduction to the final contribution after hire. The largest drop is the largest cost."
+        )
     if not rows:
         st.info("No pairing matches these filters. Turn off Feasible only, add vessels or cargoes, or switch the lift basis.")
         return
@@ -173,7 +189,7 @@ def analytics_page(report_button, ranking_panel, basis, objective, on_objective_
         left, right = st.columns([1, 1.15], gap="small")
         with left, panel("an_heat", f"{metric_label} by vessel and cargo", basis_note):
             st.plotly_chart(charts.heatmap(rows, shown_vessels, shown_cargoes, focus, dark, objective), width="stretch", theme=None, key="an_heatmap", config=CONFIG)
-            st.caption("A cross marks a failed check; hover any cell for its figures and checks. The blue outline marks the focus")
+            st.caption("Hover a coloured cell for its figures. A cross marks a failed check. The blue outline marks the focus.")
         with right, panel("an_tce", "TCE against laycan slack", "bubble area is contribution · click a bubble to focus it"):
             st.plotly_chart(charts.scatter(rows, focus, dark), width="stretch", theme=None, key="an_scatter", config=CONFIG,
                             on_select=_on_pick, selection_mode="points")

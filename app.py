@@ -287,11 +287,12 @@ st.html("""<script>(() => {
 tour(page, replay=st.session_state.pop("tour_replay", False))
 
 
-def selection_controls():
+def selection_controls(*, with_report=False):
     """Vessel, cargo, lift and price-month pickers. Rendered exactly once per run (in the
     assistant composer, or the workspace strip on result pages) so their state is never dropped."""
     with st.container(key="selection"):
-        vessel_col, cargo_col, lift_col, period_col = st.columns(4, vertical_alignment="center", gap="small")
+        cols = st.columns(5 if with_report else 4, vertical_alignment="center", gap="small")
+        vessel_col, cargo_col, lift_col, period_col = cols[:4]
         with vessel_col:
             st.selectbox("Selected vessel", [None] + [v["vessel_id"] for v in tables["managed_vessels"] + tables["market_vessels"]], format_func=lambda v: v or "Vessel", key="selected_vessel", label_visibility="collapsed", placeholder="Vessel")
         with cargo_col:
@@ -301,11 +302,13 @@ def selection_controls():
         with period_col:
             st.selectbox("Bunker price month", [None] + sorted({r["period"] for r in tables["bunker_forward_curve"]}),
                          format_func=lambda month: month or "Laycan month", key="price_period", on_change=ranking_basis_changed, label_visibility="collapsed", placeholder="Date")
+        if with_report:
+            return cols[4].container(key="an_report", horizontal=True, horizontal_alignment="right")
 
 
 if page not in ("Overview", "AI Assistant"):
     with st.container(key="workspace"):
-        selection_controls()
+        report_slot = selection_controls(with_report=page == "Analytics")
 
 lift_selected = (st.session_state.selected_lift or 0) > 0
 has_selection = lift_selected and all(st.session_state[k] is not None for k in ("selected_vessel", "selected_cargo"))
@@ -380,7 +383,7 @@ with st.container(key={"Overview": "home", "AI Assistant": "assistant_page"}.get
             analytics = dashboard_case(cargo_id, lift, st.session_state.price_period,
                                        st.session_state.selected_vessel, objective=objective)
 
-        def report_button():
+        with report_slot:
             if analytics:
                 month = analytics["row"]["bunker_price_period"]
                 st.download_button("Download report", analytics_report(analytics),
@@ -398,7 +401,7 @@ with st.container(key={"Overview": "home", "AI Assistant": "assistant_page"}.get
                 render_evidence([{"tool": "compare_vessels", "result": analytics["comparison"]}],
                                 key_prefix="cargo_ranking", compact=True)
 
-        analytics_page(report_button, ranking_panel, basis, objective, ranking_basis_changed)
+        analytics_page(ranking_panel, basis, objective, ranking_basis_changed)
 
     elif page == "Reports" and not case:
         heading(page)

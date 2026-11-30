@@ -16,6 +16,20 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.28", "2026-11-30 21:39", "Analytics table and report controls", "The pairings table follows the theme and the report sits beside the voyage selectors", [
+        ("ANALYTICS", [("UI/UX", [
+            "All pairings follows the light and dark theme switch, including its sortable headers",
+            "Download report sits at the right of the vessel, cargo, lift and bunker-month selectors",
+            "How to read the charts explains all seven charts, their units and the marks used for failed checks",
+        ])]),
+    ]),
+    ("1.27", "2026-11-30 19:34", "Shared Analytics ranking controls", "The fleet charts and the selected cargo comparison use the same lift and ranking objective", [
+        ("ANALYTICS", [("Calculations", [
+            "Typing a lift applies that tonnage to the selected cargo ranking and the fleet comparison",
+            "The heatmap and sensitivity charts follow contribution after hire, daily TCE or stressed contribution",
+            "The bunker-month chart holds each pairing’s lift fixed while fuel prices change",
+        ])]),
+    ]),
     ("1.26", "2026-11-27 04:19", "Check dots, full-screen Voyages", "Voyages fits the screen and the checks read as dots with reasons", [
         ("VOYAGES", [("UI/UX", [
             ("Checks", ["The Checks column is a green or red dot and sits last in the specifications and feasibility table",

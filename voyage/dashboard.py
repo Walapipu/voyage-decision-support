@@ -54,6 +54,10 @@ def apply_theme(dark):
                    if dark else
                    {"railtext":"#edf4fd", "railtext2":"#c1d0e4", "railmuted":"#a1b4cc", "railfield":"#1c334c",
                     "railraised":"#203e5d", "railline":"rgba(255,255,255,.13)", "railaccent":"#7fc2ff"})
+    # Streamlit paints its interactive dataframe on a canvas using its own theme.
+    # Match that surface to the in-app theme while preserving native sorting and selection.
+    native_dark = st.context.theme.type == "dark"
+    palette["pairings-grid-filter"] = "none" if native_dark == dark else "invert(.92) hue-rotate(180deg)"
     variables = ";".join(f"--{key}:{value}" for key, value in palette.items())
     st.html("<style>:root{" + variables + ";color-scheme:" + ("dark" if dark else "light") + ";}" + _stylesheet() + "</style>")
 
