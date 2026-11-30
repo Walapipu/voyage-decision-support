@@ -741,14 +741,16 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
   transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease)!important;}
 .st-key-an_filters button[data-variant] p,.st-key-an_report button p{font-family:inherit!important;font-size:12px!important;font-weight:500;line-height:1;}
 /* Segmented control: one joined group, corners only on its outer ends. */
-.st-key-an_filters button[data-variant="segmented_control"]{border-radius:0!important;background:var(--panel)!important;border-color:var(--linestrong)!important;color:var(--text2)!important;}
-.st-key-an_filters button[data-variant="segmented_control"]:first-of-type{border-radius:6px 0 0 6px!important;}
-.st-key-an_filters button[data-variant="segmented_control"]:last-of-type{border-radius:0 6px 6px 0!important;}
-.st-key-an_filters button[data-variant="segmented_control"]:hover{color:var(--text)!important;background:var(--field)!important;}
+:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]{border-radius:0!important;background:var(--panel)!important;border-color:var(--linestrong)!important;color:var(--text2)!important;}
+:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:first-of-type{border-radius:6px 0 0 6px!important;}
+:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:last-of-type{border-radius:0 6px 6px 0!important;}
+:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:hover{color:var(--text)!important;background:var(--field)!important;}
+:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"] *{color:inherit!important;}
+:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:is(:focus-visible,[data-focus-visible]){outline:2px solid currentColor;outline-offset:-4px;}
 .st-key-an_filters button[data-variant="pills"]{min-width:64px;justify-content:center;border-radius:6px!important;background:transparent!important;border:1px solid var(--linestrong)!important;color:var(--muted)!important;}
 .st-key-an_filters button[data-variant="pills"]:hover{color:var(--text)!important;background:var(--field)!important;}
 .st-key-an_filters button[data-variant="pills"][data-selected="true"]{background:var(--raised)!important;border-color:var(--linestrong)!important;color:var(--text)!important;}
-.st-key-an_filters button[data-variant="segmented_control"]:is([aria-checked="true"],[aria-pressed="true"],[data-selected]:not([data-selected="false"])){
+:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:is([aria-checked="true"],[aria-pressed="true"],[data-selected]:not([data-selected="false"])){
  background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
 /* Vessel and cargo codes stay in mono, as in the charts and table. */
 .st-key-an_filters .st-key-an_vessels button[data-variant] p,.st-key-an_filters .st-key-an_cargoes button[data-variant] p{font-family:var(--mono)!important;}

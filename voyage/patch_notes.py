@@ -16,6 +16,11 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.35", "2026-12-01 05:46", "Laycan unit selector contrast", "Days and Hours follow the dashboard theme in Settings", [
+        ("SETTINGS", [("Bug fixes", [
+            "The selected laycan unit uses the same blue as Lift basis, and both labels stay readable in dark and light mode",
+        ])]),
+    ]),
     ("1.34", "2026-12-01 05:41", "Laycan units and Analytics controls", "Choose how to display arrival slack and compare the same risk colours on Overview and Analytics", [
         ("ANALYTICS", [("UI/UX", [
             "Vessels and Cargoes use joined multi-select buttons. The report label aligns with its download icon, and its tour highlight fits the button",
