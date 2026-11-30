@@ -210,26 +210,29 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .ask-shippy:focus-visible,.shippy-close:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
 .ask-shippy .lucide{width:16px;height:16px;}
 
-/* Plan banner and KPIs */
-.st-key-home .kpi{padding:10px 16px;}
-.st-key-home .kpi strong{display:block;font-size:clamp(18px,1.6vw,24px);font-weight:500;}
-/* The voyage count under portfolio contribution reads as a figure, not a footnote. */
+/* Overview KPIs */
+.st-key-home .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));}
+.st-key-home .kpi{padding:10px 12px;}
+.st-key-home .kpi h4{font-size:15px;font-weight:600;margin-bottom:6px;}
+.st-key-home .kpi strong{font-size:clamp(22px,1.85vw,32px);white-space:nowrap;}
+.st-key-home .kpi-reading small{flex:1 1 8ch;margin:0;text-align:right;text-wrap:pretty;}
 .kpi.lead small{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums;}
 .kpi.warn strong,.kpi.warn small{color:var(--amber);}
 .kpi.good-note small{color:var(--green);}
 .kpi.bad-note small{color:var(--red);}
 
 /* Plan table: one grid shared by header and rows; each row has a full-size button underneath */
-.plan-grid{display:grid;grid-template-columns:52px 44px minmax(0,1fr) 72px 92px 104px;gap:12px;align-items:center;padding:0 8px;}
+.plan-grid{display:grid;grid-template-columns:52px 44px minmax(90px,1fr) 72px 92px 104px;min-width:min-content;gap:12px;align-items:center;padding:0 8px;}
 .plan-head{padding-block:4px;font-size:11px;font-weight:500;color:var(--muted);}
 .st-key-plan_panel>[data-testid="stLayoutWrapper"]:has(>.st-key-plan_scroll){flex:1 1 0!important;min-height:0!important;}
 .st-key-plan_scroll{height:100%;min-height:0;overflow:auto;gap:0!important;scrollbar-width:thin;}
+.st-key-plan_scroll>:has(.plan-head){position:sticky;top:0;z-index:1;background:var(--panel);}
 [class*="st-key-plan_row_"]{position:relative;gap:0!important;}
 .plan-row{min-height:44px;padding-block:6px;border-bottom:1px solid var(--line);font-size:13px;color:var(--text);transition:background-color 150ms var(--ease);}
 .plan-row b{font-family:var(--mono);font-weight:500;}
 .plan-row .route{display:flex;flex-direction:column;min-width:0;color:var(--text2);line-height:1.35;}
 .plan-row .route small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;}
-.plan-row .status{display:flex;flex-direction:column;align-items:flex-start;gap:2px;}
+.plan-row .status{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:2px;}
 .plan-row .tag{font-size:12px;padding:0 6px;}
 [class*="st-key-plan_row_"]:hover .plan-row{background:var(--field);}
 .plan-row.picked{background:var(--field);box-shadow:inset 2px 0 0 var(--blue);}
@@ -283,6 +286,17 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 
 /* Next availability */
 .avail{height:100%;overflow:auto;scrollbar-width:thin;}
+.availability-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.4;color:var(--text2);}
+.availability-table :is(th,td){padding:6px 4px;text-align:left;vertical-align:baseline;}
+.availability-table tr>:first-child{padding-left:0;}
+.availability-table tr>:last-child{padding-right:0;}
+.availability-table tr>:nth-child(n+3){text-align:right;}
+.availability-table thead th{font-size:11px;font-weight:500;color:var(--muted);}
+.availability-table [scope="rowgroup"]{font-weight:600;padding-top:10px;}
+.availability-table [scope="row"]{font-family:var(--mono);font-weight:500;color:var(--text);white-space:nowrap;}
+.availability-table tr:has(td)>*{border-bottom:1px solid var(--line);}
+.availability-table time,.availability-table small{white-space:nowrap;}
+.availability-table small{display:block;color:var(--muted);font-variant-numeric:tabular-nums;}
 .avail ol{list-style:none;margin:0;padding:0;}
 .avail li{display:grid;grid-template-columns:52px 48px minmax(0,1fr);gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:1.4;}
 .avail time{color:var(--text);font-variant-numeric:tabular-nums;}
@@ -336,7 +350,6 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .answer-table .neg{color:var(--red);}
 
 @container home (max-width:960px){
- .kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
  .plan-grid{gap:8px;}
 }
 @media(max-width:767px){

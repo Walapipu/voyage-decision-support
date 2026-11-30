@@ -74,13 +74,17 @@ class OverviewTests(unittest.TestCase):
     def test_overview_shows_plan_kpis_and_closed_drawer(self):
         app = AppTest.from_file(APP).run()
         self.assertFalse(app.exception)
-        plan = build_plan("2026-03")
+        plan = build_plan(app.selectbox(key="price_period").value)
         body = html(app)
         for text in ("Portfolio contribution", "Avg TCE", "Committed cargoes covered", "Bunker cost", "Tightest laycan slack",
                      "Fleet timeline", "Next availability", "Chartered redelivery", "Alternatives",
                      "Ask Shippy", "Whole plan"):
             self.assertIn(text, body)
         self.assertIn(f'${plan["voyages"][0]["contribution"]:,.0f}', body)
+        for metric, title in (("contribution", "Portfolio contribution"), ("bunker_cost", "Bunker cost")):
+            self.assertIn(f'<h4>{title}</h4><div class="kpi-reading"><strong>${plan[metric]:,.0f}</strong>', body)
+        for row in [*plan["availability"], *plan["chartered"]]:
+            self.assertIn(f'<th scope="row">{row["vessel_id"]}</th><td>{row["port"]}</td><td>{row["after"]}', body)
         self.assertIn("data-shippy-open", body)
 
     def test_overview_opens_on_the_first_voyage_without_the_plan_banner(self):

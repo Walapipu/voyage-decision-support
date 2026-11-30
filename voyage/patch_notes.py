@@ -16,6 +16,14 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.31", "2026-12-01 00:00", "Overview totals and fleet availability", "The fleet plan shows whole-dollar totals and separates location from the previous cargo", [
+        ("OVERVIEW", [("UI/UX", [
+            "Portfolio contribution and bunker cost show the engine totals rounded to the nearest dollar",
+            "KPI cards use larger titles and values, with supporting details on the right where space allows",
+            "The plan’s status badges align with the right edge of the Status heading",
+            "Next availability lists Location and After in separate right-aligned columns for owned vessels and chartered redeliveries",
+        ])]),
+    ]),
     ("1.30", "2026-11-30 23:14", "Analytics filters and chart help", "Selected vessels and cargoes are easier to spot, and each chart has its own guide", [
         ("ANALYTICS", [("UI/UX", [
             "Selected vessels and cargoes use the same blue as the active lift basis in both themes",

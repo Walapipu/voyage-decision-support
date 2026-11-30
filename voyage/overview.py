@@ -97,19 +97,20 @@ def kpis(plan):
     covered = plan["committed"] - len(plan["uncovered"])
     month = datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "Laycan month"
     tiles = [
-        ("Portfolio contribution", money(plan["contribution"]), f'{len(plan["voyages"])} voyages · after hire', "lead"),
+        ("Portfolio contribution", f'${plan["contribution"]:,.0f}', f'{len(plan["voyages"])} voyages · after hire', "lead"),
         ("Avg TCE", money(avg) if avg is not None else "—", vs, "" if premium is None else "good-note" if premium > 0 else "bad-note"),
         ("Committed cargoes covered", f"{covered} of {plan['committed']}",
          (f'{covered - len(plan["chartered"])} owned · {len(plan["chartered"])} chartered in' if not plan["uncovered"]
           else "uncovered: " + ", ".join(plan["uncovered"])),
          "good-note" if not plan["uncovered"] else "warn"),
-        ("Bunker cost", money(plan["bunker_cost"]), f"VLSFO and MGO · {month} curve", ""),
+        ("Bunker cost", f'${plan["bunker_cost"]:,.0f}', f"VLSFO and MGO · {month} curve", ""),
         ("Tightest laycan slack", f'{tightest["slack"]:.1f} days' if tightest else "—",
          f'{tightest["vessel_id"]} → {tightest["cargo_id"]}' + (f" · under {TIGHT_SLACK_DAYS:g} days" if tightest["tight"] else "")
          if tightest else "No voyages", "warn" if tightest and tightest["tight"] else ""),
     ]
     st.html('<div class="kpi-grid">' + "".join(
-        f'<div class="kpi {tone}"><h4>{e(label)}</h4><strong>{e(value)}</strong><small>{e(note)}</small></div>'
+        f'<div class="kpi {tone}"><h4>{e(label)}</h4><div class="kpi-reading">'
+        f'<strong>{e(value)}</strong><small>{e(note)}</small></div></div>'
         for label, value, note, tone in tiles) + "</div>")
 
 
@@ -133,9 +134,9 @@ def plan_table(plan, focus, chosen=None):
             alternatives_view(plan, chosen, note)
             return
         note.html('<div class="panel-head plan-note"><small>Select a row to focus the map and timeline</small></div>')
-        st.html('<div class="plan-grid plan-head"><span>Vessel</span><span>Cargo</span><span>Route</span>'
-                '<span class="num">TCE /day</span><span class="num">Contribution</span><span>Status</span></div>')
         with st.container(key="plan_scroll"):
+            st.html('<div class="plan-grid plan-head"><span>Vessel</span><span>Cargo</span><span>Route</span>'
+                    '<span class="num">TCE /day</span><span class="num">Contribution</span><span class="num">Status</span></div>')
             for v in plan["voyages"]:
                 picked = focus is not None and focus["vessel_id"] == v["vessel_id"]
                 with st.container(key=f"plan_row_{v['vessel_id']}"):
@@ -223,15 +224,20 @@ def fleet_timeline(plan, focus):
 
 
 def _availability(plan):
-    items = "".join(
-        f'<li><time>{day(a["free"])}</time><b>{e(a["vessel_id"])}</b>'
-        f'<span>{e(a["port"])}' + (f' · after {e(a["after"])}' if a["after"] else ' · not in plan') + '</span></li>'
-        for a in plan["availability"])
-    chartered = "".join(f'<li><time>{day(c["redelivery"])}</time><b>{e(c["vessel_id"])}</b>'
-                        f'<span>{e(c["port"])} · after {e(c["after"])} · {money(c["hire"])}/day</span></li>'
-                        for c in plan["chartered"])
-    return (f'<div class="avail"><h4 class="first">Owned fleet</h4><ol>{items}</ol><h4>Chartered redelivery</h4>'
-            + (f"<ol>{chartered}</ol>" if chartered else "<p>No chartered vessels in this plan.</p>") + "</div>")
+    groups = []
+    for title, rows, date_key in (("Owned fleet", plan["availability"], "free"),
+                                  ("Chartered redelivery", plan["chartered"], "redelivery")):
+        items = []
+        for row in rows:
+            rate = f'<small>{money(row["hire"])}/day</small>' if "hire" in row else ""
+            items.append(f'<tr><td><time>{day(row[date_key])}</time></td><th scope="row">{e(row["vessel_id"])}</th>'
+                         f'<td>{e(row["port"])}</td><td>{e(row["after"] or "Not in plan")}{rate}</td></tr>')
+        if not items and date_key == "redelivery":
+            items.append('<tr><td colspan="4">No chartered vessels in this plan.</td></tr>')
+        groups.append(f'<tbody><tr><th colspan="4" scope="rowgroup">{title}</th></tr>{"".join(items)}</tbody>')
+    return ('<div class="avail"><table class="availability-table" aria-label="Next availability"><thead><tr>'
+            '<th scope="col">Date</th><th scope="col">Vessel</th><th scope="col">Location</th>'
+            '<th scope="col">After</th></tr></thead>' + "".join(groups) + '</table></div>')
 
 
 def _moves(changes):
