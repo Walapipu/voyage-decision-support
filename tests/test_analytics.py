@@ -1,6 +1,7 @@
 import json
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 from streamlit.testing.v1 import AppTest
 
@@ -53,7 +54,22 @@ class AnalyticsPageTests(unittest.TestCase):
     def test_dashboard_renders_without_a_selection(self):
         app = self.open()
         self.assertIn("Feasible pairings", html(app))
-        self.assertGreaterEqual(len(app.get("plotly_chart")), 6)
+        self.assertEqual(len(app.get("plotly_chart")), 7)
+        guides = {}
+        for block in app.get("html"):
+            if 'class="chart-help"' in block.proto.body:
+                heading = ElementTree.fromstring(block.proto.body.replace("&nbsp;", " ")).find("h3")
+                icon = heading.find("span")
+                self.assertEqual((icon.text, icon.get("tabindex")), ("?", "0"))
+                self.assertIn(icon.attrib["data-tip"], icon.attrib["aria-label"])
+                guides[heading.text.strip()] = icon.attrib["data-tip"]
+        self.assertEqual(set(guides), {
+            "Contribution after hire by vessel and cargo", "TCE against laycan slack",
+            "Where the freight revenue goes", "Voyage time by stage", "Bunker-month sensitivity",
+            "Lift sensitivity · CC-01", "Revenue to contribution",
+        })
+        self.assertEqual(len(set(guides.values())), 7)
+        self.assertNotIn("How to read the charts", [e.label for e in app.expander])
         self.assertIn("Focus · MF-04 → CC-01", html(app))  # best feasible pairing by contribution
 
     def test_feasible_only_and_basis_filters(self):

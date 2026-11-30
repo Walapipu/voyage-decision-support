@@ -50,6 +50,25 @@ FEASIBLE_ONLY = "Feasible only"
 # Button labels only; charts and notes keep the full wording from data.BASES.
 SHORT_BASES = {"selected": "Selected lift", "best": "Best feasible", "nominal": "Contract qty", "min": "Contract min", "max": "Contract max"}
 
+CHART_HELP = {
+    "an_heat": "Read across a vessel’s row to compare cargoes, or down a cargo’s column to compare vessels. "
+               "Each value uses the selected ranking objective. A cross marks a failed check.",
+    "an_tce": "Higher bubbles earn more per day before hire. Farther right means more time before the loading "
+              "window closes. Negative slack means a late arrival. Bubble size shows the absolute contribution. "
+              "Hover for its signed value or click to focus the pairing.",
+    "an_costs": "Each bar shows how much freight revenue goes to hire, bunkers, ports and commission. "
+                "The remainder is contribution. Costs above 100% mean the voyage loses money.",
+    "an_time": "Each segment shows days spent sailing empty, waiting, loading, sailing laden or discharging. "
+               "Compare the longest segments to see what ties up each vessel.",
+    "an_months": "Follow a vessel’s line across bunker-price months. Its cargo and lift stay fixed. "
+                 "A steeper change means fuel prices have a larger effect on the selected objective. "
+                 "Where lines cross, the leading vessel can change.",
+    "an_lift": "Read left to right as tonnes increase for the focused cargo. Look for the highest eligible "
+               "value of the selected objective. Dotted sections flag failed checks. The dot marks the focused lift.",
+    "an_waterfall": "Start at freight revenue and follow each cost deduction to the final contribution after hire. "
+                    "The largest downward step is the focused pairing’s largest cost.",
+}
+
 
 def filters(basis, on_objective_change):
     with st.container(key="an_filters", horizontal=True, vertical_alignment="bottom", gap="small"):
@@ -89,7 +108,7 @@ def kpis(s, period, objective):
 def panel(key, title, note=""):
     box = st.container(border=True, key=key)
     with box:
-        heading(title, note)
+        heading(title, note, help_text=CHART_HELP.get(key))
     return box
 
 
@@ -110,6 +129,7 @@ def detail(focus, dark):
         st.html(f'<div class="an-facts">{status}<dl>' + "".join(f'<dt>{e(a)}</dt><dd>{e(b)}</dd>' for a, b in facts) + '</dl></div>')
         st.button("Open in Voyages", icon=":material/arrow_forward:", key="an_open", on_click=open_in_voyages, args=(row,))
     with right:
+        heading("Revenue to contribution", help_text=CHART_HELP["an_waterfall"])
         waterfall = charts.style(cost_chart(row, dark), dark, 260).update_layout(title=None)
         st.plotly_chart(waterfall, width="stretch",
                         theme=None, key="an_waterfall", config=CONFIG)
@@ -158,24 +178,6 @@ def analytics_page(ranking_panel, basis, objective, on_objective_change):
                      selected_lift=selected_lift, objective=objective)
     summary = data.summary(rows, objective)
     kpis(summary, period, objective)
-    with st.expander("How to read the charts"):
-        st.markdown(
-            "**Vessel and cargo heatmap.** Read across a vessel’s row to compare cargoes, or down a cargo’s "
-            "column to compare vessels. The number is your selected objective. A cross marks a failed check.\n\n"
-            "**TCE against laycan slack.** Higher bubbles earn more per day before hire. Farther right means more "
-            "days before the loading window closes. A negative value means the vessel arrives late. Bubble size "
-            "shows the magnitude of contribution. Hover for its signed value and click to focus the pairing.\n\n"
-            "**Where the freight revenue goes.** Each bar splits freight revenue into hire, bunkers, ports, "
-            "commission and the remaining contribution. If costs extend past 100%, the voyage loses money.\n\n"
-            "**Voyage time by stage.** Each segment shows days spent sailing empty, waiting, loading, sailing laden "
-            "or discharging. Compare the longest segments to see what ties up a vessel.\n\n"
-            "**Bunker-month sensitivity.** Follow a vessel’s line across fuel-price months at the same lift. "
-            "A steep drop shows greater exposure to those prices. A crossing can change which vessel leads.\n\n"
-            "**Lift sensitivity.** For the focused cargo, read left to right as tonnes increase. Look for the "
-            "highest eligible value of your objective. Dotted sections flag failed checks. The dot marks the focused lift.\n\n"
-            "**Revenue-to-contribution waterfall.** For the focused pairing, start at freight revenue and follow "
-            "each cost deduction to the final contribution after hire. The largest drop is the largest cost."
-        )
     if not rows:
         st.info("No pairing matches these filters. Turn off Feasible only, add vessels or cargoes, or switch the lift basis.")
         return

@@ -16,6 +16,12 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.30", "2026-11-30 23:14", "Analytics filters and chart help", "Selected vessels and cargoes are easier to spot, and each chart has its own guide", [
+        ("ANALYTICS", [("UI/UX", [
+            "Selected vessels and cargoes use the same blue as the active lift basis in both themes",
+            "Hover over the question mark beside any chart title, or focus it with Tab, to read how to interpret that chart",
+        ])]),
+    ]),
     ("1.29", "2026-11-30 22:40", "Voyages checks and vessel details", "The Checks dots explain feasibility and voyage details follow the focused vessel", [
         ("VOYAGES", [("Bug fixes", [
             "Hover or keyboard-focus a Checks dot to see the vessel’s failed checks and figures, or confirmation that it passes",
