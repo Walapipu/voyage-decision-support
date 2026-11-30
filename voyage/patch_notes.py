@@ -16,6 +16,12 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.29", "2026-11-30 22:40", "Voyages checks and vessel details", "The Checks dots explain feasibility and voyage details follow the focused vessel", [
+        ("VOYAGES", [("Bug fixes", [
+            "Hover or keyboard-focus a Checks dot to see the vessel’s failed checks and figures, or confirmation that it passes",
+            "Fuel and draft diagnostics, economics, the timeline and full engine output open on the same vessel and lift as the route map. Selecting another vessel updates them together",
+        ])]),
+    ]),
     ("1.28", "2026-11-30 21:39", "Analytics table and report controls", "The pairings table follows the theme and the report sits beside the voyage selectors", [
         ("ANALYTICS", [("UI/UX", [
             "All pairings follows the light and dark theme switch, including its sortable headers",

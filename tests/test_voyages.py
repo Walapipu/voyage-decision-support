@@ -1,3 +1,4 @@
+import json
 import unittest
 from pathlib import Path
 from streamlit.testing.v1 import AppTest
@@ -66,8 +67,17 @@ class VoyagesTests(unittest.TestCase):
         self.assertIn("Best per vessel", body)  # suggested lift: each vessel at its own best lift
         self.assertIn("Best lift <span class=\"num\">170,600</span> t", body)  # MF-01's own best, not the winner's
         self.assertIn("Highest contribution after hire", body)
+        self.assertIn("Voyage timeline · MF-04", body)
+        self.assertIn("Fuel diagnostic and port draft checks", [panel.label for panel in app.expander])
+        displayed = json.loads(app.json[-1].value)["result"]
+        self.assertEqual((displayed["vessel_id"], displayed["selected_lift_tonnes"]), ("MF-04", 169100))
+        app.selectbox(key="ranking_objective").set_value("tce").run()
+        ranked = compare_vessels("CC-01", None, objective="tce", include_market=True)["rows"][0]
+        self.assertEqual(json.loads(app.json[-1].value)["result"], ranked)
+        app.selectbox(key="ranking_objective").set_value("contribution").run()
         app.button(key="pick_MF-01").click().run()
         self.assertFalse(app.exception)
+        self.assertEqual(json.loads(app.json[-1].value)["result"]["vessel_id"], "MF-01")
         self.assertIn("170.6k / ", html(app))  # the selected voyage details use that vessel's best lift
         # A new rank method re-suggests the lift while it is still the suggestion.
         app.selectbox(key="ranking_objective").set_value("tce").run()
@@ -131,6 +141,8 @@ class VoyagesTests(unittest.TestCase):
         body = html(app)
         self.assertIn("No vessel is feasible at this lift", body)
         self.assertIn("Economics hypothetical", body)
+        self.assertFalse(json.loads(app.json[-1].value)["result"]["feasible"])
+        self.assertTrue(any("infeasible" in warning.value for warning in app.warning))
         app.radio(key="voyage_filter").set_value("feasible").run()
         self.assertFalse(app.exception)
         self.assertTrue(any("No vessel passes" in c.value for c in app.caption))

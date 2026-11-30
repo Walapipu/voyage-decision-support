@@ -169,7 +169,7 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .tag.warn{color:var(--amber);background:var(--amberwash);}
 .tag.bad{color:var(--red);background:var(--redwash);}
 
-[role="tooltip"],.modebar-btn[data-title]::before,.modebar-btn[data-title]::after{display:none!important;}
+[role="tooltip"]:not(.kf-tip),.modebar-btn[data-title]::before,.modebar-btn[data-title]::after{display:none!important;}
 .st-key-assistant_full{padding:16px!important;height:100%!important;min-height:0!important;overflow:hidden!important;gap:8px!important;}
 .st-key-assistant_full>[data-testid="stLayoutWrapper"]{flex:0 0 auto!important;min-height:0;}
 .st-key-assistant_full>[data-testid="stLayoutWrapper"]:has(>[class*="st-key-chat_scroll_"]){flex:1 1 0!important;height:auto!important;min-height:0!important;overflow:hidden;}
@@ -599,9 +599,10 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .st-key-matrix_panel .matrix-wrap{height:auto;max-height:var(--voyage-matrix-h,220px);}
 /* Checks: a dot per vessel; the red dot's tooltip lists every failed check (app.py). */
 .matrix-table .check-cell{text-align:center;width:1%;}
-.check-dot{display:inline-block;width:10px;height:10px;margin-top:4px;border-radius:50%;cursor:help;}
-.check-dot.good{background:var(--green);}
-.check-dot.bad{background:var(--red);}
+.check-dot{display:inline-grid;place-items:center;width:24px;height:24px;vertical-align:middle;border-radius:50%;cursor:default;}
+.check-dot::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor;}
+.check-dot.good{color:var(--green);}
+.check-dot.bad{color:var(--red);}
 .check-dot:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
 .kf-tip{position:fixed;z-index:1000300;max-width:320px;padding:8px 10px;border:1px solid var(--linestrong);border-radius:var(--r-md);
  background:var(--raised);color:var(--text);font-size:12px;line-height:1.5;white-space:pre-line;box-shadow:0 8px 24px rgba(0,0,0,.28);pointer-events:none;}

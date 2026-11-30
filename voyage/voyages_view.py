@@ -14,8 +14,8 @@ import streamlit as st
 from voyage.market import all_cargoes
 
 from voyage.analysis import STAGES, STAGE_COLOURS
-from voyage.dashboard import e, usd, profit_style, select_vessel, heading
-from voyage.dashboard_data import suggested_lift
+from voyage.dashboard import e, usd, profit_style, select_vessel, heading, voyage_summary, economics, timeline
+from voyage.dashboard_data import suggested_lift, voyage_details
 from voyage.decision import OBJECTIVES
 from voyage.data import index, load_tables
 from voyage.map_view import render_candidate_map
@@ -475,3 +475,11 @@ def voyages_page(cc):
                         icon=":material/download:", key="voyages_export", on_click="ignore")
                 st.html(matrix(shown, cc, ranks, focus["vessel_id"]))
     market_strip(cc)
+    details = voyage_details(focus, cc["vessels"][focus["vessel_id"]], cc["cargo"], cc["ports"])
+    voyage_summary(details)
+    with st.container(border=True):
+        economics(details)
+    with st.container(border=True, key="timeline_panel"):
+        timeline(details)
+    with st.expander("Full engine output and methodology"):
+        st.json({"result": focus, "conventions": cc["conventions"]})

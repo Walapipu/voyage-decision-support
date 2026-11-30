@@ -9,7 +9,7 @@ from voyage.data import load_tables, index
 from voyage.market import offer_table, quote_table
 from voyage.dashboard_data import dashboard_case, candidates_case, suggested_lift
 from voyage.voyages_view import voyages_page, apply_suggested_lift, lift_edited, ranking_basis_changed
-from voyage.dashboard import (apply_theme, heading, voyage_summary, comparison_table, economics, timeline, result_frame)
+from voyage.dashboard import apply_theme, heading, comparison_table, result_frame
 from voyage.plan import build_plan, plan_summary
 from voyage import overview, patch_notes
 from voyage.chat_view import render_chat, start_new_chat
@@ -215,13 +215,15 @@ st.html("""<script>(() => {
     tip.textContent = el.dataset.tip; tip.hidden = false;
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
     const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
-    const below = r.bottom + 6 + h > innerHeight - 8;
-    Object.assign(tip.style, {left: left + 'px', top: (below ? r.top - h - 6 : r.bottom + 6) + 'px'});
+    const top = r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6;
+    Object.assign(tip.style, {left: left + 'px', top: top + 'px'});
   };
   const hideTip = () => { if (tip) tip.hidden = true; };
   document.addEventListener('pointerover', event => { const el = event.target.closest && event.target.closest('[data-tip]'); if (el) showTip(el); });
   document.addEventListener('pointerout', event => { if (event.target.closest && event.target.closest('[data-tip]')) hideTip(); });
   document.addEventListener('focusin', event => { const el = event.target.closest && event.target.closest('[data-tip]'); if (el) showTip(el); else hideTip(); });
+  document.addEventListener('focusout', event => { if (event.target.closest?.('[data-tip]')) hideTip(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') hideTip(); });
   document.addEventListener('scroll', hideTip, true);
   // Voyages layout: the grid fills the view under the top bar, or grows so the first candidate card
   // shows in full; the table shows its header and the top three rows. Measured here because both
@@ -312,7 +314,7 @@ if page not in ("Overview", "AI Assistant"):
 
 lift_selected = (st.session_state.selected_lift or 0) > 0
 has_selection = lift_selected and all(st.session_state[k] is not None for k in ("selected_vessel", "selected_cargo"))
-case = dashboard_case(st.session_state.selected_cargo, st.session_state.selected_lift, st.session_state.price_period, st.session_state.selected_vessel) if has_selection else None
+case = dashboard_case(st.session_state.selected_cargo, st.session_state.selected_lift, st.session_state.price_period, st.session_state.selected_vessel) if has_selection and page in ("Reports", "Analytics") else None
 catalog = {"tables": tables, "ports": index(tables["ports"], "port_code")}
 
 plan = build_plan(st.session_state.price_period) if page == "Overview" else None
@@ -354,22 +356,7 @@ with st.container(key={"Overview": "home", "AI Assistant": "assistant_page"}.get
         per_vessel = bool(cargo_id and lift_selected and st.session_state.get("lift_is_suggested")
                           and lift == suggested_lift(cargo_id, period, objective))
         cc = candidates_case(cargo_id, lift, period, objective, per_vessel) if cargo_id is not None and lift_selected else None
-        if per_vessel and case:
-            row = next((r for r in cc["rows"] if r["vessel_id"] == case["vessel"]["vessel_id"]), None)
-            if row and row["selected_lift_tonnes"] != lift:
-                case = dashboard_case(cargo_id, row["selected_lift_tonnes"], period, row["vessel_id"])
         voyages_page(cc)
-        if cc and not (st.session_state.get("voyage_port") or st.session_state.get("voyage_query")):
-            if case:
-                voyage_summary(case)
-                with st.container(border=True):
-                    economics(case)
-                with st.container(border=True, key="timeline_panel"):
-                    timeline(case)
-                with st.expander("Full engine output and methodology"):
-                    st.json({"result":case["row"], "conventions": case['comparison']['conventions']})
-            else:
-                st.caption("Select a vessel to see its economics, fuel and draft checks and voyage timeline here.")
 
     elif page == "Analytics":
         cargo_id = st.session_state.selected_cargo
