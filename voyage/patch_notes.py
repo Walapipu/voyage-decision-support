@@ -16,6 +16,12 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.32", "2026-12-01 00:14", "Overview KPI spacing", "Overview details now appear on separate lines", [
+        ("OVERVIEW", [("UI/UX", [
+            "The pricing timestamp and KPI notes use line breaks in place of dot separators",
+            "The gap between each KPI title and its value is reduced from 6 px to 3 px",
+        ])]),
+    ]),
     ("1.31", "2026-12-01 00:00", "Overview totals and fleet availability", "The fleet plan shows whole-dollar totals and separates location from the previous cargo", [
         ("OVERVIEW", [("UI/UX", [
             "Portfolio contribution and bunker cost show the engine totals rounded to the nearest dollar",

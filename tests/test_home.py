@@ -95,7 +95,7 @@ class OverviewTests(unittest.TestCase):
         self.assertIn("<h1>Recommended Plan</h1>", body)
         self.assertNotIn("market rates assumed", body)  # stated on Documents, Fleet and Freight instead
         self.assertNotIn("plan-banner", body)
-        self.assertIn(f'<small>{len(build_plan("2026-03")["voyages"])} voyages · after hire</small>', body)
+        self.assertIn(f'<small>{len(build_plan(app.session_state.price_period)["voyages"])} voyages\nafter hire</small>', body)
         self.assertEqual(app.session_state.map_view, "Selected")
         self.assertIn("plan-row picked", body)  # the first row is in focus by default
         self.assertIn(f'<b>{first["vessel_id"]}</b>', body)

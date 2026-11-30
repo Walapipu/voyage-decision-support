@@ -213,9 +213,10 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 /* Overview KPIs */
 .st-key-home .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));}
 .st-key-home .kpi{padding:10px 12px;}
-.st-key-home .kpi h4{font-size:15px;font-weight:600;margin-bottom:6px;}
+.st-key-home .kpi h4{font-size:15px;font-weight:600;margin-bottom:3px;}
 .st-key-home .kpi strong{font-size:clamp(22px,1.85vw,32px);white-space:nowrap;}
-.st-key-home .kpi-reading small{flex:1 1 8ch;margin:0;text-align:right;text-wrap:pretty;}
+.st-key-home .kpi-reading{align-items:flex-start;}
+.st-key-home .kpi-reading small{flex:1 1 8ch;margin:0;text-align:right;white-space:pre-line;text-wrap:pretty;}
 .kpi.lead small{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums;}
 .kpi.warn strong,.kpi.warn small{color:var(--amber);}
 .kpi.good-note small{color:var(--green);}

@@ -79,7 +79,7 @@ def header(plan, periods):
         stamp = plan["computed"].astimezone(timezone.utc).strftime("%d %b, %H:%M UTC")
         prices = (datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "laycan-month") + " prices"
         title.html(f'<div class="overview-title"><h1>Recommended Plan</h1><span class="computed">'
-                   f'Computed {e(stamp)} · {e(prices)}</span></div>')
+                   f'Computed {e(stamp)}<br>{e(prices)}</span></div>')
         label.html('<label class="pricing-label" for="price_period">Pricing</label>')
         with pricing:
             st.selectbox("Pricing", [None, *periods], key="price_period",
@@ -93,19 +93,19 @@ def kpis(plan):
     tightest = plan["tightest"]
     avg, fivetc = plan["avg_tce"], plan["fivetc"]
     premium = 100 * (avg - fivetc) / fivetc if avg is not None and fivetc else None
-    vs = f'vs 5TC {money(fivetc)} · {premium:+.0f}%' if premium is not None else "Select a curve month for 5TC" if plan["period"] is None else "5TC not supplied"
+    vs = f'vs 5TC {money(fivetc)}\n{premium:+.0f}%' if premium is not None else "Select a curve month for 5TC" if plan["period"] is None else "5TC not supplied"
     covered = plan["committed"] - len(plan["uncovered"])
     month = datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "Laycan month"
     tiles = [
-        ("Portfolio contribution", f'${plan["contribution"]:,.0f}', f'{len(plan["voyages"])} voyages · after hire', "lead"),
+        ("Portfolio contribution", f'${plan["contribution"]:,.0f}', f'{len(plan["voyages"])} voyages\nafter hire', "lead"),
         ("Avg TCE", money(avg) if avg is not None else "—", vs, "" if premium is None else "good-note" if premium > 0 else "bad-note"),
         ("Committed cargoes covered", f"{covered} of {plan['committed']}",
-         (f'{covered - len(plan["chartered"])} owned · {len(plan["chartered"])} chartered in' if not plan["uncovered"]
+         (f'{covered - len(plan["chartered"])} owned\n{len(plan["chartered"])} chartered in' if not plan["uncovered"]
           else "uncovered: " + ", ".join(plan["uncovered"])),
          "good-note" if not plan["uncovered"] else "warn"),
-        ("Bunker cost", f'${plan["bunker_cost"]:,.0f}', f"VLSFO and MGO · {month} curve", ""),
+        ("Bunker cost", f'${plan["bunker_cost"]:,.0f}', f"VLSFO and MGO\n{month} curve", ""),
         ("Tightest laycan slack", f'{tightest["slack"]:.1f} days' if tightest else "—",
-         f'{tightest["vessel_id"]} → {tightest["cargo_id"]}' + (f" · under {TIGHT_SLACK_DAYS:g} days" if tightest["tight"] else "")
+         f'{tightest["vessel_id"]} → {tightest["cargo_id"]}' + (f"\nunder {TIGHT_SLACK_DAYS:g} days" if tightest["tight"] else "")
          if tightest else "No voyages", "warn" if tightest and tightest["tight"] else ""),
     ]
     st.html('<div class="kpi-grid">' + "".join(
