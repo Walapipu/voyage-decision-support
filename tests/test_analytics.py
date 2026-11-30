@@ -45,6 +45,32 @@ class AnalyticsDataTests(unittest.TestCase):
 
 
 class AnalyticsPageTests(unittest.TestCase):
+    def test_laycan_unit_survives_navigation_and_scales_the_chart(self):
+        app = self.open()
+        def scatter():
+            return next(fig for fig in (json.loads(p.proto.spec) for p in app.get("plotly_chart"))
+                        if fig["layout"].get("xaxis", {}).get("title", {}).get("text", "").startswith("Laycan slack,"))
+        before = scatter()
+        day_values = before["data"][0]["x"]
+        daily_table = app.dataframe[-1].value["Slack d"].tolist()
+        nav = lambda page: next(r for r in app.radio if r.label == "Navigation").set_value(page).run()
+        nav("Settings")
+        app.segmented_control(key="laycan_unit").set_value("Hours").run()
+        nav("Overview")
+        self.assertIn("72 hours", html(app))
+        nav("Analytics")
+        self.assertFalse(app.exception)
+        after = scatter()
+        self.assertIn("hours", after["layout"]["xaxis"]["title"]["text"])
+        self.assertEqual(after["data"][0]["x"], [d * 24 for d in day_values])
+        self.assertEqual(app.dataframe[-1].value["Slack h"].tolist(), [d * 24 for d in daily_table])
+        app.segmented_control(key="an_vessels").set_value(["MF-01", "MF-02"]).run()
+        app.segmented_control(key="an_cargoes").set_value(["CC-02"]).run()
+        self.assertEqual(set(app.dataframe[-1].value["Vessel"]), {"MF-01", "MF-02"})
+        self.assertEqual(set(app.dataframe[-1].value["Cargo"]), {"CC-02"})
+        nav("Settings")
+        self.assertEqual(app.segmented_control(key="laycan_unit").value, "Hours")
+
     def open(self):
         app = AppTest.from_file(APP, default_timeout=15).run()
         next(r for r in app.radio if r.label == "Navigation").set_value("Analytics").run()

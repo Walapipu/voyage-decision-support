@@ -11,6 +11,7 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
+from voyage import laycan_display
 from voyage.market import all_cargoes
 
 from voyage.analysis import STAGES, STAGE_COLOURS
@@ -60,7 +61,7 @@ def check_reasons(row):
             lines.append(f'Lift {row["selected_lift_tonnes"]:,.0f} t is outside the cargo quantity range')
         elif check == "laycan":
             lines.append(f'Laycan missed: arrives {_when(row["arrival_at_load_utc"])}, '
-                         f'{abs(row["laycan_slack_days"]):.2f} days after the laycan closes')
+                         f'{laycan_display.format_slack(abs(row["laycan_slack_days"]), places=2)} after the laycan closes')
         elif check == "deadweight":
             lines.append(f'Over deadweight by {abs(row["deadweight_margin_tonnes"]):,.0f} t')
         elif check == "draft":
@@ -214,10 +215,10 @@ def candidate_card(row, cc, rank, focus_id):
     if feasible:
         cells = [("TCE before hire", f'{usd(row["tce_usd_per_day"])}/day', _sign_style(row["tce_usd_per_day"])),
                  ("Contribution", usd(row["voyage_contribution_usd"]), profit_style(margin)),
-                 ("Laycan slack", f'{_signed(row["laycan_slack_days"])} days', _sign_style(row["laycan_slack_days"])),
+                 ("Laycan slack", laycan_display.format_slack(row["laycan_slack_days"], places=2, signed=True), _sign_style(row["laycan_slack_days"])),
                  ("Summer-draft headroom", f'{row["draft_margin_m"]:.2f} m', "")]
     else:
-        cells = [("Laycan slack", f'{_signed(row["laycan_slack_days"])} days', _sign_style(row["laycan_slack_days"])),
+        cells = [("Laycan slack", laycan_display.format_slack(row["laycan_slack_days"], places=2, signed=True), _sign_style(row["laycan_slack_days"])),
                  ("Load arrival (UTC)", _when(row["arrival_at_load_utc"]), ""),
                  ("Summer-draft headroom", f'{_signed(row["draft_margin_m"])} m', _sign_style(row["draft_margin_m"] - row["required_summer_draft_margin_m"])),
                  ("Deadweight margin", f'{_signed(row["deadweight_margin_tonnes"], 0)} t', _sign_style(row["deadweight_margin_tonnes"]))]
@@ -257,7 +258,7 @@ def ticker_items(cc, focus, rank=None):
         f'{vid} {ports[cargo["load_port"]]["port_name"].upper()} TO {ports[cargo["discharge_port"]]["port_name"].upper()}',
         f'{vid} BALLAST {focus["ballast_distance_nm"]:,.0f} NM + LADEN {focus["laden_distance_nm"]:,.0f} NM',
         f'{vid} ECONOMICAL SPEED {vessel["economical_ballast_speed_knots"]} / {vessel["economical_laden_speed_knots"]} KN',
-        f'{vid} LOAD ETA {_when(focus["arrival_at_load_utc"]).upper()} · SLACK {_signed(focus["laycan_slack_days"])} DAYS',
+        f'{vid} LOAD ETA {_when(focus["arrival_at_load_utc"]).upper()} · SLACK {laycan_display.format_slack(focus["laycan_slack_days"], places=2, signed=True).upper()}',
         f'{vid} VOYAGE {focus["voyage_days"]:.1f} DAYS · LIFT {focus["selected_lift_tonnes"]:,.0f} T',
         f'{vid} TCE {usd(focus["tce_usd_per_day"])}/DAY · CONTRIBUTION {usd(focus["voyage_contribution_usd"])}',
         f'{vid} SUMMER-DRAFT HEADROOM {focus["draft_margin_m"]:.2f} M',
@@ -281,7 +282,7 @@ def matrix(rows, cc, ranks, focus_id):
         pick = "" if r["vessel_id"] == st.session_state.get("selected_vessel") else f' data-pick="{e(r["vessel_id"])}"'
         body += (f'<tr class="{"selected" if r["vessel_id"] == focus_id else ""}"{pick}>'
                  f'<td><span class="matrix-id">{vessel_link(r["vessel_id"])}{rank_tag(ranks.get(r["vessel_id"]))}</span><small>{float(v["dwt_tonnes"]):,.0f} DWT · {e(port)}{f" · lift {r['selected_lift_tonnes']:,.0f} t" if cc["per_vessel"] else ""}</small></td>'
-                 f'<td class="num">{e(_when(r["arrival_at_load_utc"]))}<small class="signed-metric" style="{slack_style}"><strong>{_signed(r["laycan_slack_days"])} days slack</strong></small></td>'
+                 f'<td class="num">{e(_when(r["arrival_at_load_utc"]))}<small class="signed-metric" style="{slack_style}"><strong>{laycan_display.format_slack(r["laycan_slack_days"], places=2, signed=True)} slack</strong></small></td>'
                  f'<td class="num">{r["ballast_days"]:.1f} / {r["laden_days"]:.1f} days<small>{r["ballast_distance_nm"]:,.0f} / {r["laden_distance_nm"]:,.0f} nm</small></td>'
                  f'<td class="num">{r["voyage_days"]:.1f} days<small>wait {r["laycan_wait_days"]:.1f} days</small></td>'
                  f'<td class="num">{v["economical_ballast_speed_knots"]} / {v["economical_laden_speed_knots"]} kn</td>'

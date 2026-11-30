@@ -37,7 +37,7 @@ TOURS = {
          "We fill in the most profitable lift for each ship. Type tonnes to test one size across the fleet."),
         (".st-key-voyage_search", "Search without IDs",
          "Find a cargo by port, country or commodity, typos included, when you don't have its ID to hand"),
-        (".st-key-voyage_guide, .st-key-voyage_help", "Quick reference",
+        (".st-key-voyage_guide .vguide, .st-key-voyage_help button", "Quick reference",
          "What every control on this page does, in one place, whenever you need a reminder"),
     ],
     "AI Assistant": [
@@ -55,7 +55,7 @@ TOURS = {
          "Compare each ship and cargo on the selected ranking objective at the chosen lift basis"),
         (".st-key-an_ranking", "Rank one cargo",
          "Rank ships for the selected cargo by profit, TCE or stressed profit, with the evidence behind the winner"),
-        (".st-key-an_report", "Share the analysis",
+        (".st-key-an_report [data-testid='stDownloadButton'] button", "Share the analysis",
          "Download a report of the current view to send to your team"),
     ],
 }

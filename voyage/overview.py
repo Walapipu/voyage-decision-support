@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 
 import streamlit as st
+from voyage import laycan_display
 
 from voyage.map_view import _coordinates, _draw, locations
 from voyage.analytics_charts import CHECKS
@@ -103,16 +104,11 @@ def kpis(plan):
     slack_value, pairing, slack_tone, slack_tip = "—", "No voyages", "", ""
     if tightest:
         days = tightest["slack"]
-        threshold = TIGHT_SLACK_DAYS
-        slack_tone = "slack-low" if days < threshold else "slack-high" if days > threshold else "slack-at"
-        # Keep a value rounded to 3.0 from looking exactly on the threshold.
-        prefix = ""
-        if days != threshold and round(days, 1) == threshold:
-            prefix = "<" if days < threshold else ">"
-        slack_value = f"{prefix}{days:.1f} days"
+        slack_value, slack_tone = laycan_display.kpi(days)
+        threshold = f"{laycan_display.amount(TIGHT_SLACK_DAYS):g} {laycan_display.unit()}"
         pairing = f'{tightest["vessel_id"]} → {tightest["cargo_id"]}'
-        slack_tip = (f"Time from arrival at the loading port to laycan close. Under {threshold:g} days leaves a tight "
-                     f"arrival buffer. Exactly {threshold:g} days is the warning threshold. Negative slack misses laycan.")
+        slack_tip = (f"Time from arrival at the loading port to laycan close. Under {threshold} leaves a tight "
+                     f"arrival buffer. Exactly {threshold} is the warning threshold. Negative slack misses laycan.")
 
     def card(label, value, note_html, tone="", tip=""):
         attrs = (f' tabindex="0" role="group" aria-label="{e(label)}" aria-description="{e(tip)}" data-tip="{e(tip)}"'
@@ -138,7 +134,7 @@ def _status(voyage):
     tags = []
     if voyage["draft_limited"]:
         tags.append('<span class="tag warn">Draft at limit</span>')
-    tags.append(f'<span class="tag {"warn" if voyage["tight"] else "good"}">{voyage["slack"]:.1f} days slack</span>')
+    tags.append(f'<span class="tag {"warn" if voyage["tight"] else "good"}">{laycan_display.format_slack(voyage["slack"])} slack</span>')
     return "".join(tags)
 
 
@@ -233,12 +229,12 @@ def fleet_timeline(plan, focus):
             opens, closes = v["laycan"]
             picked = focus is not None and focus["vessel_id"] == v["vessel_id"]
             label = (f'{v["vessel_id"]} → {v["cargo_id"]}: available {day(v["start"])}, laycan {day(opens)} to {day(closes)}, '
-                     f'free {day(v["end"])}, {v["slack"]:.1f} days slack')
+                     f'free {day(v["end"])}, {laycan_display.format_slack(v["slack"])} slack')
             rows.append(f'<div class="tl-row{" picked" if picked else ""}" role="img" aria-label="{e(label)}">'
                         f'<b>{e(v["vessel_id"])} <span>→ {e(v["cargo_id"])}</span></b>'
                         f'<div class="tl-track"><i class="tl-start" style="left:{at(v["start"]):.2f}%"></i>{"".join(segments)}'
                         f'<i class="tl-laycan" style="left:{at(opens):.2f}%;width:{at(closes) - at(opens):.2f}%"></i></div>'
-                        f'<em class="{"warn" if v["tight"] else "good"}">{v["slack"]:.1f} days</em></div>')
+                        f'<em class="{"warn" if v["tight"] else "good"}">{laycan_display.format_slack(v["slack"])}</em></div>')
         st.html(f'<div class="tl"><div class="tl-axis"><b>Vessel → cargo</b><div>{"".join(ticks)}</div><em>Slack</em></div>'
                 f'<div class="tl-body">{"".join(rows)}</div></div>')
 

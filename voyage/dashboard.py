@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from voyage import laycan_display
 from voyage.analysis import profit_tone
 from voyage.assets import icon_styles
 from voyage.fuel import shortage_message
@@ -94,7 +95,7 @@ def voyage_summary(case, compact=False):
         st.dataframe(pd.DataFrame(r["fuel_ledger"]), hide_index=True, width="stretch")
         st.caption('Port comparisons use the same laden-departure draft. Current-port and stage-specific drafts are not modelled.')
         st.dataframe(pd.DataFrame(r['port_draft_checks']), hide_index=True, width='stretch')
-    cards = [("TCE before hire", usd(r["tce_usd_per_day"]),"USD/day"), ("Contribution",usd(r["voyage_contribution_usd"]),"after voyage hire"), ("Voyage duration",f'{r["voyage_days"]:.2f}',"days, including ballast"), ("Laycan slack",f'{r["laycan_slack_days"]:.2f}',"days to closing date")]
+    cards = [("TCE before hire", usd(r["tce_usd_per_day"]),"USD/day"), ("Contribution",usd(r["voyage_contribution_usd"]),"after voyage hire"), ("Voyage duration",f'{r["voyage_days"]:.2f}',"days, including ballast"), ("Laycan slack",f'{laycan_display.amount(r["laycan_slack_days"]):.2f}',f"{laycan_display.unit()} to closing date")]
     values = [r["tce_usd_per_day"], r["voyage_contribution_usd"], None, r["laycan_slack_days"]]
     minis = []
     for (label, value, note), numeric in zip(cards, values):
@@ -159,8 +160,8 @@ def laycan_track(case):
     # Load arrival is drawn last so a stop at the same instant cannot cover it.
     order = [i for i in range(len(stops)) if i != 1] + [1]
     ticks = "".join(f'<i class="tick{" arrival" if i == 1 else ""}" style="left:{at(stops[i]):.2f}%"></i>' for i in order)
-    return (f'<div class="laycan-track {"late" if slack < 0 else ""}" role="img" aria-label="Laycan {e(window)}; load arrival {e(stamp(case["timeline"][1]["time"]))}; {slack:.1f} days to laycan close">'
-            f'<span class="laycan-band" style="left:{left:.2f}%;width:{max(right - left, 0.6):.2f}%"><em class="{edge}">Laycan {e(window)} · {slack:.1f} days slack</em></span>'
+    return (f'<div class="laycan-track {"late" if slack < 0 else ""}" role="img" aria-label="Laycan {e(window)}; load arrival {e(stamp(case["timeline"][1]["time"]))}; {laycan_display.format_slack(slack)} to laycan close">'
+            f'<span class="laycan-band" style="left:{left:.2f}%;width:{max(right - left, 0.6):.2f}%"><em class="{edge}">Laycan {e(window)} · {laycan_display.format_slack(slack)} slack</em></span>'
             f'{ticks}</div>')
 
 

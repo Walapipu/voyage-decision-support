@@ -32,12 +32,12 @@ if st.session_state.get("logged_out"):
         st.rerun()
     st.stop()
 for key, value in {"dark_mode":True, "selected_vessel":None, "selected_cargo":None, "selected_lift":None, "price_period":None, "map_view":"Selected",
-                   "ranking_objective":"contribution"}.items():
+                   "ranking_objective":"contribution", "laycan_unit":"Days"}.items():
     if key not in st.session_state:
         st.session_state[key] = value
 # The Overview has no vessel, cargo or lift widgets; re-assigning keeps these values when
 # their widgets are not drawn on a run instead of letting Streamlit discard them.
-for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period", "map_view", "ranking_objective"):
+for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period", "map_view", "ranking_objective", "laycan_unit"):
     st.session_state[key] = st.session_state[key]
 
 # Apply chat results before Streamlit instantiates the bound selector widgets.
@@ -52,9 +52,6 @@ if goto_page := st.session_state.pop("goto_page", None):
     st.session_state.page = goto_page
 if st.session_state.pop("close_voyage_selectors", False):
     st.session_state.voyage_selectors = False
-# A cargo reached Voyages with no lift (e.g. from chat, or the box was cleared): fill the suggestion before the lift box exists.
-if st.session_state.pop("suggest_lift", False):
-    apply_suggested_lift()
 
 
 def reset_lift():
@@ -308,6 +305,10 @@ def selection_controls(*, with_report=False):
             return cols[4].container(key="an_report", horizontal=True, horizontal_alignment="right")
 
 
+if (page == "Voyages" and st.session_state.selected_cargo and not st.session_state.selected_lift
+        and not (st.session_state.get("voyage_port") or st.session_state.get("voyage_query"))):
+    apply_suggested_lift()
+
 if page not in ("Overview", "AI Assistant"):
     with st.container(key="workspace"):
         report_slot = selection_controls(with_report=page == "Analytics")
@@ -348,9 +349,6 @@ with st.container(key={"Overview": "home", "AI Assistant": "assistant_page"}.get
 
     elif page == "Voyages":
         cargo_id, lift = st.session_state.selected_cargo, st.session_state.selected_lift
-        if cargo_id is not None and not lift_selected and not (st.session_state.get("voyage_port") or st.session_state.get("voyage_query")):
-            st.session_state.suggest_lift = True
-            st.rerun()
         objective, period = st.session_state.ranking_objective, st.session_state.price_period
         # While the lift box holds the suggestion, each vessel is shown at its own best lift; a typed lift applies to all.
         per_vessel = bool(cargo_id and lift_selected and st.session_state.get("lift_is_suggested")
@@ -439,6 +437,7 @@ with st.container(key={"Overview": "home", "AI Assistant": "assistant_page"}.get
 
     elif page == "Settings":
         heading("Settings and assumptions")
+        st.segmented_control("Laycan slack unit", ["Days", "Hours"], key="laycan_unit", required=True)
         st.write("Use the moon button at the bottom of the sidebar to switch themes. Your selection persists for this browser session. Profile settings and local-session logout are in the name dropdown.")
         try:
             _, model = load_settings()

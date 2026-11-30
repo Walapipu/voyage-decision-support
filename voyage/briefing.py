@@ -1,6 +1,7 @@
 """Validated qualitative commentary around deterministic financial statements."""
 import json
 import re
+from voyage import laycan_display
 from voyage.analysis import analyst_facts
 from voyage.fuel import shortage_message
 
@@ -75,7 +76,7 @@ def calculated_briefing(evidence, commentary=None):
                       f'ballast time is {abs(facts["ballast_days_saved_vs_runner_up"]):.2f} days {"shorter" if facts["ballast_days_saved_vs_runner_up"] >= 0 else "longer"}. ')
         largest = facts["largest_cost"]
         driver += f'{largest} accounts for the largest expense at **USD {facts["cost_breakdown_usd"][largest]:,.0f}**. '
-        risks = (f'Load-arrival slack is **{row["laycan_slack_days"]:.2f} days**; '
+        risks = (f'Load-arrival slack is **{laycan_display.format_slack(row["laycan_slack_days"], places=2)}**; '
                  f'headroom to the tightest draft limit is **{row.get("limiting_draft_margin_m", row["draft_margin_m"]):.3f} m**. ')
         if not row["feasible"]:
             risks += 'Failed checks: ' + ', '.join(row["failed_checks"]) + '. '

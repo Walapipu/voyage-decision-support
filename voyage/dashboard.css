@@ -695,6 +695,9 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
    removed instead of sitting above it. Only fresh content inside a page container counts: the top bar
    redraws first on every rerun, and counting it hid the whole page for a frame on same-page reruns. */
 .stMainBlockContainer>[data-testid="stVerticalBlock"]:has(>[data-testid="stLayoutWrapper"]>:is(.st-key-home,.st-key-assistant_page,.st-key-page_content) [data-stale="false"])>[data-testid="stLayoutWrapper"]:has([data-stale="true"]):not(:has([data-stale="false"])){display:none!important;}
+/* The Navigation radio updates in the browser before Python finishes loading the next page.
+   Overview is option zero. Hide its outgoing panels immediately, including their shimmer. */
+body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-home,.st-key-shippy,[data-testid="stLayoutWrapper"]:has(>:is(.st-key-home,.st-key-shippy))){display:none!important;}
 
 /* Slash-shortcut menu above the chat box (built by the page script, attached to the page body). Never write angle brackets in this file: the sanitiser drops the whole sheet. */
 .slash-menu{position:fixed;z-index:1000200;box-sizing:border-box;padding:4px;border:1px solid var(--linestrong);border-radius:var(--r-md);background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.28);}
@@ -745,12 +748,14 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .st-key-an_filters button[data-variant="pills"]{min-width:64px;justify-content:center;border-radius:6px!important;background:transparent!important;border:1px solid var(--linestrong)!important;color:var(--muted)!important;}
 .st-key-an_filters button[data-variant="pills"]:hover{color:var(--text)!important;background:var(--field)!important;}
 .st-key-an_filters button[data-variant="pills"][data-selected="true"]{background:var(--raised)!important;border-color:var(--linestrong)!important;color:var(--text)!important;}
-.st-key-an_filters button[data-variant="segmented_control"]:is([aria-checked="true"],[data-selected]:not([data-selected="false"])),
-.st-key-an_filters :is(.st-key-an_vessels,.st-key-an_cargoes) button[data-variant="pills"]:is([aria-pressed="true"],[data-selected]:not([data-selected="false"])){
+.st-key-an_filters button[data-variant="segmented_control"]:is([aria-checked="true"],[aria-pressed="true"],[data-selected]:not([data-selected="false"])){
  background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
 /* Vessel and cargo codes stay in mono, as in the charts and table. */
 .st-key-an_filters .st-key-an_vessels button[data-variant] p,.st-key-an_filters .st-key-an_cargoes button[data-variant] p{font-family:var(--mono)!important;}
-.st-key-an_report button{border-radius:6px!important;}
+.st-key-an_report button{display:inline-flex;align-items:center;justify-content:center;border-radius:6px!important;}
+.st-key-an_report button [data-has-shortcut]{display:inline-flex;align-items:center;}
+.st-key-an_report button [data-testid="stMarkdownContainer"]{display:flex;align-items:center;}
+.st-key-an_report button p{margin:0!important;padding:0!important;line-height:16px!important;}
 .st-key-selection [data-testid="stColumn"]:has(.st-key-an_report){flex:1 0 max-content!important;margin-inline-start:auto;}
 .st-key-selection .st-key-an_report{justify-content:flex-end!important;}
 .st-key-an_data [data-testid="stDataFrame"]{filter:var(--pairings-grid-filter);}
@@ -796,7 +801,7 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
    A raised panel with a sea-blue edge, and a blue ring around the element it describes.
    The page behind is dimmed through the ring's outer shadow; clicks still reach the page, so the
    panel is a non-modal dialog element. Both fade in from @starting-style and out with allow-discrete. */
-.kf-tour-ring{position:fixed;z-index:10000;pointer-events:none;border:2px solid var(--blue);border-radius:var(--r-lg);
+.kf-tour-ring{position:fixed;box-sizing:border-box;z-index:10000;pointer-events:none;border:2px solid var(--blue);border-radius:var(--r-lg);
  box-shadow:0 0 0 9999px rgba(5,7,10,.5);transition:opacity 160ms var(--ease),display 160ms allow-discrete;}
 .kf-tour-ring[hidden]{display:none;opacity:0;}
 @starting-style{.kf-tour-ring{opacity:0;}}

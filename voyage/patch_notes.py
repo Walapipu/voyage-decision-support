@@ -16,6 +16,16 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.34", "2026-12-01 05:41", "Laycan units and Analytics controls", "Choose how to display arrival slack and compare the same risk colours on Overview and Analytics", [
+        ("ANALYTICS", [("UI/UX", [
+            "Vessels and Cargoes use joined multi-select buttons. The report label aligns with its download icon, and its tour highlight fits the button",
+            "Tightest laycan slack uses red below three days, yellow at three days and green above three days",
+        ])]),
+        ("SETTINGS", [("Display", ["Choose Days or Hours for laycan slack in cards, charts and tables. The choice lasts for the session"])]),
+        ("VOYAGES", [("Bug fixes", [
+            "Leaving Overview hides its outgoing panels immediately. Opening a cargo with no lift resolves its suggestion in the same page load",
+        ])]),
+    ]),
     ("1.33", "2026-12-01 01:29", "Overview voyage count and laycan buffer", "The portfolio voyage count stands out and the tightest arrival buffer has a colour cue", [
         ("OVERVIEW", [("UI/UX", [
             "Portfolio contribution shows the voyage count in larger type beside its label",

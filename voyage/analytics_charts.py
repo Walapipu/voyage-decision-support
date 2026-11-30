@@ -11,6 +11,7 @@ import math
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from voyage import laycan_display
 from voyage.analysis import STAGES, STAGE_COLOURS
 from voyage.analytics_data import margin
 from voyage.decision import OBJECTIVES
@@ -73,7 +74,7 @@ def _hover(row):
             f"Contribution ${row['voyage_contribution_usd']:,.0f}" + (f" ({m:.1f}%)" if m is not None else "") +
             f"<br>Stressed contribution ${row['stress_contribution_usd']:,.0f}"
             f"<br>TCE ${row['tce_usd_per_day']:,.0f}/day · {row['voyage_days']:.1f} days"
-            f"<br>Laycan slack {row['laycan_slack_days']:+.1f} days · draft headroom {row['limiting_draft_margin_m']:.3f} m")
+            f"<br>Laycan slack {laycan_display.format_slack(row['laycan_slack_days'], signed=True)} · draft headroom {row['limiting_draft_margin_m']:.3f} m")
 
 
 def _mix(a, b, t):
@@ -210,11 +211,12 @@ def scatter(rows, focus, dark):
     """TCE against laycan slack; bubble area is contribution. Click a bubble to focus it."""
     c = ink(dark)
     fig = go.Figure()
-    xs = [r["laycan_slack_days"] for r in rows] or [0]
-    fig.add_vrect(x0=min(min(xs), 0) - 1.5, x1=0, fillcolor=c["bad"], line_width=0, layer="below")
-    fig.add_vrect(x0=0, x1=3, fillcolor=c["band"], line_width=0, layer="below")
+    factor = laycan_display.amount(1)
+    xs = [r["laycan_slack_days"] * factor for r in rows] or [0]
+    fig.add_vrect(x0=min(min(xs), 0) - 1.5 * factor, x1=0, fillcolor=c["bad"], line_width=0, layer="below")
+    fig.add_vrect(x0=0, x1=laycan_display.TIGHT_SLACK_DAYS * factor, fillcolor=c["band"], line_width=0, layer="below")
     fig.add_annotation(x=0, y=0, yref="paper", text="misses laycan ←", xanchor="right", yanchor="bottom", showarrow=False, font=dict(size=10, color=c["muted"]))
-    fig.add_annotation(x=1.5, y=0, yref="paper", text="tight", yanchor="bottom", showarrow=False, font=dict(size=10, color=c["muted"]))
+    fig.add_annotation(x=laycan_display.TIGHT_SLACK_DAYS * factor / 2, y=0, yref="paper", text="tight", yanchor="bottom", showarrow=False, font=dict(size=10, color=c["muted"]))
     top = max([abs(r["voyage_contribution_usd"]) for r in rows] or [1]) or 1
     radius = lambda r: max(10, 34 * math.sqrt(abs(r["voyage_contribution_usd"]) / top))
     for group in (False, True):
@@ -223,7 +225,7 @@ def scatter(rows, focus, dark):
             continue
         is_focus = [(r["vessel_id"], r["cargo_id"]) == focus for r in part]
         fig.add_trace(go.Scatter(
-            x=[r["laycan_slack_days"] for r in part], y=[r["tce_usd_per_day"] for r in part],
+            x=[r["laycan_slack_days"] * factor for r in part], y=[r["tce_usd_per_day"] for r in part],
             mode="markers", customdata=[f'{r["vessel_id"]}|{r["cargo_id"]}' for r in part],
             hovertext=[_hover(r) for r in part], hovertemplate="%{hovertext}<extra></extra>",
             marker=dict(size=[radius(r) for r in part],
@@ -236,17 +238,17 @@ def scatter(rows, focus, dark):
     # Label the focus first, then feasible pairings by contribution, then the rest, wherever there is room.
     # Every bubble is still named on hover and in the table.
     order = sorted(rows, key=lambda r: ((r["vessel_id"], r["cargo_id"]) != focus, not r["ranking_eligible"], -r["voyage_contribution_usd"]))
-    for r, pos in zip(order, _place_labels([r["laycan_slack_days"] for r in order], [r["tce_usd_per_day"] for r in order])):
+    for r, pos in zip(order, _place_labels([r["laycan_slack_days"] * factor for r in order], [r["tce_usd_per_day"] for r in order])):
         if not pos:
             continue
         hot = (r["vessel_id"], r["cargo_id"]) == focus
         half = radius(r) / 2
         dx, dy = {"top center": (0, half + 7), "bottom center": (0, -half - 7),
                   "middle right": (half + 4, 0), "middle left": (-half - 4, 0)}[pos]
-        fig.add_annotation(x=r["laycan_slack_days"], y=r["tce_usd_per_day"], text=label(r), showarrow=False, xshift=dx, yshift=dy,
+        fig.add_annotation(x=r["laycan_slack_days"] * factor, y=r["tce_usd_per_day"], text=label(r), showarrow=False, xshift=dx, yshift=dy,
                            xanchor={"middle right": "left", "middle left": "right"}.get(pos, "center"),
                            font=dict(size=10, color=c["text"] if hot else c["muted"]))
-    fig.update_xaxes(title_text="Laycan slack, days (arrival before laycan closes)", zeroline=True, zerolinewidth=1)
+    fig.update_xaxes(title_text=f"Laycan slack, {laycan_display.unit()} (arrival before laycan closes)", zeroline=True, zerolinewidth=1)
     fig.update_yaxes(title_text="TCE before hire, USD/day", tickprefix="$", tickformat="~s")
     fig.update_layout(clickmode="event+select", dragmode=False)
     return style(fig, dark, 300)

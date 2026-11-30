@@ -11,6 +11,7 @@ import streamlit as st
 
 from voyage import analytics_charts as charts
 from voyage import analytics_data as data
+from voyage import laycan_display
 from voyage.charts import cost_chart
 from voyage.dashboard import e, heading
 from voyage.decision import OBJECTIVES
@@ -78,9 +79,9 @@ def filters(basis, on_objective_change):
         if st.session_state.get("an_basis") not in options:
             st.session_state.an_basis = basis
         st.segmented_control("Lift basis", options, format_func=SHORT_BASES.get, key="an_basis", required=True)
-        st.pills("Vessels", data.vessel_ids(), selection_mode="multi", key="an_vessels", default=data.vessel_ids())
+        st.segmented_control("Vessels", data.vessel_ids(), selection_mode="multi", key="an_vessels", default=data.vessel_ids())
         # Committed cargoes are shown by default; market cargoes are one click away.
-        st.pills("Cargoes", data.cargo_ids(), selection_mode="multi", key="an_cargoes", default=data.committed_ids() + [c for c in [st.session_state.get("selected_cargo")]
+        st.segmented_control("Cargoes", data.cargo_ids(), selection_mode="multi", key="an_cargoes", default=data.committed_ids() + [c for c in [st.session_state.get("selected_cargo")]
                                              if c and c not in data.committed_ids()])
         # A one-option pill rather than a toggle, so it matches the other buttons in size and theme.
         st.pills("Show", [FEASIBLE_ONLY], selection_mode="single", key="an_show")
@@ -89,6 +90,7 @@ def filters(basis, on_objective_change):
 def kpis(s, period, objective):
     metric, label, unit = OBJECTIVES[objective]
     best, tight = s["best"], s["tightest"]
+    slack_value, slack_tone = laycan_display.kpi(tight["laycan_slack_days"]) if tight else ("—", "")
     tiles = [
         ("Feasible pairings", f'{s["feasible"]} of {s["count"]}', "pass every check", "" if s["feasible"] else "warn"),
         (f"Best {label if objective == 'tce' else label.lower()}",
@@ -96,9 +98,8 @@ def kpis(s, period, objective):
          f'{best["vessel_id"]} → {best["cargo_id"]} · {best["selected_lift_tonnes"]:,.0f} t' if best else "no feasible pairing", ""),
         ("Avg TCE, feasible", f'{money(s["avg_tce"])}/day' if s["avg_tce"] is not None else "—", "before hire", ""),
         ("Avg bunker cost", money(s["bunker_cost"]) if s["bunker_cost"] is not None else "—", "per feasible voyage · " + (f"{_month(period)} prices" if period else "laycan-month prices"), ""),
-        ("Tightest laycan slack", f'{tight["laycan_slack_days"]:.1f} days' if tight else "—",
-         f'{tight["vessel_id"]} → {tight["cargo_id"]}' if tight else "no feasible pairing",
-         "warn" if tight and tight["laycan_slack_days"] < 3 else ""),
+        ("Tightest laycan slack", slack_value,
+         f'{tight["vessel_id"]} → {tight["cargo_id"]}' if tight else "no feasible pairing", slack_tone),
     ]
     st.html('<div class="kpi-grid">' + "".join(
         f'<div class="kpi {tone}"><h4>{e(label)}</h4><strong>{e(value)}</strong><small>{e(note)}</small></div>'
@@ -119,7 +120,7 @@ def detail(focus, dark):
              ("Stressed contribution", money(row["stress_contribution_usd"])),
              ("Contribution", money(row["voyage_contribution_usd"]) + (f" · {m:.1f}%" if m is not None else "")),
              ("TCE before hire", f'{money(row["tce_usd_per_day"])}/day'), ("Voyage", f'{row["voyage_days"]:.1f} days'),
-             ("Laycan slack", f'{row["laycan_slack_days"]:+.1f} days'), ("Draft headroom", f'{row["limiting_draft_margin_m"]:.3f} m'),
+             ("Laycan slack", laycan_display.format_slack(row["laycan_slack_days"], signed=True)), ("Draft headroom", f'{row["limiting_draft_margin_m"]:.3f} m'),
              ("Deadweight margin", f'{row["deadweight_margin_tonnes"]:,.0f} t'),
              ("Bunkers bought", f'{row["vlsfo_purchase_tonnes"]:,.0f} t VLSFO · {row["mgo_purchase_tonnes"]:,.0f} t MGO')]
     status = ('<span class="tag good">Feasible</span>' if row["ranking_eligible"] else
@@ -136,13 +137,14 @@ def detail(focus, dark):
 
 
 def table(rows, period):
+    slack_col = "Slack h" if laycan_display.unit() == "hours" else "Slack d"
     frame = pd.DataFrame([{
         "Vessel": r["vessel_id"], "Cargo": r["cargo_id"], "Lift t": r["selected_lift_tonnes"],
         "Status": "Feasible" if r["ranking_eligible"] else "Fails: " + charts.failed(r),
         "TCE $/day": r["tce_usd_per_day"], "Contribution $": r["voyage_contribution_usd"], "Stressed contribution $": r["stress_contribution_usd"], "Margin %": data.margin(r),
         "Revenue $": r["freight_revenue_usd"], "Hire $": r["hire_cost_usd"], "Bunkers $": r["bunker_cost_usd"],
         "Ports $": r["port_cost_usd"], "Commission $": r["commission_usd"], "Days": r["voyage_days"],
-        "Ballast d": r["ballast_days"], "Slack d": r["laycan_slack_days"], "Draft headroom m": r["limiting_draft_margin_m"],
+        "Ballast d": r["ballast_days"], slack_col: laycan_display.amount(r["laycan_slack_days"]), "Draft headroom m": r["limiting_draft_margin_m"],
         "DWT margin t": r["deadweight_margin_tonnes"]} for r in rows])
     whole = ["Stressed contribution $", "TCE $/day", "Contribution $", "Revenue $", "Hire $", "Bunkers $", "Ports $", "Commission $", "DWT margin t"]
     frame[whole] = frame[whole].round(0).astype("int64")
@@ -155,7 +157,7 @@ def table(rows, period):
                                 "Ports $": money_col("Ports $"), "Commission $": money_col("Commission $"),
                                 "Margin %": st.column_config.NumberColumn(format="%.1f%%"),
                                 "Days": st.column_config.NumberColumn(format="%.1f"), "Ballast d": st.column_config.NumberColumn(format="%.1f"),
-                                "Slack d": st.column_config.NumberColumn(format="%+.1f"),
+                                slack_col: st.column_config.NumberColumn(format="%+.1f"),
                                 "Draft headroom m": st.column_config.NumberColumn(format="%.2f"),
                                 "DWT margin t": st.column_config.NumberColumn(format="localized")})
     st.download_button("Export CSV", frame.to_csv(index=False).encode("utf-8"), file_name=f"kingfish_pairings_{period or 'laycan'}.csv",
