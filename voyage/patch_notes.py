@@ -16,6 +16,9 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.42", "2026-12-03 04:46", "Overview KPI layout restored", "The portfolio card has room for its full dollar value and voyage count", [
+        ("OVERVIEW", [("Layout", ["Restored the wider portfolio contribution card, inline voyage count and previous responsive card layout"])]),
+    ]),
     ("1.41", "2026-12-03 04:22", "Fleet chart readability and page controls", "Vessel comparisons keep their colours as filters change", [
         ("ANALYTICS", [("Changes", [
             "Vessel and cargo selection help follows the active theme and opens on hover or keyboard focus",
