@@ -13,7 +13,7 @@ from voyage import analytics_charts as charts
 from voyage import analytics_data as data
 from voyage import laycan_display
 from voyage.charts import cost_chart
-from voyage.dashboard import e, heading
+from voyage.dashboard import e, heading, help_icon
 from voyage.decision import OBJECTIVES
 from voyage.ui import open_in_voyages
 
@@ -69,6 +69,13 @@ CHART_HELP = {
 }
 
 
+def _multi_filter(label, options, default, key, tip):
+    with st.container(width="content", gap=None):
+        st.html(f'<div class="an-filter-label">{e(label)} {help_icon(tip)}</div>')
+        st.segmented_control(label, options, selection_mode="multi", key=key, default=default,
+                             label_visibility="collapsed")
+
+
 def filters(basis, on_objective_change):
     with st.container(key="an_filters", horizontal=True, vertical_alignment="bottom", gap="small"):
         st.selectbox("Ranking objective", list(OBJECTIVES), format_func=lambda key: OBJECTIVES[key][1],
@@ -77,12 +84,14 @@ def filters(basis, on_objective_change):
         if st.session_state.get("an_basis") not in options:
             st.session_state.an_basis = basis
         st.selectbox("Lift basis", options, format_func=data.BASES.get, key="an_basis", width=200)
-        st.segmented_control("Vessels", data.vessel_ids(), selection_mode="multi", key="an_vessels", default=data.vessel_ids(),
-                             help="Select one or more vessels to compare. Click a selected vessel again to remove it.")
-        # Committed cargoes are shown by default; market cargoes are one click away.
-        st.segmented_control("Cargoes", data.cargo_ids(), selection_mode="multi", key="an_cargoes", default=data.committed_ids() + [c for c in [st.session_state.get("selected_cargo")]
-                                             if c and c not in data.committed_ids()],
-                             help="Select one or more cargoes to compare across your chosen vessels. Click a selected cargo again to remove it.")
+        _multi_filter("Vessels", data.vessel_ids(), data.vessel_ids(), "an_vessels",
+                      "Select one or more vessels to compare. Click a selected vessel again to remove it.")
+        cargo = st.session_state.get("selected_cargo")
+        defaults = data.committed_ids()
+        if cargo and cargo not in defaults:
+            defaults = [*defaults, cargo]
+        _multi_filter("Cargoes", data.cargo_ids(), defaults, "an_cargoes",
+                      "Select one or more cargoes to compare across your chosen vessels. Click a selected cargo again to remove it.")
         # A one-option pill rather than a toggle, so it matches the other buttons in size and theme.
         st.pills("Show", [FEASIBLE_ONLY], selection_mode="single", key="an_show")
 

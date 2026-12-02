@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree
@@ -6,6 +7,7 @@ from xml.etree import ElementTree
 from streamlit.testing.v1 import AppTest
 
 from voyage import analytics_data as data
+from voyage.analytics_charts import _luma
 from voyage.decision import OBJECTIVES, compare_vessels
 from voyage.plan import best_voyage, build_plan
 
@@ -115,6 +117,62 @@ class AnalyticsPageTests(unittest.TestCase):
         self.assertEqual(len(set(guides.values())), 7)
         self.assertNotIn("How to read the charts", [e.label for e in app.expander])
         self.assertIn("Focus · MF-04 → CC-01", html(app))  # best feasible pairing by contribution
+
+    def test_filter_help_is_readable_in_both_themes(self):
+        app = self.open()
+        for dark in (True, False):
+            if app.session_state.dark_mode != dark:
+                app.button(key="theme_button").click().run()
+            blocks = [item.proto.body for item in app.get("html")]
+            labels = [ElementTree.fromstring(block) for block in blocks if block.startswith('<div class="an-filter-label">')]
+            self.assertEqual([label.text.strip() for label in labels], ["Vessels", "Cargoes"])
+            for label in labels:
+                icon = label.find("span")
+                self.assertEqual((icon.text, icon.get("tabindex")), ("?", "0"))
+                self.assertIn("Select one or more", icon.attrib["data-tip"])
+                self.assertEqual(icon.attrib["aria-label"], icon.attrib["data-tip"])
+
+            stylesheet = next(block for block in blocks if block.startswith("<style>:root{--rail:"))
+            palette = dict(re.findall(r"--([a-z0-9]+):(#[a-fA-F0-9]{6})", stylesheet.split("}", 1)[0]))
+            def contrast(foreground, background):
+                rgb = [bytes.fromhex(palette[token][1:]) for token in (foreground, background)]
+                low, high = sorted(_luma(colour) for colour in rgb)
+                return (high + .05) / (low + .05)
+
+            icon_rule = stylesheet.split(":is(.chart-help,.filter-help){", 1)[1].split("}", 1)[0]
+            tip_rule = stylesheet.split(".kf-tip{", 1)[1].split("}", 1)[0]
+            self.assertIn("color:var(--text2)", icon_rule)
+            self.assertIn("background:var(--raised)", tip_rule)
+            self.assertIn("color:var(--text)", tip_rule)
+            self.assertGreaterEqual(contrast("text2", "bg"), 4.5)
+            self.assertGreaterEqual(contrast("text", "raised"), 4.5)
+
+    def test_sensitivity_colours_survive_filtering_in_both_themes(self):
+        app = self.open()
+        app.pills(key="an_show").set_value(None).run()
+        for dark in (True, False):
+            if app.session_state.dark_mode != dark:
+                app.button(key="theme_button").click().run()
+            def series_colours():
+                figures = [json.loads(p.proto.spec)["data"] for p in app.get("plotly_chart")]
+                months = next(traces for traces in figures if traces[0].get("mode") == "lines+markers")
+                lifts = next(traces for traces in figures if traces[0].get("mode") == "lines")
+                colours = {t["name"]: t["line"]["color"] for t in months}
+                self.assertEqual(len(set(colours.values())), len(colours))
+                for t in months:
+                    self.assertEqual(t["marker"]["line"]["color"], colours[t["name"]])
+                    self.assertLess(t["marker"]["size"], 8)
+                for t in lifts:
+                    colour = t["marker"]["color"] if t["mode"] == "markers" else t["line"]["color"]
+                    self.assertEqual(colour, colours[t["name"]])
+                return colours
+
+            app.segmented_control(key="an_vessels").set_value(data.vessel_ids()).run()
+            full = series_colours()
+            self.assertEqual(set(full), set(data.vessel_ids()))
+            subset = data.vessel_ids()[1::2]
+            app.segmented_control(key="an_vessels").set_value(subset).run()
+            self.assertEqual(series_colours(), {v: full[v] for v in subset})
 
     def test_feasible_only_and_basis_filters(self):
         app = self.open()

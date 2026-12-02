@@ -21,6 +21,7 @@ class UITests(unittest.TestCase):
             for page in ('Voyages', 'Analytics', 'Reports', 'Fleet', 'Freight', 'Ports', 'Documents', 'Settings'):
                 next(r for r in app.radio if r.label == 'Navigation').set_value(page).run()
                 self.assertFalse(app.exception, page)
+            app.radio(key="page").set_value("Reports").run()
             self.assertEqual(app.selectbox(key='selected_vessel').options[0], 'Vessel')
             self.assertEqual(app.selectbox(key='selected_cargo').options[0], 'Cargo')
             self.assertEqual(app.number_input(key='selected_lift').proto.placeholder, 'Lift, tonnes')
@@ -179,6 +180,10 @@ class UITests(unittest.TestCase):
         for page in ["AI Assistant", "Voyages", "Fleet", "Freight", "Ports", "Analytics", "Reports", "Documents", "Settings"]:
             next(r for r in app.radio if r.label == "Navigation").set_value(page).run()
             self.assertFalse(app.exception, page)
+            uses_selection = page in ("AI Assistant", "Voyages", "Analytics", "Reports")
+            for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period"):
+                self.assertEqual(any(w.key == key for w in [*app.selectbox, *app.number_input]), uses_selection, (page, key))
+            self.assertEqual(app.session_state.selected_vessel, "MF-01")
 
     def test_profile_and_local_logout(self):
         app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()

@@ -278,39 +278,54 @@ st.html("""<script>(() => {
     el.dataset.kfShown = head + fmt.format(start) + tail; el.textContent = el.dataset.kfShown;
     requestAnimationFrame(step);
   };
-  // Observe Plotly's stacked bar layer once it has paths. The axes and the underlying values stay fixed.
-  const watchedBars = new WeakSet();
-  const barObserver = new IntersectionObserver(entries => {
+  const chartLayers = [
+    ':is(.st-key-an_costs,.st-key-an_time) .barlayer',
+    ':is(.st-key-an_months,.st-key-an_lift) .scatterlayer',
+    '.st-key-an_focus .waterfalllayer'
+  ].join(',');
+  const watchedLayers = new WeakSet();
+  const chartObserver = new IntersectionObserver(entries => {
     for (const {target, isIntersecting} of entries) {
       if (!isIntersecting) continue;
-      barObserver.unobserve(target);
+      chartObserver.unobserve(target);
       if (still.matches) continue;
-      // Plotly binds each SVG trace group to the calculated points of that trace.
-      for (const group of target.querySelectorAll('.trace.bars')) {
-        if (!group.__data__?.[0]?.trace?.meta?.grow_on_view) continue;
-        for (const bar of group.querySelectorAll('.point path')) {
-          bar.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
-                      {duration:520, easing:'cubic-bezier(.2,.7,.3,1)'});
+      if (target.matches('.scatterlayer')) {
+        target.animate([{clipPath:'inset(0 100% 0 0) fill-box'}, {clipPath:'inset(0 0 0 0) fill-box'}],
+                       {duration:750, easing:'ease-out'});
+      } else if (target.matches('.waterfalllayer')) {
+        for (const bar of target.querySelectorAll('.point path')) {
+          const point = bar.closest('.point').__data__;
+          const down = point?.dir === 'decreasing' || (point?.isSum && point.s < 0);
+          bar.style.transformOrigin = down ? 'center top' : 'center bottom';
+          bar.animate([{transform:'scaleY(0)'}, {transform:'scaleY(1)'}],
+                      {duration:480, delay:(point?.i || 0) * 45, fill:'backwards', easing:'ease-out'});
+        }
+      } else {
+        for (const group of target.querySelectorAll('.trace.bars')) {
+          if (!group.__data__?.[0]?.trace?.meta?.grow_on_view) continue;
+          for (const bar of group.querySelectorAll('.point path')) {
+            bar.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
+                        {duration:520, easing:'cubic-bezier(.2,.7,.3,1)'});
+          }
         }
       }
     }
   });
-  const watchBars = () => {
-    document.querySelectorAll(':is(.st-key-an_costs,.st-key-an_time) .barlayer').forEach(layer => {
-      if (watchedBars.has(layer) || !layer.querySelector('.point path')) return;
-      watchedBars.add(layer);
-      barObserver.observe(layer);
+  const watchCharts = () => {
+    document.querySelectorAll(chartLayers).forEach(layer => {
+      if (watchedLayers.has(layer) || !layer.querySelector('.point path, .js-line')) return;
+      watchedLayers.add(layer);
+      chartObserver.observe(layer);
     });
   };
-  new MutationObserver(() => { relabel(); untitle(); syncDrawer(); followChat(); countKpis(); queueSize(); watchBars(); }).observe(body, {childList: true, subtree: true, characterData: true});
+  new MutationObserver(() => { relabel(); untitle(); syncDrawer(); followChat(); countKpis(); queueSize(); watchCharts(); }).observe(body, {childList: true, subtree: true, characterData: true});
   new MutationObserver(syncDrawer).observe(body, {attributes: true, attributeFilter: ['class']});
-  untitle(); syncDrawer(); countKpis(); watchBars();
+  untitle(); syncDrawer(); countKpis(); watchCharts();
 })();</script>""".replace("__COMMANDS__", json.dumps(COMMANDS)), unsafe_allow_javascript=True)
 
 
 def selection_controls(*, with_report=False):
-    """Vessel, cargo, lift and price-month pickers. Rendered exactly once per run (in the
-    assistant composer, or the workspace strip on result pages) so their state is never dropped."""
+    """Vessel, cargo, lift and price-month pickers. Shown in the assistant composer and on result pages."""
     with st.container(key="selection"):
         cols = st.columns(5 if with_report else 4, vertical_alignment="center", gap="small")
         vessel_col, cargo_col, lift_col, period_col = cols[:4]
@@ -334,7 +349,7 @@ def page_region(key, active):
 
 
 on_overview = page == "Overview"
-has_workspace = page not in ("Overview", "AI Assistant")
+has_workspace = page in ("Voyages", "Analytics", "Reports")
 home = page_region("home", on_overview)
 drawer = page_region("shippy", on_overview)
 workspace = page_region("workspace", has_workspace)

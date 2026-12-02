@@ -68,11 +68,16 @@ def _stylesheet():
     return Path(__file__).with_name("dashboard.css").read_text(encoding="utf-8") + icon_styles()
 
 
+def help_icon(text, *, chart=False):
+    kind = "chart-help" if chart else "filter-help"
+    label = "How to read this chart. " + text if chart else text
+    return (f'<span class="{kind}" tabindex="0" role="img" aria-label="{e(label)}" '
+            f'data-tip="{e(text)}">?</span>')
+
+
 def heading(title, note="", *, help_text=None):
-    help_icon = (f'&nbsp;<span class="chart-help" tabindex="0" role="img" '
-                 f'aria-label="{e("How to read this chart. " + help_text)}" data-tip="{e(help_text)}">?</span>'
-                 if help_text else "")
-    st.html(f'<div class="panel-head"><h3>{e(title)}{help_icon}</h3><small>{e(note)}</small></div>')
+    icon = "&nbsp;" + help_icon(help_text, chart=True) if help_text else ""
+    st.html(f'<div class="panel-head"><h3>{e(title)}{icon}</h3><small>{e(note)}</small></div>')
 
 
 def select_vessel(vessel_id):

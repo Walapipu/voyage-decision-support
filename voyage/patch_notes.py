@@ -16,6 +16,16 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.41", "2026-12-03 04:22", "Fleet chart readability and page controls", "Vessel comparisons keep their colours as filters change", [
+        ("ANALYTICS", [("Changes", [
+            "Vessel and cargo selection help follows the active theme and opens on hover or keyboard focus",
+            "Each managed vessel has its own colour across both sensitivity charts. Monthly points are smaller and the lines draw from left to right on scroll",
+            "Revenue to contribution grows from each step’s starting value. All chart animations respect reduced motion",
+            "Freight and voyage-stage legends wrap by label. Stacked segments meet edge to edge",
+        ])]),
+        ("OVERVIEW", [("Layout", ["All five KPI cards share the same size, including portfolio contribution after hire"])]),
+        ("NAVIGATION", [("Layout", ["Removed the voyage selectors from Fleet, Freight, Ports, Documents and Settings"])]),
+    ]),
     ("1.40", "2026-12-03 03:34", "Fleet filter and portfolio divider", "Analytics opens on feasible pairings", [
         ("ANALYTICS", [("Changes", [
             "Feasible only starts selected and remembers your choice for the session",

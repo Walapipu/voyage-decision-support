@@ -1,8 +1,7 @@
 """Analytics figures. Colour roles follow the dataviz method:
 
 * the heat map is one sequential hue (blue), light to dark by contribution;
-* charts where every vessel can sit beside every other (scatter, lines) use emphasis: the focused
-  pairing in blue, the rest in labelled grey (four categorical hues fail the all-pairs CVD check);
+* the scatter highlights the focused pairing; sensitivity charts directly label each vessel in its own colour;
 * cost shares use the first four validated categorical slots (adjacent pairs only);
 * voyage stages keep the app-wide stage colours so they match the Voyages page.
 """
@@ -13,7 +12,7 @@ from plotly.subplots import make_subplots
 
 from voyage import laycan_display
 from voyage.analysis import STAGES, STAGE_COLOURS
-from voyage.analytics_data import margin
+from voyage.analytics_data import margin, vessel_ids
 from voyage.decision import OBJECTIVES
 
 CHECKS = {"quantity": "lift", "laycan": "laycan", "deadweight": "deadweight", "draft": "draft",
@@ -102,15 +101,25 @@ def spread(values, gap):
     return placed
 
 
-def _end_labels(fig, ends, c, axis_span, row=None, col=None, height_px=220):
-    """ends: [(x, y, text, hot)]. Labels sit right of the last point, at least one text line apart."""
+def vessel_colours(dark):
+    """Assign colours using the whole managed fleet so filtering or focusing cannot reassign them."""
+    palette = (["#70b8ff", "#ffad65", "#62d3a5", "#d4a5ff"] if dark else
+               ["#1664af", "#ae500d", "#087755", "#8545ac"])
+    colours = {}
+    for i, vessel in enumerate(vessel_ids()):
+        colours[vessel] = (palette[i] if i < len(palette) else
+                           f"hsl({(i * 137.508) % 360:.3f}, 68%, {68 if dark else 37}%)")
+    return colours
+
+
+def _end_labels(fig, ends, axis_span, row=None, col=None, height_px=220):
     if not ends:
         return
     ys = [y for _, y, _, _ in ends]
-    gap = (axis_span or 1) * 13 / height_px  # 13px of axis, in data units
-    for (x, y, text, hot), at in zip(ends, spread(ys, gap)):
-        fig.add_annotation(x=x, y=at, text=text, xanchor="left", xshift=6, showarrow=False, row=row, col=col,
-                           font=dict(size=10, color=c["text"] if hot else c["muted"], family="Source Code Pro, monospace"))
+    gap = (axis_span or 1) * 13 / height_px
+    for (x, y, vessel, colour), at in zip(ends, spread(ys, gap)):
+        fig.add_annotation(x=x, y=at, text=vessel, xanchor="left", xshift=6, showarrow=False, row=row, col=col,
+                           font=dict(size=10, color=colour, family="Source Code Pro, monospace"))
 
 
 def _place_labels(xs, ys, width_px=420, height_px=230):
@@ -250,6 +259,19 @@ def scatter(rows, focus, dark):
     return style(fig, dark, 300)
 
 
+def _stacked_layout(fig, dark, count):
+    style(fig, dark, max(220, 40 * count + 90))
+    # One group per item lets Plotly wrap at each label's measured width.
+    for trace in fig.data:
+        if trace.type == "bar":
+            trace.legendgroup = trace.name
+    fig.update_layout(barmode="stack", showlegend=True, bargap=.35,
+                      margin=dict(l=8, r=16, t=32, b=8),
+                      legend=dict(orientation="h", x=0, xanchor="left", y=1.02, yanchor="bottom",
+                                  traceorder="grouped", tracegroupgap=0, itemsizing="constant",
+                                  font=dict(family="Arial, sans-serif", size=11, color=ink(dark)["text2"])))
+
+
 def cost_share(rows, dark):
     """Each pairing's revenue split into costs and contribution, as a share of freight revenue."""
     c = ink(dark)
@@ -259,17 +281,15 @@ def cost_share(rows, dark):
     for (name, key), colour in zip(COSTS, COST_SLOTS[dark]):
         share = [100 * r[key] / r["freight_revenue_usd"] if r["freight_revenue_usd"] else 0 for r in rows]
         fig.add_trace(go.Bar(y=y, x=share, name=name, orientation="h", meta={"grow_on_view": True},
-                             marker=dict(color=colour, line=dict(color=c["surface"], width=2)),
+                             marker=dict(color=colour, line_width=0),
                              customdata=[r[key] for r in rows], hovertemplate=name + " %{x:.1f}% · $%{customdata:,.0f}<extra>%{y}</extra>"))
     share = [margin(r) or 0 for r in rows]
     fig.add_trace(go.Bar(y=y, x=[max(s, 0) for s in share], name="Contribution", orientation="h",
-                         marker=dict(color=c["field"], line=dict(color=c["axis"], width=1)),
+                         marker=dict(color=c["field"], line_width=0),
                          text=[f"{s:.1f}%" for s in share], textposition="inside", insidetextanchor="end",
                          textfont=dict(color=c["text"], size=11), customdata=[r["voyage_contribution_usd"] for r in rows],
                          hovertemplate="Contribution %{text} · $%{customdata:,.0f}<extra>%{y}</extra>"))
-    style(fig, dark, max(220, 40 * len(rows) + 90))
-    fig.update_layout(barmode="stack", showlegend=True, bargap=.35, margin=dict(l=8, r=12, t=30, b=8),
-                      legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0, font=dict(size=11, color=c["text2"]), traceorder="normal"))
+    _stacked_layout(fig, dark, len(rows))
     fig.update_xaxes(ticksuffix="%", range=[0, max(100, max((100 - s for s in share), default=100) + 5)], title_text="Share of freight revenue")
     fig.update_yaxes(tickfont=dict(family="Source Code Pro, monospace", size=11, color=c["text"]), showgrid=False)
     return fig
@@ -282,13 +302,11 @@ def stages(rows, dark):
     fig = go.Figure()
     for (name, key) in STAGES.items():
         fig.add_trace(go.Bar(y=y, x=[r[key] for r in rows], name=name, orientation="h", meta={"grow_on_view": True},
-                             marker=dict(color=STAGE_COLOURS[name], line=dict(color=c["surface"], width=2)),
+                             marker=dict(color=STAGE_COLOURS[name], line_width=0),
                              hovertemplate=name + " %{x:.1f} days<extra>%{y}</extra>"))
     fig.add_trace(go.Scatter(y=y, x=[r["voyage_days"] for r in rows], mode="text", text=[f'{r["voyage_days"]:.1f} days' for r in rows],
                              textposition="middle right", textfont=dict(size=11, color=c["text2"]), hoverinfo="skip", showlegend=False, name=""))
-    style(fig, dark, max(220, 40 * len(rows) + 90))
-    fig.update_layout(barmode="stack", showlegend=True, bargap=.35, margin=dict(l=8, r=12, t=30, b=8),
-                      legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0, font=dict(size=11, color=c["text2"]), traceorder="normal"))
+    _stacked_layout(fig, dark, len(rows))
     fig.update_xaxes(title_text="Days from open position to discharge complete", range=[0, max((r["voyage_days"] for r in rows), default=1) * 1.12])
     fig.update_yaxes(tickfont=dict(family="Source Code Pro, monospace", size=11, color=c["text"]), showgrid=False)
     return fig
@@ -298,6 +316,7 @@ def months(series, cargoes, vessels, focus, dark, objective="contribution"):
     """Contribution by bunker month, one panel per cargo; filled markers are feasible, open ones fail a check."""
     metric, axis_label, unit = OBJECTIVES[objective]
     c = ink(dark)
+    colours = vessel_colours(dark)
     fig = make_subplots(rows=1, cols=len(cargoes), shared_yaxes=True, subplot_titles=cargoes, horizontal_spacing=.04)
     periods = list(series)
     ticks = [f'{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][int(p[5:]) - 1]}' for p in periods]
@@ -311,16 +330,16 @@ def months(series, cargoes, vessels, focus, dark, objective="contribution"):
             if not any(pts):
                 continue
             hot = (v, cargo) == focus
-            colour = c["accent"] if hot else c["other"]
+            colour = colours[v]
             fig.add_trace(go.Scatter(
-                x=ticks, y=[r[metric] if r else None for r in pts], mode="lines+markers",
+                x=ticks, y=[r[metric] if r else None for r in pts], mode="lines+markers", name=v,
                 line=dict(color=colour, width=2.5 if hot else 1.5),
-                marker=dict(size=8, color=[colour if r and r["ranking_eligible"] else c["surface"] for r in pts],
+                marker=dict(size=5.5, color=[colour if r and r["ranking_eligible"] else c["surface"] for r in pts],
                             line=dict(color=colour, width=1.5), symbol="circle"),
                 hovertext=[_hover(r) if r else "" for r in pts], hovertemplate="%{hovertext}<extra></extra>"), row=1, col=col)
             last = next(r for r in reversed(pts) if r)
-            ends.append((ticks[len(pts) - 1 - pts[::-1].index(last)], last[metric], v, hot))
-        _end_labels(fig, ends, c, span, row=1, col=col)
+            ends.append((ticks[len(pts) - 1 - pts[::-1].index(last)], last[metric], v, colour))
+        _end_labels(fig, ends, span, row=1, col=col)
         fig.update_xaxes(range=[-.3, len(periods) - .2], row=1, col=col)
     fig.update_yaxes(tickprefix="$", tickformat="~s", row=1, col=1, title_text=f"{axis_label} ({unit})")
     for a in fig.layout.annotations:
@@ -335,6 +354,7 @@ def lift_sensitivity(curves, cargo, focus, dark, objective="contribution"):
     """Contribution across the contract range per vessel: solid where feasible, dotted where a check fails."""
     metric, axis_label, unit = OBJECTIVES[objective]
     c = ink(dark)
+    colours = vessel_colours(dark)
     fig = go.Figure()
     nominal = cargo["nominal_quantity_tonnes"]
     for at, name in ((float(cargo["minimum_quantity_tonnes"]), "min"), (float(nominal), "contract"), (float(cargo["maximum_quantity_tonnes"]), "max")):
@@ -343,7 +363,7 @@ def lift_sensitivity(curves, cargo, focus, dark, objective="contribution"):
     ends = []
     for v, rows in sorted(curves.items(), key=lambda kv: kv[0] == (focus[0] if focus else None)):
         hot = focus is not None and v == focus[0]
-        colour = c["accent"] if hot else c["other"]
+        colour = colours[v]
         for feasible in (True, False):
             # Keep the line continuous: include the neighbour on each side of a run.
             y = [r[metric] if r["ranking_eligible"] is feasible or
@@ -351,18 +371,18 @@ def lift_sensitivity(curves, cargo, focus, dark, objective="contribution"):
                  else None for i, r in enumerate(rows)]
             if not any(v_ is not None for v_ in y):
                 continue
-            fig.add_trace(go.Scatter(x=[r["selected_lift_tonnes"] for r in rows], y=y, mode="lines", connectgaps=False,
+            fig.add_trace(go.Scatter(x=[r["selected_lift_tonnes"] for r in rows], y=y, mode="lines", name=v, connectgaps=False,
                                      line=dict(color=colour, width=2.5 if hot else 1.5, dash="solid" if feasible else "dot"),
                                      hovertext=[_hover(r) for r in rows], hovertemplate="%{hovertext}<extra></extra>"))
-        ends.append((rows[-1]["selected_lift_tonnes"], rows[-1][metric], v, hot))
+        ends.append((rows[-1]["selected_lift_tonnes"], rows[-1][metric], v, colour))
         if hot and focus:
             pick = next((r for r in rows if r["selected_lift_tonnes"] == focus[2]), None)
             if pick:
-                fig.add_trace(go.Scatter(x=[pick["selected_lift_tonnes"]], y=[pick[metric]], mode="markers",
+                fig.add_trace(go.Scatter(x=[pick["selected_lift_tonnes"]], y=[pick[metric]], mode="markers", name=v,
                                          marker=dict(size=11, color=colour, line=dict(color=c["surface"], width=2)),
                                          hovertext=[_hover(pick)], hovertemplate="%{hovertext}<extra></extra>"))
     values = [r[metric] for rows in curves.values() for r in rows]
-    _end_labels(fig, ends, c, (max(values) - min(values)) * 1.1 if values else 1)
+    _end_labels(fig, ends, (max(values) - min(values)) * 1.1 if values else 1)
     fig.update_xaxes(title_text="Lift, tonnes", tickformat="~s", ticksuffix="t")
     fig.update_yaxes(title_text=f"{axis_label} ({unit})", tickprefix="$", tickformat="~s")
     style(fig, dark, 280)
