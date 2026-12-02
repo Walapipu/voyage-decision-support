@@ -31,14 +31,14 @@ function globeLandTexture(countries, size) {
                 });
                 land.closePath();
             }
-            context.fillStyle = "#b88422";
+            context.fillStyle = "#9c7c38";
             context.fill(land, "evenodd");
         }
     }
 
     context.lineJoin = "round";
     context.lineCap = "round";
-    context.lineWidth = .42 * scale;
+    context.lineWidth = .336 * scale;
     context.strokeStyle = "#6e4814";
     context.stroke(borders);
     return texture;

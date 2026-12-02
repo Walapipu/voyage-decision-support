@@ -16,6 +16,15 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.47", "2026-12-03 06:21", "A taller horizon for voyage search", "", [
+        ("VOYAGES", [("Port globe", [
+            "The taller opening map shows the curved upper edge of the globe, one zoom step back from its earlier view. Find a voyage and How to use sit below it",
+            "Land uses `#9c7c38` with 20% thinner dark-gold outlines",
+        ])]),
+        ("GLOBAL", [("Month picker", [
+            "Overview and Voyages use the same month button size. The year number sits between the navigation arrows",
+        ])]),
+    ]),
     ("1.46", "2026-12-03 06:05", "From port search to a voyage route", "", [
         ("VOYAGES", [("Port globe", [
             "Explore from a wider view on a square, edge-to-edge navy map with navy port markers and dark gold borders",

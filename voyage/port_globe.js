@@ -134,7 +134,8 @@ export default function render({parentElement, data, setTriggerValue}) {
     const routes = (data.legs || []).map(({from, to, kind}) => ({kind, points: sampleGlobeArc(from, to)}));
     const routeMode = routes.length > 0;
     const pinRadius = 1.009;
-    let longitude = 82 * globeRadians, latitude = 12 * globeRadians, zoom = 1, offsetRatio = 0;
+    const zoomOutStep = .8;
+    let longitude = 82 * globeRadians, latitude = 12 * globeRadians, zoom = routeMode ? 1 : zoomOutStep, offsetRatio = 0;
     let width, height, radius, hot, gesture, animation, interacted = false;
     let selected = data.selected;
     const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -166,10 +167,15 @@ export default function render({parentElement, data, setTriggerValue}) {
         tip.style.top = (port.y > tip.offsetHeight + 20 ? port.y - tip.offsetHeight - 16 : port.y + 16) + "px";
     }
 
+    function baseRadius() {
+        return routeMode ? width / 2 : Math.max(width * .56, height * .7);
+    }
+
     function portView(port) {
         const lat = port?.lat ?? 12 * globeRadians;
-        // Keep the widest part of the sphere inside the frame, including panoramic layouts.
-        const crop = routeMode ? 0 : clamp(1 - .76 * height / width, 0, Math.min(.62, (height - 2) / width));
+        // Start at the earlier horizon angle. On a wide card, lower the centre
+        // enough to leave sky above the northern tip of the raised land.
+        const crop = routeMode ? 0 : Math.max(.66, 1.008 - .40 * height / (baseRadius() * zoomOutStep));
         const offsetRatio = Math.min(crop, pinRadius * Math.sin(Math.min(Math.PI / 2, lat + Math.PI / 2)));
         return {longitude: port?.lon ?? 82 * globeRadians, latitude: lat - Math.asin(offsetRatio / pinRadius), offsetRatio};
     }
@@ -185,7 +191,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         }
         width = nextWidth;
         height = nextHeight;
-        radius = width / 2 * zoom;
+        radius = baseRadius() * zoom;
         const offset = radius * offsetRatio;
         surface.draw({width, height, radius, longitude, latitude, offset});
         const project = globeProjection(longitude, latitude);
@@ -255,7 +261,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         magnify(Math.exp(-clamp(e.deltaY, -180, 180) * .002));
     }, {passive: false});
     for (const button of root.querySelectorAll("[data-zoom]")) {
-        listen(button, "click", () => magnify(Number(button.dataset.zoom)));
+        listen(button, "click", () => magnify(button.dataset.zoom === "out" ? zoomOutStep : 1 / zoomOutStep));
     }
     listen(root, "keydown", e => {
         if (e.target !== root) return;

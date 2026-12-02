@@ -142,15 +142,14 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .st-key-selection [data-testid="stColumn"]{min-width:0!important;flex:0 1 120px!important;width:auto!important;}
 .st-key-selection [data-testid="stNumberInputStepUp"],.st-key-selection [data-testid="stNumberInputStepDown"]{display:none!important;}
 
-.st-key-selection [data-testid="stColumn"]:has(.st-key-price_calendar){flex-basis:148px!important;}
+:is(.st-key-selection,.st-key-overview_head) [data-testid="stColumn"]:has(.st-key-price_calendar){
+ flex:0 0 148px!important;width:auto!important;min-width:0!important;max-width:100%!important;}
 .st-key-price_calendar button[data-testid="stPopoverButton"]{min-height:36px;background:var(--field);color:var(--text);
  border:1px solid var(--line);border-radius:var(--r-md);font-size:13px;}
 .st-key-price_month_panel{width:min(302px,76vw)!important;}
 .st-key-price_month_grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px!important;}
 .st-key-price_month_grid button{width:100%;font-variant-numeric:tabular-nums;}
 .st-key-price_month_grid button p,.st-key-price_calendar button p{color:inherit!important;}
-.st-key-price_month_panel [data-testid="stWidgetLabel"]{display:flex!important;}
-.st-key-price_month_panel [data-testid="stWidgetLabel"] p{color:var(--text2)!important;}
 .month-unavailable{padding:24px 0;}
 .month-unavailable p{margin:4px 0 0;font-size:14px;line-height:1.5;color:var(--text2);}
 
@@ -210,7 +209,6 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .st-key-overview_head [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;}
 .st-key-overview_head [data-testid="stColumn"]:first-child{flex:1 1 0!important;min-width:0!important;}
 .st-key-overview_head [data-testid="stColumn"]:nth-child(2){flex:0 0 auto!important;width:auto!important;min-width:0!important;}
-.st-key-overview_head [data-testid="stColumn"]:nth-child(3){flex:0 0 174px!important;min-width:0!important;}
 .pricing-label{font-size:12px;color:var(--muted);white-space:nowrap;}
 .st-key-overview_head [data-testid="stColumn"]:last-child{flex:0 0 auto!important;width:auto!important;min-width:0!important;}
 .overview-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;}
@@ -691,7 +689,7 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 
 /* Voyages search: start panel and result list */
 /* The search widgets stay mounted in their results column. Only their visual position changes. */
-.st-key-voyage_globe_landing{width:calc(100% + 32px)!important;max-width:none!important;margin-inline:-16px;margin-top:-16px;}
+.st-key-voyage_globe_landing{--route-globe-height:clamp(260px,46dvh,500px);width:calc(100% + 32px)!important;max-width:none!important;margin-inline:-16px;margin-top:-16px;}
 .st-key-voyages_grid{container:voyages / inline-size;}
 .st-key-voyages_grid:has(.st-key-voyage_port_preview){height:auto!important;min-height:0!important;}
 .st-key-voyages_grid:has(.st-key-voyage_guide){height:auto!important;min-height:0!important;}
@@ -941,7 +939,7 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-price_month_grid button{min-height:40px;padding:4px!important;}
 .st-key-price_month_grid button:not([kind="primary"]){border-color:transparent;background:transparent;}
 .st-key-price_month_grid button:not([kind="primary"]):hover{background:var(--raised);}
-.st-key-price_month_header{display:grid!important;grid-template-columns:36px minmax(0,1fr) 36px;
+.st-key-price_month_header,.reka-month-header{display:grid!important;grid-template-columns:36px minmax(0,1fr) 36px;
  align-items:center;gap:4px!important;}
 .st-key-price_month_header button{width:36px;height:36px;padding:0!important;}
 .st-key-price_month_header [data-testid="stButton"] p{position:absolute;width:1px;height:1px;
@@ -958,7 +956,6 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 @container home (max-width:670px){
  .st-key-overview_head [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;}
  .st-key-overview_head [data-testid="stColumn"]:first-child{flex:0 0 100%!important;}
- .st-key-overview_head [data-testid="stColumn"]:nth-child(3){flex:1 1 174px!important;}
 }
 
 /* The native month controls stay available until the Reka grid has mounted. */
@@ -966,9 +963,9 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
  [data-testid="stLayoutWrapper"]:has(>.st-key-price_month_fallback),.st-key-price_month_fallback){display:none!important;}
 .st-key-price_month_panel [data-testid="stElementContainer"]:has(.reka-month-ready) {width:100%;}
 .reka-month-ready{color:var(--text);font:inherit;}
-.reka-month-header{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:center;gap:4px;
- text-align:center;font-size:16px;font-weight:600;margin-bottom:4px;}
-.reka-month-header button{width:36px;height:36px;border:1px solid var(--line);border-radius:var(--r-md);
+.reka-month-header{margin-bottom:4px;}
+.reka-month-year{margin:0;text-align:center;font-size:16px;font-weight:600;line-height:1.25;}
+.reka-month-header button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:var(--r-md);
  font-size:22px;font-weight:400;line-height:1;color:inherit;background:var(--field);cursor:pointer;}
 .reka-month-header button:disabled{opacity:.45;cursor:default;}
 .reka-month-grid{width:100%;border-spacing:4px;table-layout:fixed;}

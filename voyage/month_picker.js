@@ -49,7 +49,7 @@ export default function render({ data, parentElement, setTriggerValue }) {
         default: ({ date }) => [
           h(MonthPickerHeader, { class: "reka-month-header" }, children(
             h(MonthPickerPrev, { "aria-label": "Previous year" }, children("‹")),
-            h(MonthPickerHeading),
+            h(MonthPickerHeading, { class: "reka-month-year" }, children(String(date.year))),
             h(MonthPickerNext, { "aria-label": "Next year" }, children("›")),
           )),
           h(MonthPickerGrid, { class: "reka-month-grid" }, children(

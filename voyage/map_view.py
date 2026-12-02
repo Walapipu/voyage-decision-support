@@ -56,8 +56,8 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
         "kingfish_port_globe",
         html='''<section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
           <canvas aria-hidden="true"></canvas><canvas class="routes" aria-hidden="true"></canvas><div class="pins"></div><span class="port-tip" hidden></span>
-          <div class="zoom"><button type="button" aria-label="Zoom out" data-zoom="0.8">−</button>
-          <button type="button" aria-label="Zoom in" data-zoom="1.25">+</button></div></section>''',
+          <div class="zoom"><button type="button" aria-label="Zoom out" data-zoom="out">−</button>
+          <button type="button" aria-label="Zoom in" data-zoom="in">+</button></div></section>''',
         css=_globe_asset("port_globe.css"),
         js=_globe_asset("globe_surface.js") + "\n" + _globe_asset("port_globe.js"),
     )
