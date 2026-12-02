@@ -135,7 +135,7 @@ def _place_labels(xs, ys, width_px=420, height_px=230):
 
 
 def heatmap(rows, vessels, cargoes, focus, dark, objective="contribution"):
-    """Contribution by vessel (rows) and cargo (columns). Infeasible cells stay empty and name the failed check."""
+    """Rankable values and failed checks on the same vessel-by-cargo grid."""
     metric, metric_label, unit = OBJECTIVES[objective]
     suffix = "/day" if unit == "USD/day" else ""
     c = ink(dark)
@@ -145,47 +145,43 @@ def heatmap(rows, vessels, cargoes, focus, dark, objective="contribution"):
     diverging = low < 0 < high
     scale = DIVERGING[dark] if diverging else SEQ[dark]
     span = max(abs(low), abs(high)) if diverging else None
-    z, text, hover = [], [], []
-    # Beyond three cargo columns a cell is too narrow for two lines: show the contribution
-    # alone and mark a failed cell with a cross; the hover still names every figure and check.
+    z, failures, hover = [], [], []
+    # Beyond three cargo columns, keep the lift in the hover to leave room for the value.
     compact = len(cargoes) > 3
     fig = go.Figure()
     for v in vessels:
-        z.append([]), text.append([]), hover.append([])
+        z.append([])
+        failures.append([])
+        hover.append([])
         for cg in cargoes:
             r = cell.get((v, cg))
             ok = r is not None and r["ranking_eligible"]
             z[-1].append(r[metric] if ok else None)
+            failures[-1].append(1 if r is not None and not ok else None)
             hover[-1].append(f"{metric_label}: ${r[metric]:,.0f}{suffix}<br>" + _hover(r) if r else "Not evaluated")
-            if r is None:
+            if not ok:
                 continue
-            if ok:
-                t = (r[metric] + span) / (2 * span) if diverging else (
-                    (r[metric] - low) / (high - low) if high > low else .6)
-                rgb = _ramp_rgb(scale, t)
-                colour = "#0b0b0b" if _luma(rgb) > .32 else "#ffffff"
-                note = f"<b>{short(r[metric])}{suffix}</b>"
-                if not compact:
-                    note += f'<br>{r["selected_lift_tonnes"] / 1e3:,.1f}k t'
-            else:
-                colour = c["muted"]
-                # Two checks per line, so long failure lists stay inside their own cell.
-                names = failed(r).split(", ")
-                note = "✕" if compact else "✕ " + "<br>".join(", ".join(names[i:i + 2]) for i in range(0, len(names), 2))
+            t = (r[metric] + span) / (2 * span) if diverging else (
+                (r[metric] - low) / (high - low) if high > low else .6)
+            rgb = _ramp_rgb(scale, t)
+            colour = "#0b0b0b" if _luma(rgb) > .32 else "#ffffff"
+            note = f"<b>{short(r[metric])}{suffix}</b>"
+            if not compact:
+                note += f'<br>{r["selected_lift_tonnes"] / 1e3:,.1f}k t'
             fig.add_annotation(x=cg, y=v, text=note, showarrow=False, font=dict(size=10 if compact else 11, color=colour))
     fig.add_trace(go.Heatmap(z=z, x=cargoes, y=vessels, customdata=hover, hovertemplate="%{customdata}<extra></extra>",
                              colorscale=[[i / (len(scale) - 1), h] for i, h in enumerate(scale)],
                              zmid=0 if diverging else None, zmin=None if diverging else low, zmax=None if diverging else high,
-                             xgap=3, ygap=3, hoverongaps=False,
+                             xgap=3, ygap=3, hoverongaps=False, showscale=bool(values),
                              colorbar=dict(thickness=8, len=.9, outlinewidth=0, tickprefix="$", tickformat="~s",
                                            tickfont=dict(size=10, color=c["muted"]), title=dict(text=unit, side="top"))))
-    # Infeasible cells: a neutral tile under the empty heat cell, so "no value" reads as a surface, not a colour.
-    for v in vessels:
-        for cg in cargoes:
-            r = cell.get((v, cg))
-            if r is not None and not r["ranking_eligible"]:
-                fig.add_shape(type="rect", xref="x", yref="y", x0=cargoes.index(cg) - .49, x1=cargoes.index(cg) + .49,
-                              y0=vessels.index(v) - .49, y1=vessels.index(v) + .49, fillcolor=c["field"], line_width=0, layer="below")
+    if len(values) < len(rows):
+        fig.add_trace(go.Heatmap(z=failures, x=cargoes, y=vessels, customdata=hover,
+                                 colorscale=[[0, c["field"]], [1, c["field"]]], zmin=0, zmax=1,
+                                 xgap=3, ygap=3, hoverongaps=False, showscale=False,
+                                 text=[["✕" if value else "" for value in row] for row in failures],
+                                 texttemplate="%{text}", textfont=dict(size=14, color=c["text2"]),
+                                 hovertemplate="%{customdata}<extra></extra>"))
     focused = bool(focus) and focus in cell
     if focused:
         # Same accent as the focused bubble in the TCE chart, so the two read as one selection.
@@ -197,12 +193,12 @@ def heatmap(rows, vessels, cargoes, focus, dark, objective="contribution"):
                       line=dict(color=c["surface"], width=1.5))
 
     def ticks(ids, hot):
-        return dict(tickmode="array", tickvals=ids,
+        return dict(type="category", categoryorder="array", categoryarray=ids, tickmode="array", tickvals=ids,
                     ticktext=[f'<span style="color:{c["accent"]}"><b>{i}</b></span>' if focused and i == hot else i for i in ids])
 
-    fig.update_yaxes(autorange="reversed", showgrid=False, tickfont=dict(family="Source Code Pro, monospace", size=11, color=c["text"]),
+    fig.update_yaxes(range=[len(vessels) - .5, -.5], showgrid=False, tickfont=dict(family="Source Code Pro, monospace", size=11, color=c["text"]),
                      **ticks(vessels, focus[0] if focused else None))
-    fig.update_xaxes(side="top", showgrid=False, tickfont=dict(family="Source Code Pro, monospace", size=11, color=c["text"]),
+    fig.update_xaxes(range=[-.5, len(cargoes) - .5], side="top", showgrid=False, tickfont=dict(family="Source Code Pro, monospace", size=11, color=c["text"]),
                      **ticks(cargoes, focus[1] if focused else None))
     return style(fig, dark, 300)
 

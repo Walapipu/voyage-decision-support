@@ -119,16 +119,46 @@ class AnalyticsPageTests(unittest.TestCase):
     def test_feasible_only_and_basis_filters(self):
         app = self.open()
         app.pills(key="an_show").set_value("Feasible only").run()
-        app.segmented_control(key="an_basis").set_value("nominal").run()
+        app.selectbox(key="an_basis").set_value("nominal").run()
         self.assertFalse(app.exception)
-        self.assertRegex(html(app), r">(\d+) of \1<")  # every pairing shown passes every check
+        self.assertIn(f">{len(app.dataframe[-1].value)} of 12<", html(app))
+        self.assertEqual(set(app.dataframe[-1].value["Status"]), {"Feasible"})
+
+    def test_contract_max_keeps_all_failed_pairings_in_the_grid(self):
+        app = self.open()
+        app.selectbox(key="an_basis").set_value("max").run()
+        self.assertFalse(app.exception)
+        self.assertIn(">0 of 12<", html(app))
+        heat = json.loads(app.get("plotly_chart")[0].proto.spec)
+        values, failures = heat["data"]
+        self.assertFalse(values["showscale"])
+        self.assertEqual(heat["layout"]["xaxis"]["categoryarray"], data.committed_ids())
+        self.assertEqual(heat["layout"]["yaxis"]["categoryarray"], data.vessel_ids())
+        self.assertEqual(heat["layout"]["xaxis"]["range"], [-.5, 2.5])
+        self.assertEqual(heat["layout"]["yaxis"]["range"], [3.5, -.5])
+        self.assertEqual(failures["text"], [["✕"] * 3] * 4)
+        self.assertEqual(failures["z"], [[1] * 3] * 4)
+        for row in failures["customdata"]:
+            for tip in row:
+                self.assertIn("Fails:", tip)
+                self.assertIn("deadweight, draft", tip)
+        app.pills(key="an_show").set_value("Feasible only").run()
+        self.assertIn(">0 of 12<", html(app))
+        self.assertIn("No pairing passes every check", app.info[-1].value)
+        self.assertFalse(app.get("plotly_chart"))
+
+    def test_empty_fleet_selection_does_not_restore_all_cargoes(self):
+        app = self.open()
+        app.segmented_control(key="an_cargoes").set_value([]).run()
+        self.assertFalse(app.get("plotly_chart"))
+        self.assertIn("Select at least one vessel and one cargo", app.info[-1].value)
 
     def test_heatmap_tracks_typed_lift_and_all_objectives(self):
         app = self.open()
         app.selectbox(key="selected_cargo").set_value("CC-02").run()
-        app.segmented_control(key="an_basis").set_value("min").run()
+        app.selectbox(key="an_basis").set_value("min").run()
         app.number_input(key="selected_lift").set_value(164125.5).run()
-        self.assertEqual(app.segmented_control(key="an_basis").value, "selected")
+        self.assertEqual(app.selectbox(key="an_basis").value, "selected")
         for objective, (metric, label, unit) in OBJECTIVES.items():
             with self.subTest(objective=objective):
                 app.selectbox(key="ranking_objective").set_value(objective).run()

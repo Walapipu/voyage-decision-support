@@ -726,8 +726,11 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .answer-table td small{display:block;font-size:11px;color:var(--muted);}
 
 /* Analytics dashboard */
-.st-key-an_filters{flex-wrap:wrap!important;gap:8px 16px!important;padding:2px 0 4px;}
+.st-key-an_filters{--control-height:36px;flex-wrap:wrap!important;gap:8px 16px!important;padding:2px 0 4px;}
 .st-key-an_filters>div{width:auto!important;max-width:100%;flex:0 1 auto!important;min-width:0;}
+.st-key-an_filters>div:has([data-testid="stSelectbox"]){flex-basis:200px!important;}
+.st-key-an_filters [data-testid="stSelectbox"] [role="group"],.st-key-an_filters [data-testid="stButtonGroup"] button[data-variant]{
+ box-sizing:border-box;height:var(--control-height)!important;min-height:var(--control-height)!important;}
 .st-key-an_filters label p{font-size:12px!important;color:var(--text2)!important;}
 [class*="st-key-an_"] [data-testid="stPlotlyChart"]{margin-top:0;}
 .st-key-an_row1 [data-testid="stColumn"]>div,.st-key-an_row2 [data-testid="stColumn"]>div,.st-key-an_row3 [data-testid="stColumn"]>div{height:100%;}
@@ -740,7 +743,8 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
  border:1px solid var(--muted);border-radius:50%;color:var(--text2);font-family:inherit;font-size:12px;font-weight:600;line-height:1;cursor:help;}
 .chart-help:hover,.chart-help:focus-visible{color:var(--blue);border-color:currentColor;}
 .chart-help:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
-.st-key-an_filters button[data-variant],.st-key-an_report button{min-height:32px!important;height:32px!important;padding:0 12px!important;
+.st-key-an_report button{min-height:32px!important;height:32px!important;}
+.st-key-an_filters button[data-variant],.st-key-an_report button{padding:0 12px!important;
   transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease)!important;}
 .st-key-an_filters button[data-variant] p,.st-key-an_report button p{font-family:inherit!important;font-size:12px!important;font-weight:500;line-height:1;}
 /* Segmented control: one joined group, corners only on its outer ends. */

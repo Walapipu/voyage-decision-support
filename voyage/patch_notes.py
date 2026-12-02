@@ -16,6 +16,13 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.37", "2026-12-03 01:48", "Fleet comparison controls and failed pairings", "Contract maximum shows why a pairing fails", [
+        ("ANALYTICS", [("Changes", [
+            "Lift basis and Ranking objective use matching dropdowns. Vessels, Cargoes and Show share their height",
+            "The heatmap gives each failed pairing a neutral tile. Hover its cross to see the failed checks, including when every pairing fails",
+            "Feasible only keeps the total number of evaluated pairings in the KPI. Clearing a fleet filter now clears the comparison",
+        ])]),
+    ]),
     ("1.36", "2026-12-03 01:30", "First visit to Analytics", "Overview clears before Analytics starts loading", [
         ("ANALYTICS", [("Bug fixes", [
             "Switching from Overview clears its panels and chat drawer before rendering Analytics. Charts appear as their browser components finish loading, without flashing skeleton blocks",

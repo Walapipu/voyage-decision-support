@@ -48,12 +48,10 @@ def _on_pick():
 
 
 FEASIBLE_ONLY = "Feasible only"
-# Button labels only; charts and notes keep the full wording from data.BASES.
-SHORT_BASES = {"selected": "Selected lift", "best": "Best feasible", "nominal": "Contract qty", "min": "Contract min", "max": "Contract max"}
 
 CHART_HELP = {
     "an_heat": "Read across a vessel’s row to compare cargoes, or down a cargo’s column to compare vessels. "
-               "Each value uses the selected ranking objective. A cross marks a failed check.",
+               "Colour shows the ranking objective for feasible pairings. Hover a cross to see which checks failed.",
     "an_tce": "Higher bubbles earn more per day before hire. Farther right means more time before the loading "
               "window closes. Negative slack means a late arrival. Bubble size shows the absolute contribution. "
               "Hover for its signed value or click to focus the pairing.",
@@ -78,11 +76,14 @@ def filters(basis, on_objective_change):
         options = [key for key in data.BASES if key != "selected" or (st.session_state.selected_lift or 0) > 0]
         if st.session_state.get("an_basis") not in options:
             st.session_state.an_basis = basis
-        st.segmented_control("Lift basis", options, format_func=SHORT_BASES.get, key="an_basis", required=True)
-        st.segmented_control("Vessels", data.vessel_ids(), selection_mode="multi", key="an_vessels", default=data.vessel_ids())
+        st.selectbox("Lift basis", options, format_func=data.BASES.get, key="an_basis", width=200,
+                     help="Choose the tonnes evaluated for each pairing. Selected lift uses the tonnes in the top bar.")
+        st.segmented_control("Vessels", data.vessel_ids(), selection_mode="multi", key="an_vessels", default=data.vessel_ids(),
+                             help="Choose the managed vessels to compare in the fleet charts and table.")
         # Committed cargoes are shown by default; market cargoes are one click away.
         st.segmented_control("Cargoes", data.cargo_ids(), selection_mode="multi", key="an_cargoes", default=data.committed_ids() + [c for c in [st.session_state.get("selected_cargo")]
-                                             if c and c not in data.committed_ids()])
+                                             if c and c not in data.committed_ids()],
+                             help="Choose the cargoes to compare across those vessels. The top bar selects one cargo for ranking and its report.")
         # A one-option pill rather than a toggle, so it matches the other buttons in size and theme.
         st.pills("Show", [FEASIBLE_ONLY], selection_mode="single", key="an_show")
 
@@ -172,17 +173,19 @@ def analytics_page(ranking_panel, basis, objective, on_objective_change):
     ranking_panel()
     selected_lift = state.selected_lift
     metric_label = OBJECTIVES[objective][1]
-    vessels = state.get("an_vessels") or data.vessel_ids()
-    cargoes = state.get("an_cargoes") or data.committed_ids()
-    vessels = [v for v in data.vessel_ids() if v in vessels]
-    cargoes = [c for c in data.cargo_ids() if c in cargoes]
-    rows = data.grid(period, basis, vessels, cargoes, state.get("an_show") == FEASIBLE_ONLY,
-                     selected_lift=selected_lift, objective=objective)
+    vessels = [v for v in data.vessel_ids() if v in state.an_vessels]
+    cargoes = [c for c in data.cargo_ids() if c in state.an_cargoes]
+    if not vessels or not cargoes:
+        st.info("Select at least one vessel and one cargo to compare.")
+        return
+    rows = data.grid(period, basis, vessels, cargoes, selected_lift=selected_lift, objective=objective)
     summary = data.summary(rows, objective)
     kpis(summary, period, objective)
-    if not rows:
-        st.info("No pairing matches these filters. Turn off Feasible only, add vessels or cargoes, or switch the lift basis.")
-        return
+    if state.get("an_show") == FEASIBLE_ONLY:
+        rows = [row for row in rows if row["ranking_eligible"]]
+        if not rows:
+            st.info("No pairing passes every check at this lift basis. Turn off Feasible only to see which checks failed.")
+            return
     focus_row = _focus(rows, summary["best"])
     focus = (focus_row["vessel_id"], focus_row["cargo_id"])
     shown_vessels = [v for v in vessels if any(r["vessel_id"] == v for r in rows)]
@@ -193,7 +196,10 @@ def analytics_page(ranking_panel, basis, objective, on_objective_change):
         left, right = st.columns([1, 1.15], gap="small")
         with left, panel("an_heat", f"{metric_label} by vessel and cargo", basis_note):
             st.plotly_chart(charts.heatmap(rows, shown_vessels, shown_cargoes, focus, dark, objective), width="stretch", theme=None, key="an_heatmap", config=CONFIG)
-            st.caption("Hover a coloured cell for its figures. A cross marks a failed check. The blue outline marks the focus.")
+            if not summary["feasible"]:
+                st.caption(f"None of the {len(rows)} pairings passes every check at this lift basis. Hover a cross for the failed checks, or see All pairings below.")
+            else:
+                st.caption("Colour shows feasible results. Hover a cross for the failed checks. The blue outline marks the focus.")
         with right, panel("an_tce", "TCE against laycan slack", "bubble area is contribution · click a bubble to focus it"):
             st.plotly_chart(charts.scatter(rows, focus, dark), width="stretch", theme=None, key="an_scatter", config=CONFIG,
                             on_select=_on_pick, selection_mode="points")
