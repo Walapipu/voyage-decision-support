@@ -1,7 +1,9 @@
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
+from voyage import voyages_view
 from voyage.dashboard_data import candidates_case, suggested_lift, _reference_period
 from voyage.decision import compare_vessels
 
@@ -149,6 +151,53 @@ class VoyagesTests(unittest.TestCase):
 
 
 class SearchTests(unittest.TestCase):
+    def click_globe_port(self, port):
+        # AppTest does not expose pydeck selection events.
+        class State(dict):
+            __getattr__, __setattr__ = dict.get, dict.__setitem__
+
+        objects = {"ports": [{"code": port}]} if port else {}
+        state = State(port_globe={"selection": {"objects": objects}}, voyage_port=None, voyage_query="iron",
+                      selected_cargo=None, selected_lift=None)
+        with patch.object(voyages_view.st, "session_state", state):
+            voyages_view._on_globe_port()
+        return state
+
+    def test_globe_port_with_one_cargo_selects_it_at_suggested_lift(self):
+        state = self.click_globe_port("BRIGI")
+        self.assertEqual((state.selected_cargo, state.selected_lift), ("CC-03", 167800))
+        self.assertIsNone(state.voyage_port)
+        self.assertIsNone(state.voyage_query)
+
+    def test_globe_port_opens_port_browsing_with_multiple_or_no_load_cargoes(self):
+        ports = (
+            ("AUPHE", "Port Hedland", ["open_cargo_CC-02", "open_cargo_MC-07"]),
+            ("CNQDG", "Qingdao", []),
+        )
+        app = open_voyages()
+        for code, name, cargo_buttons in ports:
+            with self.subTest(port=code):
+                state = self.click_globe_port(code)
+                self.assertEqual(state.voyage_port, code)
+                self.assertIsNone(state.voyage_query)
+                self.assertIsNone(state.selected_cargo)
+                self.assertIsNone(state.selected_lift)
+                app.session_state.voyage_port = state.voyage_port
+                app.run()
+                self.assertFalse(app.exception)
+                self.assertIn(f"Open cargoes at {name}", html(app))
+                self.assertEqual(sorted(b.key for b in app.button if b.key and b.key.startswith("open_cargo_")),
+                                 cargo_buttons)
+
+    def test_unknown_or_empty_globe_selection_does_not_change_search(self):
+        for port in ("XXXXX", None):
+            with self.subTest(port=port):
+                state = self.click_globe_port(port)
+                self.assertEqual(state.voyage_query, "iron")
+                self.assertIsNone(state.voyage_port)
+                self.assertIsNone(state.selected_cargo)
+                self.assertIsNone(state.selected_lift)
+
     def test_search_matches_every_word_across_fields(self):
         from voyage.search import search
         labels = lambda q: [r["id"] for r in search(q)]
@@ -177,6 +226,15 @@ class SearchTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertIn("<dt>Rank by</dt>", html(app))  # the same guide sits behind the results popover
         self.assertNotIn("<h3>How to use</h3>", html(app))
+
+    def test_empty_voyages_page_titles_the_search_before_the_widget(self):
+        app = open_voyages()
+        elements = list(app)
+        title = next(i for i, el in enumerate(elements)
+                     if el.type == "html" and "<h3>Find a voyage</h3>" in el.proto.body)
+        search = next(i for i, el in enumerate(elements)
+                      if el.type == "selectbox" and el.key == "voyage_search")
+        self.assertLess(title, search)
 
     def test_pick_port_with_one_cargo_selects_it_at_suggested_lift(self):
         app = open_voyages()

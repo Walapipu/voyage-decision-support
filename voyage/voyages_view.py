@@ -7,6 +7,7 @@ reference sketch without source data (scrubber fitting, AIS density, weather,
 bunker-hub stops, live market feeds) are deliberately left out.
 """
 from datetime import datetime
+from functools import partial
 
 import pandas as pd
 import streamlit as st
@@ -20,7 +21,7 @@ from voyage.dashboard import e, usd, profit_style, select_vessel, heading, voyag
 from voyage.dashboard_data import suggested_lift, voyage_details
 from voyage.decision import OBJECTIVES
 from voyage.data import index, load_tables
-from voyage.map_view import render_candidate_map
+from voyage.map_view import render_candidate_map, render_port_globe
 from voyage.search import open_cargoes, search
 
 MAP_LIMIT = 3  # vessels drawn on the map; the cards and table still list every candidate
@@ -141,7 +142,7 @@ GUIDE = [
     ("Lift", "Filled with each ship's most profitable cargo size. Type tonnes to compare every ship at one size."),
     ("Vessel", "Optional. Adds one ship's economics, fuel and draft checks and schedule below the ranking."),
     ("Date", "Choose a year and month for bunker prices, or use each cargo’s laycan month."),
-    ("Search", "Find a cargo by load port, country or commodity, even with a typo"),
+    ("Search", "Drag the globe and click a port to see its loading cargoes, or search by port, country or commodity."),
 ]
 
 
@@ -360,7 +361,17 @@ def _open(key):
         st.session_state.voyage_port, st.session_state.voyage_query = ident, None
 
 
+def _on_globe_port(key="port_globe"):
+    picked = st.session_state[key]["selection"]["objects"].get("ports", [])
+    if picked:
+        code = picked[0].get("code")
+        if code in index(load_tables()["ports"], "port_code"):
+            _open(f"port:{code}")
+
+
 def _on_search():
+    # A text search supersedes the map selection. A fresh widget lets the same dot be picked again.
+    st.session_state.globe_search_revision = st.session_state.get("globe_search_revision", 0) + 1
     value = st.session_state.voyage_search
     browsing = st.session_state.get("voyage_port") or st.session_state.get("voyage_query")
     st.session_state.voyage_port = st.session_state.voyage_query = None
@@ -385,6 +396,9 @@ def search_bar():
     current = query or (f"port:{port}" if port else None)
     if current is None and cargo_id:
         current = "port:" + all_cargoes()[cargo_id]["load_port"]
+    if port and current not in labels:
+        place = index(load_tables()["ports"], "port_code")[port]
+        labels[current] = f'{place["port_name"]}, {place["country"]} ({port})'
     options = list(labels) + ([current] if current and current not in labels else [])
     st.session_state.voyage_search = current
     st.selectbox("Search load port or cargo", options, format_func=lambda k: labels.get(k, k), index=None,
@@ -392,10 +406,10 @@ def search_bar():
                  placeholder="Search port, country, cargo or commodity", label_visibility="collapsed")
 
 
-def result_list(title, results):
+def result_list(title, results, empty_message="No load ports or cargoes match. Try a port, country, commodity or cargo ID."):
     heading(title, f"{len(results)} found")
     if not results:
-        st.caption("No load ports or cargoes match. Try a port, country, commodity or cargo ID.")
+        st.caption(empty_message)
     with st.container(key="search_results"):
         for r in results:
             st.button(r["label"], key=f'open_{r["kind"]}_{r["id"]}', on_click=_open, args=(f'{r["kind"]}:{r["id"]}',),
@@ -409,25 +423,29 @@ def browse_panel():
     if port:
         name = index(tables["ports"], "port_code")[port]["port_name"]
         ids = {c["cargo_id"] for c in open_cargoes(port, tables)}
-        result_list(f"Open cargoes at {name}", [r for r in search("", tables=tables) if r["kind"] == "cargo" and r["id"] in ids])
+        result_list(f"Open cargoes at {name}",
+                    [r for r in search("", tables=tables) if r["kind"] == "cargo" and r["id"] in ids],
+                    f"No open cargoes load at {name}.")
     elif query:
         result_list(f'Results for "{query}"', search(query, tables=tables))
-    else:
-        heading("Find a voyage")
-        st.caption("Search by port, country or commodity, or pick a cargo in the top bar")
 
 
 def voyages_page(cc):
     browsing = st.session_state.get("voyage_port") or st.session_state.get("voyage_query")
+    globe_slot = st.empty()
+    if cc is None or browsing:
+        with globe_slot.container():
+            revision = st.session_state.get("globe_search_revision", 0)
+            key = f"port_globe_{revision}" if revision else "port_globe"
+            render_port_globe(load_tables()["ports"], key, partial(_on_globe_port, key))
     with st.container(key="voyages_grid"):
         left, right = st.columns([1, 1.9], gap="small")
         with left, st.container(border=True, key="candidates_panel"):
             with st.container(key="voyage_search_card", gap="small"):
+                with st.container(key="voyage_idle" if cc is None and not browsing else "voyage_search_label"):
+                    heading("Find a voyage")
                 search_bar()
                 rank_method_picker()
-                if cc is None and not browsing:
-                    with st.container(key="voyage_idle"):
-                        browse_panel()
             if cc is None or browsing:
                 if browsing:
                     browse_panel()

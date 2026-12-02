@@ -380,7 +380,7 @@ with (home if on_overview else content):
     if missing_month and (on_overview or has_workspace):
         if on_overview:
             overview.header(None, pricing_control)
-        else:
+        elif page != "Voyages":
             page_heading(page)
         unavailable_message()
     elif on_overview:
@@ -412,7 +412,6 @@ with (home if on_overview else content):
             render_chat(controls=selection_controls, missing_month=missing_month)
 
     elif page == "Voyages":
-        page_heading("Voyages")
         cargo_id, lift = st.session_state.selected_cargo, st.session_state.selected_lift
         objective, period = st.session_state.ranking_objective, st.session_state.price_period
         # While the lift box holds the suggestion, each vessel is shown at its own best lift; a typed lift applies to all.

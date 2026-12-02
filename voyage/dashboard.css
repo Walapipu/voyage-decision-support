@@ -681,16 +681,17 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 }
 
 /* Voyages search: start panel and result list */
+.st-key-port_globe_panel{height:clamp(220px,37dvh,390px)!important;width:100%;min-height:0!important;overflow:hidden!important;
+ box-sizing:border-box;padding:0!important;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);}
+.st-key-port_globe_panel>[data-testid],.st-key-port_globe_panel [data-testid="stDeckGlJsonChart"]{height:100%!important;min-height:0!important;}
 /* The search widgets stay mounted in their results column. Only their visual position changes. */
-.st-key-voyages_grid{container:voyages / inline-size;--search-y:clamp(20px,calc(45dvh - 120px),300px);}
+.st-key-voyages_grid{container:voyages / inline-size;--search-y:12px;}
 .st-key-voyages_grid:has(.st-key-voyage_guide){height:auto!important;min-height:0!important;}
 .st-key-voyages_grid:has(.st-key-voyage_guide) [data-testid="stColumn"]{align-self:start;}
 .st-key-candidates_panel{overflow:visible!important;}
 .st-key-voyages_grid [data-testid="stColumn"]:has(.st-key-voyage_search_card){position:relative;z-index:1;}
 .st-key-voyage_search_card{position:relative;isolation:isolate;transition:transform 420ms var(--ease);}
 .st-key-voyage_search_card:has(.st-key-voyage_idle){transform:translate(calc(50cqw - 50% - 13px),var(--search-y));}
-.st-key-voyage_search_card:has(.st-key-voyage_idle)::before{content:"";position:absolute;inset:-12px;z-index:-1;
- background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);}
 .st-key-candidates_panel:has(.st-key-voyage_idle){background:transparent!important;border-color:transparent!important;}
 .st-key-voyage_guide{width:min(100%,420px)!important;margin-inline-start:auto;padding:12px 16px!important;gap:8px!important;
  border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);}

@@ -16,6 +16,12 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.44", "2026-12-03 05:30", "Explore voyage ports on a globe", "Choose a port directly from the map", [
+        ("VOYAGES", [("Port search", [
+            "Drag the full-width globe to rotate it, zoom to separate nearby ports and select a dot to see its loading cargoes",
+            "The Find a voyage heading sits directly above the search field. The landing page opens with the map",
+        ])]),
+    ]),
     ("1.43", "2026-12-03 05:03", "Month picking and voyage search", "Choose bunker prices by month and year", [
         ("GLOBAL", [("Navigation", [
             "Page titles use the Recommended Plan heading size",
