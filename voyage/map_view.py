@@ -1,5 +1,6 @@
 """Detailed external basemap with display-only port locations; engine data unchanged."""
 import json
+from html import escape
 from functools import lru_cache
 from pathlib import Path
 import streamlit as st
@@ -45,45 +46,45 @@ def _globe_asset(name):
     return Path(__file__).with_name(name).read_text(encoding="utf-8")
 
 
-def render_port_globe(ports, selected, on_select):
+def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focus_id=None):
     where = locations()
     points = [{"code": p["port_code"], "name": p["port_name"], "country": p["country"],
-               "position": _coordinates(p["port_code"], where)} for p in ports if p["port_code"] in where]
+               "position": _coordinates(p["port_code"], where),
+               "detail": ", ".join(details.get(p["port_code"], ())) if details else ""}
+              for p in ports if p["port_code"] in where]
     globe = st.components.v2.component(
         "kingfish_port_globe",
-        html='''<section class="port-globe" aria-label="Port globe. Drag to rotate or choose a port to centre it and find cargo.">
-          <canvas aria-hidden="true"></canvas><div class="pins"></div><span class="port-tip" hidden></span>
+        html='''<section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
+          <canvas aria-hidden="true"></canvas><canvas class="routes" aria-hidden="true"></canvas><div class="pins"></div><span class="port-tip" hidden></span>
           <div class="zoom"><button type="button" aria-label="Zoom out" data-zoom="0.8">−</button>
           <button type="button" aria-label="Zoom in" data-zoom="1.25">+</button></div></section>''',
         css=_globe_asset("port_globe.css"),
         js=_globe_asset("globe_surface.js") + "\n" + _globe_asset("port_globe.js"),
     )
-    globe(key="port_globe", data={"ports": points, "selected": selected, "countries": _countries()},
+    globe(key="port_globe", data={"ports": points, "selected": selected, "countries": _countries(),
+                                  "legs": legs, "focusVessel": focus_id},
           on_port_change=on_select, width="stretch")
 
 
-def render_candidate_map(cargo, rows, focus_id, ports, vessels, height=320):
-    """Every evaluated vessel's ballast leg into the load port, with the focused one emphasised.
-
-    Connectors are schematic straight lines between approximate port locations;
-    distances and days come from the engine, not from this drawing.
-    """
+def render_candidate_map(cargo, rows, focus_id, ports, vessels, on_select):
+    """Draw the ranked candidates' ballast and laden connections on the search globe."""
     where = locations()
     load, discharge = cargo["load_port"], cargo["discharge_port"]
-    points = [{"name": f'{ports[load]["port_name"]} · load port', "coordinates": _coordinates(load, where), "kind": "load", "permanent": True},
-              {"name": f'{ports[discharge]["port_name"]} · discharge', "coordinates": _coordinates(discharge, where), "kind": "discharge", "permanent": True, "direction": "right"}]
-    legs = [{"from": points[0]["coordinates"], "to": points[1]["coordinates"], "kind": "laden"}]
+    load_pos = _coordinates(load, where)
+    details = {load: ["Load port"]}
+    details.setdefault(discharge, []).append("Discharge port")
+    legs = [{"from": load_pos, "to": _coordinates(discharge, where), "kind": "laden"}]
     for row in rows:
-        vessel = vessels[row["vessel_id"]]
-        focus = row["vessel_id"] == focus_id
-        kind = "ballast" if focus else "other" if row["feasible"] else "late"
-        origin = _coordinates(vessel["current_port"], where)
-        speed = f'{vessel["economical_ballast_speed_knots"]} kn'
-        points.append({"name": f'{row["vessel_id"]} · {speed}' if focus else f'{row["vessel_id"]} · {ports[vessel["current_port"]]["port_name"]} · {speed}',
-                       "coordinates": origin, "kind": "vessel" if focus else kind, "permanent": focus, "direction": "left"})
-        legs.append({"from": origin, "to": points[0]["coordinates"], "kind": kind})
-    legend = [{"label": f"Ballast · {focus_id}", "kind": "ballast"}, {"label": "Laden leg", "kind": "laden"},
-              {"label": "Other feasible", "kind": "other"}, {"label": "Infeasible", "kind": "late"}]
+        vessel_id = row["vessel_id"]
+        vessel = vessels[vessel_id]
+        origin = vessel["current_port"]
+        kind = "ballast" if vessel_id == focus_id else "other" if row["feasible"] else "late"
+        details.setdefault(origin, []).append(f'{vessel_id} at {vessel["economical_ballast_speed_knots"]} kn')
+        legs.append({"from": _coordinates(origin, where), "to": load_pos, "kind": kind})
+    render_port_globe(ports.values(), load, on_select, legs=legs, details=details, focus_id=focus_id)
+    labels = {"ballast": f"Ballast ({focus_id})", "laden": "Laden", "other": "Other feasible", "late": "Infeasible"}
     present = {leg["kind"] for leg in legs}
-    _draw(points, legs, [item for item in legend if item["kind"] in present], height,
-          alt=f'Map of ballast legs for {len(rows)} vessels into {ports[load]["port_name"]}')
+    items = "".join(f'<span><i class="{kind}"></i>{escape(label)}</span>'
+                    for kind, label in labels.items() if kind in present)
+    st.html(f'<div class="globe-route-legend" aria-label="Map legend">{items}'
+            '<small>Illustrative routes</small></div>')

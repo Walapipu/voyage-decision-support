@@ -61,7 +61,6 @@ def reset_lift():
     if st.session_state.get("page") == "Analytics":
         st.session_state.an_basis = "selected" if st.session_state.selected_lift else "best"
     # A cargo picked in the top bar ends any Voyages search in progress.
-    st.session_state.voyage_globe_focus = None
     st.session_state.voyage_port = st.session_state.voyage_query = None
 
 with st.sidebar:

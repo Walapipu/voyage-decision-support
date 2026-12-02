@@ -38,11 +38,9 @@ function globeLandTexture(countries, size) {
 
     context.lineJoin = "round";
     context.lineCap = "round";
-    for (const [width, colour] of [[.75, "rgba(255,194,73,.12)"], [.35, "rgba(255,194,73,.26)"], [.11, "#f4cb7c"]]) {
-        context.lineWidth = width * scale;
-        context.strokeStyle = colour;
-        context.stroke(borders);
-    }
+    context.lineWidth = .42 * scale;
+    context.strokeStyle = "#6e4814";
+    context.stroke(borders);
     return texture;
 }
 

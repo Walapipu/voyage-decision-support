@@ -163,7 +163,6 @@ class SearchTests(unittest.TestCase):
 
     def test_globe_port_with_one_cargo_selects_it_at_suggested_lift(self):
         state = self.click_globe_port("BRIGI")
-        self.assertEqual(state.voyage_globe_focus, "BRIGI")
         self.assertEqual((state.selected_cargo, state.selected_lift), ("CC-03", 167800))
         self.assertIsNone(state.voyage_port)
         self.assertIsNone(state.voyage_query)
@@ -184,7 +183,14 @@ class SearchTests(unittest.TestCase):
                 app.session_state.voyage_port = state.voyage_port
                 app.run()
                 self.assertFalse(app.exception)
-                self.assertIn(f"Open cargoes at {name}", html(app))
+                if cargo_buttons:
+                    self.assertIn(f"Open cargoes at {name}", html(app))
+                    self.assertNotIn("<h3>How to use</h3>", html(app))
+                else:
+                    self.assertTrue(any(c.value == f"No open cargoes load at {name}." for c in app.caption))
+                    self.assertNotIn(f"Open cargoes at {name}", html(app))
+                    self.assertIn("<h3>How to use</h3>", html(app))
+                self.assertEqual(len(app.get("bidi_component")), 1)
                 self.assertEqual(sorted(b.key for b in app.button if b.key and b.key.startswith("open_cargo_")),
                                  cargo_buttons)
 
@@ -298,6 +304,14 @@ class SearchTests(unittest.TestCase):
         self.assertIn("top 3 of 15 on map", html(app))
         app.button(key="pick_MF-03").click().run()
         self.assertFalse(app.exception)
+        maps = app.get("bidi_component")
+        self.assertEqual(len(maps), 1)
+        payload = json.loads(maps[0].proto.json)
+        self.assertEqual(payload["focusVessel"], "MF-03")
+        self.assertEqual(len(payload["legs"]), 5)
+        self.assertCountEqual([leg["kind"] for leg in payload["legs"] if leg["kind"] in ("ballast", "laden")],
+                              ["ballast", "laden"])
+        self.assertTrue(any("MF-03" in port["detail"] for port in payload["ports"]))
         self.assertIn("Focused: MF-03 · top 3 of 15 on map", html(app))  # the picked vessel is drawn as well
 
     def test_top_bar_cargo_change_ends_a_search(self):

@@ -1,3 +1,125 @@
+const globeRadians = Math.PI / 180;
+const globeRouteStyles = {
+    other: {color: "#a4c2b4", width: 1.5, dash: []},
+    late: {color: "#ff7e83", width: 1.7, dash: [5, 4]},
+    laden: {color: "#f9e38a", width: 3.4, dash: []},
+    ballast: {color: "#53e1f4", width: 2.4, dash: []},
+};
+
+function globeDot(a, b) {
+    return a.reduce((sum, coordinate, index) => sum + coordinate * b[index], 0);
+}
+
+function globeUnit(vector) {
+    const length = Math.hypot(...vector);
+    return length > 1e-10 ? vector.map(coordinate => coordinate / length) : null;
+}
+
+function globeVector(longitude, latitude) {
+    return [Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)];
+}
+
+function sampleGlobeArc(from, to) {
+    const start = globeVector(...from.map(value => value * globeRadians));
+    const end = globeVector(...to.map(value => value * globeRadians));
+    const dot = Math.min(1, Math.max(-1, globeDot(start, end)));
+    const angle = Math.acos(dot);
+    if (angle < 1e-8) return [start, end];
+    let tangent = globeUnit(end.map((coordinate, index) => coordinate - start[index] * dot));
+    if (!tangent) {
+        const axis = Math.abs(start[2]) < .9 ? [0, 0, 1] : [1, 0, 0];
+        tangent = globeUnit(axis.map((coordinate, index) => coordinate - start[index] * globeDot(start, axis)));
+    }
+    const steps = Math.ceil(angle / (2 * globeRadians));
+    const points = [start];
+    for (let step = 1; step < steps; step++) {
+        const distance = angle * step / steps;
+        points.push(start.map((coordinate, index) => coordinate * Math.cos(distance) + tangent[index] * Math.sin(distance)));
+    }
+    points.push(end);
+    return points;
+}
+
+function globeProjection(longitude, latitude) {
+    const east = [-Math.sin(longitude), Math.cos(longitude), 0];
+    const north = [-Math.sin(latitude) * Math.cos(longitude), -Math.sin(latitude) * Math.sin(longitude), Math.cos(latitude)];
+    const forward = globeVector(longitude, latitude);
+    return point => [globeDot(point, east), globeDot(point, north), globeDot(point, forward)];
+}
+
+function globeRouteView(routes, width, height) {
+    const points = routes.flatMap(route => route.points);
+    const priority = routes.filter(route => route.kind === "ballast" || route.kind === "laden").flatMap(route => route.points);
+    const midpoint = samples => globeUnit(samples.reduce((sum, point) => sum.map((value, index) => value + point[index]), [0, 0, 0]));
+    // Test the overall centre and the centre of the highlighted voyage. When
+    // the routes span the horizon, keep the highlighted voyage in view.
+    const candidates = [midpoint(points), midpoint(priority), ...priority, points[0]].filter(Boolean);
+    const facing = candidates.find(center => points.every(point => globeDot(center, point) > 0)) ||
+        candidates.find(center => priority.every(point => globeDot(center, point) > 0)) || candidates[0];
+    const longitude = Math.atan2(facing[1], facing[0]);
+    const latitude = Math.atan2(facing[2], Math.hypot(facing[0], facing[1]));
+    const project = globeProjection(longitude, latitude);
+    let extentX = 0, extentY = 0;
+    for (const point of points) {
+        const [x, y, depth] = project(point);
+        if (depth < 0) continue;
+        extentX = Math.max(extentX, Math.abs(x));
+        extentY = Math.max(extentY, Math.abs(y));
+    }
+    const inset = Math.min(28, width / 8, height / 8);
+    const radius = Math.min(width * .85, (width / 2 - inset) / extentX, (height / 2 - inset) / extentY);
+    return {longitude, latitude, zoom: radius / (width / 2)};
+}
+
+function drawGlobeRoutes(canvas, context, routes, project, width, height, radius, centerY) {
+    const ratio = window.devicePixelRatio || 1;
+    const bufferWidth = Math.round(width * ratio), bufferHeight = Math.round(height * ratio);
+    if (canvas.width !== bufferWidth || canvas.height !== bufferHeight) {
+        canvas.width = bufferWidth;
+        canvas.height = bufferHeight;
+    }
+    context.setTransform(bufferWidth / width, 0, 0, bufferHeight / height, 0, 0);
+    context.clearRect(0, 0, width, height);
+    context.save();
+    context.beginPath();
+    context.arc(width / 2, centerY, radius, 0, 2 * Math.PI);
+    context.clip();
+    context.lineCap = "round";
+    context.lineJoin = "round";
+
+    for (const [kind, style] of Object.entries(globeRouteStyles)) {
+        context.beginPath();
+        for (const route of routes) {
+            if (route.kind !== kind) continue;
+            let previous = project(route.points[0]);
+            if (previous[2] >= 0) context.moveTo(width / 2 + radius * previous[0], centerY - radius * previous[1]);
+            for (const point of route.points.slice(1)) {
+                const current = project(point);
+                if ((previous[2] >= 0) !== (current[2] >= 0)) {
+                    // Intersect the projected segment with the horizon and
+                    // normalize back to the exact silhouette of the globe.
+                    const fraction = previous[2] / (previous[2] - current[2]);
+                    const x = previous[0] + (current[0] - previous[0]) * fraction;
+                    const y = previous[1] + (current[1] - previous[1]) * fraction;
+                    const scale = radius / Math.hypot(x, y);
+                    if (previous[2] >= 0) context.lineTo(width / 2 + scale * x, centerY - scale * y);
+                    else context.moveTo(width / 2 + scale * x, centerY - scale * y);
+                }
+                if (current[2] >= 0) context.lineTo(width / 2 + radius * current[0], centerY - radius * current[1]);
+                previous = current;
+            }
+        }
+        context.setLineDash(style.dash);
+        context.lineWidth = style.width + 2;
+        context.strokeStyle = "#17150f";
+        context.stroke();
+        context.lineWidth = style.width;
+        context.strokeStyle = style.color;
+        context.stroke();
+    }
+    context.restore();
+}
+
 export default function render({parentElement, data, setTriggerValue}) {
     const root = parentElement.querySelector(".port-globe");
     const canvas = root.querySelector("canvas");
@@ -7,20 +129,23 @@ export default function render({parentElement, data, setTriggerValue}) {
     const listen = (el, type, fn, options = {}) =>
         el.addEventListener(type, fn, {...options, signal: controller.signal});
     const surface = createGlobeSurface(canvas, data.countries);
-    const radians = Math.PI / 180;
+    const routeCanvas = root.querySelector(".routes");
+    const routeContext = routeCanvas?.getContext("2d");
+    const routes = (data.legs || []).map(({from, to, kind}) => ({kind, points: sampleGlobeArc(from, to)}));
+    const routeMode = routes.length > 0;
     const pinRadius = 1.009;
-    const horizonOffset = .66;
-    const centreAngle = Math.asin(horizonOffset / pinRadius);
-    let longitude = 82 * radians, latitude = 12 * radians - centreAngle, zoom = 1;
-    let width, height, radius, hot, gesture, animation;
+    let longitude = 82 * globeRadians, latitude = 12 * globeRadians, zoom = 1, offsetRatio = 0;
+    let width, height, radius, hot, gesture, animation, interacted = false;
     let selected = data.selected;
     const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
     const ports = data.ports.map(port => {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "pin";
-        button.setAttribute("aria-label", port.name + ", " + port.country + " (" + port.code + ")");
-        const dot = {...port, lon: port.position[0] * radians, lat: port.position[1] * radians, button};
+        button.className = routeMode && !port.detail ? "pin context-port" : "pin";
+        const name = port.name + ", " + port.country + " (" + port.code + ")";
+        button.setAttribute("aria-label", port.detail ? name + " — " + port.detail : name);
+        const lon = port.position[0] * globeRadians, lat = port.position[1] * globeRadians;
+        const dot = {...port, lon, lat, vector: globeVector(lon, lat), button};
         listen(button, "focus", () => highlight(dot));
         listen(button, "blur", () => highlight(null));
         listen(button, "click", e => { if (e.detail === 0) choose(dot); });
@@ -41,19 +166,36 @@ export default function render({parentElement, data, setTriggerValue}) {
         tip.style.top = (port.y > tip.offsetHeight + 20 ? port.y - tip.offsetHeight - 16 : port.y + 16) + "px";
     }
 
+    function portView(port) {
+        const lat = port?.lat ?? 12 * globeRadians;
+        // Keep the widest part of the sphere inside the frame, including panoramic layouts.
+        const crop = routeMode ? 0 : clamp(1 - .76 * height / width, 0, Math.min(.62, (height - 2) / width));
+        const offsetRatio = Math.min(crop, pinRadius * Math.sin(Math.min(Math.PI / 2, lat + Math.PI / 2)));
+        return {longitude: port?.lon ?? 82 * globeRadians, latitude: lat - Math.asin(offsetRatio / pinRadius), offsetRatio};
+    }
+
     function draw() {
-        width = root.clientWidth;
-        height = root.clientHeight;
-        if (!width || !height) return;
-        radius = Math.max(width * .56, height * .7) * zoom;
-        const offset = radius * horizonOffset;
+        const nextWidth = root.clientWidth, nextHeight = root.clientHeight;
+        if (!nextWidth || !nextHeight) return;
+        if (!interacted && (width !== nextWidth || height !== nextHeight)) {
+            width = nextWidth;
+            height = nextHeight;
+            if (routeMode) ({longitude, latitude, zoom} = globeRouteView(routes, width, height));
+            else ({longitude, latitude, offsetRatio} = portView(ports.find(port => port.code === selected)));
+        }
+        width = nextWidth;
+        height = nextHeight;
+        radius = width / 2 * zoom;
+        const offset = radius * offsetRatio;
         surface.draw({width, height, radius, longitude, latitude, offset});
+        const project = globeProjection(longitude, latitude);
+        const centerY = height / 2 + offset;
+        if (routeMode && routeContext) drawGlobeRoutes(routeCanvas, routeContext, routes, project, width, height, radius, centerY);
         for (const port of ports) {
-            const forward = Math.cos(port.lat) * Math.cos(port.lon - longitude);
-            const north = Math.sin(port.lat);
-            port.x = width / 2 + radius * pinRadius * Math.cos(port.lat) * Math.sin(port.lon - longitude);
-            port.y = height / 2 + offset - radius * pinRadius * (north * Math.cos(latitude) - forward * Math.sin(latitude));
-            port.visible = north * Math.sin(latitude) + forward * Math.cos(latitude) > 0 &&
+            const [x, y, depth] = project(port.vector);
+            port.x = width / 2 + radius * pinRadius * x;
+            port.y = centerY - radius * pinRadius * y;
+            port.visible = depth > 0 &&
                 port.x >= 0 && port.x <= width && port.y >= 0 && port.y <= height;
             port.button.hidden = !port.visible;
             if (port.visible) {
@@ -82,24 +224,32 @@ export default function render({parentElement, data, setTriggerValue}) {
     }
     function choose(port) {
         stop();
+        interacted = true;
         selected = port.code;
         highlight(port);
         const startLon = longitude, startLat = latitude, start = performance.now();
+        const startOffset = offsetRatio;
+        const target = portView(port);
         const arc = Math.atan2(Math.sin(port.lon - startLon), Math.cos(port.lon - startLon));
-        const deltaLat = port.lat - centreAngle - startLat;
+        const deltaLat = target.latitude - startLat;
         const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420;
         function step(now) {
             const t = duration ? clamp((now - start) / duration, 0, 1) : 1;
             const fraction = 1 - (1 - t) ** 3;
             longitude = startLon + arc * fraction;
             latitude = startLat + deltaLat * fraction;
+            offsetRatio = startOffset + (target.offsetRatio - startOffset) * fraction;
             draw();
             if (t < 1) animation = requestAnimationFrame(step);
             else { animation = undefined; setTriggerValue("port", port.code); }
         }
         step(start);
     }
-    function magnify(factor) { zoom = clamp(zoom * factor, .65, 14); draw(); }
+    function magnify(factor) {
+        interacted = true;
+        zoom = clamp(zoom * factor, Math.min(.35, zoom), 14);
+        draw();
+    }
     listen(root, "wheel", e => {
         e.preventDefault();
         magnify(Math.exp(-clamp(e.deltaY, -180, 180) * .002));
@@ -107,6 +257,17 @@ export default function render({parentElement, data, setTriggerValue}) {
     for (const button of root.querySelectorAll("[data-zoom]")) {
         listen(button, "click", () => magnify(Number(button.dataset.zoom)));
     }
+    listen(root, "keydown", e => {
+        if (e.target !== root) return;
+        const delta = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[e.key];
+        if (!delta) return;
+        e.preventDefault();
+        stop();
+        interacted = true;
+        longitude += delta[0] * 8 * globeRadians;
+        latitude = clamp(latitude + delta[1] * 8 * globeRadians, -Math.PI / 2, Math.PI / 2);
+        draw();
+    });
     listen(root, "pointerdown", e => {
         if (!e.isPrimary || e.button !== 0 || e.target.closest("[data-zoom]")) return;
         gesture = {id: e.pointerId, x: e.clientX, y: e.clientY, lon: longitude, lat: latitude, dragged: false};
@@ -119,6 +280,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
         if (!gesture.dragged && Math.hypot(dx, dy) < 4) return;
         stop();
+        interacted = true;
         gesture.dragged = true;
         root.classList.add("dragging");
         highlight(null);
@@ -140,8 +302,6 @@ export default function render({parentElement, data, setTriggerValue}) {
     listen(root, "lostpointercapture", endGesture);
     listen(root, "pointerleave", () => { if (!gesture && !animation) highlight(null); });
 
-    const initial = ports.find(port => port.code === selected);
-    if (initial) { longitude = initial.lon; latitude = initial.lat - centreAngle; }
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(root);

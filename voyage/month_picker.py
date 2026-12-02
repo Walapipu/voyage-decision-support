@@ -7,6 +7,7 @@ import streamlit as st
 
 
 _CALENDAR_KEYS = """
+<span class="month-picker-key-handler" hidden></span>
 <script>
 if (!window.kingfishMonthPickerKeys) {
   window.kingfishMonthPickerKeys = true;
@@ -82,10 +83,10 @@ def month_picker(periods, on_change):
                 return
             commit(parsed.isoformat()[:7])
 
-    st.html(_CALENDAR_KEYS, unsafe_allow_javascript=True)
     with st.popover(label, icon=":material/calendar_month:", key="price_calendar",
                     on_change=sync_year, width="stretch", wrap=True):
         with st.container(key="price_month_panel", gap="small"):
+            st.html(_CALENDAR_KEYS, unsafe_allow_javascript=True)
             if state.get("price_calendar"):
                 _reka_month_picker(
                     key="reka_price_month",

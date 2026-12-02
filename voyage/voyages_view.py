@@ -136,12 +136,12 @@ def ranking_basis_changed():
 
 
 GUIDE = [
+    ("Search", "Drag to rotate, zoom to separate nearby ports and click a dot to centre it and see its loading cargoes, or search by port, country or commodity."),
     ("Cargo", "The only pick you need. Every ship that could carry it is priced and ranked."),
     ("Rank by", "What counts as best: profit after hire, daily earnings before hire, or profit if costs rise"),
     ("Lift", "Filled with each ship's most profitable cargo size. Type tonnes to compare every ship at one size."),
     ("Vessel", "Optional. Adds one ship's economics, fuel and draft checks and schedule below the ranking."),
     ("Date", "Choose a year and month for bunker prices, or use each cargo’s laycan month."),
-    ("Search", "Drag to rotate, zoom to separate nearby ports and click a dot to centre it and see its loading cargoes, or search by port, country or commodity."),
 ]
 
 
@@ -340,7 +340,6 @@ def market_strip(cc):
 # ---------- Search: load port or cargo ----------
 
 def _choose_cargo(cargo_id):
-    st.session_state.voyage_globe_focus = None
     st.session_state.selected_cargo = cargo_id
     # A new cargo starts at the ranking's suggested lift; the lift box in the top strip stays editable.
     apply_suggested_lift()
@@ -365,11 +364,9 @@ def _on_globe_port():
     code = st.session_state.port_globe.port
     if isinstance(code, str) and code in index(load_tables()["ports"], "port_code"):
         _open(f"port:{code}")
-        st.session_state.voyage_globe_focus = code
 
 
 def _on_search():
-    st.session_state.voyage_globe_focus = None
     value = st.session_state.voyage_search
     browsing = st.session_state.get("voyage_port") or st.session_state.get("voyage_query")
     st.session_state.voyage_port = st.session_state.voyage_query = None
@@ -404,53 +401,59 @@ def search_bar():
                  placeholder="Search port, country, cargo or commodity", label_visibility="collapsed")
 
 
-def result_list(title, results, empty_message="No load ports or cargoes match. Try a port, country, commodity or cargo ID."):
+def result_list(title, results):
     heading(title, f"{len(results)} found")
-    if not results:
-        st.caption(empty_message)
     with st.container(key="search_results"):
         for r in results:
             st.button(r["label"], key=f'open_{r["kind"]}_{r["id"]}', on_click=_open, args=(f'{r["kind"]}:{r["id"]}',),
                       type="tertiary", icon=":material/anchor:" if r["kind"] == "port" else ":material/inventory_2:")
 
 
-def browse_panel():
-    """Search results or a port's open cargoes, shown before a cargo is chosen."""
-    port, query = st.session_state.get("voyage_port"), st.session_state.get("voyage_query")
+def voyages_page(cc):
     tables = load_tables()
+    port = st.session_state.get("voyage_port")
+    query = st.session_state.get("voyage_query")
+    browsing = bool(port or query)
+    results = []
     if port:
         name = index(tables["ports"], "port_code")[port]["port_name"]
-        ids = {c["cargo_id"] for c in open_cargoes(port, tables)}
-        result_list(f"Open cargoes at {name}",
-                    [r for r in search("", tables=tables) if r["kind"] == "cargo" and r["id"] in ids],
-                    f"No open cargoes load at {name}.")
+        cargo_ids = {c["cargo_id"] for c in open_cargoes(port, tables)}
+        results = [r for r in search("", tables=tables) if r["kind"] == "cargo" and r["id"] in cargo_ids]
+        title = f"Open cargoes at {name}"
+        empty_message = f"No open cargoes load at {name}."
     elif query:
-        result_list(f'Results for "{query}"', search(query, tables=tables))
+        results = search(query, tables=tables)
+        title = f'Results for "{query}"'
+        empty_message = "No load ports or cargoes match. Try a port, country, commodity or cargo ID."
 
-
-def voyages_page(cc):
-    browsing = st.session_state.get("voyage_port") or st.session_state.get("voyage_query")
-    globe_slot = st.empty()
-    focus = st.session_state.get("voyage_globe_focus")
-    if cc is None or browsing or focus == cc["cargo"]["load_port"]:
-        with globe_slot.container():
-            render_port_globe(load_tables()["ports"], st.session_state.get("voyage_port") or focus, _on_globe_port)
+    landing = (cc is None or browsing) and not results
+    if landing:
+        with st.container(key="voyage_globe_landing"):
+            render_port_globe(tables["ports"], port, _on_globe_port)
+    else:
+        st.empty()  # Keep the search widgets mounted in the same grid slot during the move.
     with st.container(key="voyages_grid"):
         left, right = st.columns([1, 1.9], gap="small")
         with left, st.container(border=True, key="candidates_panel"):
             with st.container(key="voyage_search_card", gap="small"):
-                with st.container(key="voyage_idle" if cc is None and not browsing else "voyage_search_label"):
+                with st.container(key="voyage_idle" if landing else "voyage_search_label"):
                     heading("Find a voyage")
                 search_bar()
                 rank_method_picker()
-            if cc is None or browsing:
-                if browsing:
-                    browse_panel()
-                elif st.session_state.get("selected_cargo"):
+                if landing and browsing:
+                    st.caption(empty_message)
+            if landing:
+                if not browsing and st.session_state.get("selected_cargo"):
                     st.info("Enter a lift in the top bar to evaluate this cargo.")
                 with right, st.container(key="voyage_guide"):
                     heading("How to use")
                     st.html(guide_html())
+                return
+            if browsing:
+                guide_popover()
+                result_list(title, results)
+                with right, st.container(key="voyage_port_preview"):
+                    render_port_globe(tables["ports"], port, _on_globe_port)
                 return
             rows = cc["rows"]
             ranks = _ranks(rows)
@@ -479,7 +482,7 @@ def voyages_page(cc):
                 if len(drawn) < len(rows):
                     note += f' · top {MAP_LIMIT} of {len(rows)} on map'
                 heading("Ballast and laden legs", note)
-                render_candidate_map(cc["cargo"], drawn, focus["vessel_id"], cc["ports"], cc["vessels"])
+                render_candidate_map(cc["cargo"], drawn, focus["vessel_id"], cc["ports"], cc["vessels"], _on_globe_port)
                 st.html(ticker(ticker_items(cc, focus, ranks.get(focus["vessel_id"]))))
             with st.container(border=True, key="matrix_panel"):
                 title, action = st.columns([1, .28], vertical_alignment="center")

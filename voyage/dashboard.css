@@ -620,9 +620,18 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 /* Map and matrix */
 .st-key-voyage_right>[data-testid="stLayoutWrapper"]:has(>.st-key-voyage_map_panel){flex:1 1 0!important;min-height:0!important;}
 .st-key-voyage_right>[data-testid="stLayoutWrapper"]>.st-key-voyage_map_panel{height:100%!important;min-height:0!important;gap:6px!important;overflow:hidden;}
-.st-key-voyage_map_panel [data-testid="stElementContainer"]:has(iframe){flex:1 1 0!important;height:auto!important;min-height:0!important;max-height:none!important;}
-.st-key-voyage_map_panel [data-testid="stIFrame"],.st-key-voyage_map_panel iframe{height:100%!important;min-height:0!important;max-height:none!important;}
-.st-key-voyage_map_panel iframe{border:0;width:100%;display:block;border-radius:var(--r-md);}
+.st-key-voyage_map_panel{border-radius:0!important;padding-inline:0!important;}
+.st-key-voyage_map_panel>[data-testid="stElementContainer"]:has([data-testid="stBidiComponentIsolated"]){
+ flex:1 1 0!important;min-height:140px!important;height:auto!important;container-type:size;--route-globe-height:100cqh;}
+.st-key-voyage_map_panel>[data-testid="stElementContainer"]:not(:has([data-testid="stBidiComponentIsolated"])){padding-inline:12px;box-sizing:border-box;}
+.globe-route-legend{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;font-size:12px;color:var(--text2);}
+.globe-route-legend span{display:inline-flex;align-items:center;gap:5px;}
+.globe-route-legend i{display:inline-block;width:17px;border:2px solid #162232;border-radius:2px;height:3px;box-sizing:content-box;}
+.globe-route-legend .ballast{background:#53e1f4;}
+.globe-route-legend .laden{background:#f9e38a;}
+.globe-route-legend .other{background:#a4c2b4;}
+.globe-route-legend .late{background:repeating-linear-gradient(90deg,#ff7e83 0 5px,#162232 5px 8px);}
+.globe-route-legend small{font-size:inherit;margin-left:auto;}
 /* Ticker board under the map: one mono line scrolling right to left, paused on hover.
    Transform-only and on its own layer, so it runs on the compositor; the edge fades are overlays,
    not a mask, so the moving text never forces a repaint of the strip. */
@@ -682,17 +691,19 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 
 /* Voyages search: start panel and result list */
 /* The search widgets stay mounted in their results column. Only their visual position changes. */
-.st-key-voyages_grid{container:voyages / inline-size;--search-y:12px;}
+.st-key-voyage_globe_landing{width:calc(100% + 32px)!important;max-width:none!important;margin-inline:-16px;margin-top:-16px;}
+.st-key-voyages_grid{container:voyages / inline-size;}
+.st-key-voyages_grid:has(.st-key-voyage_port_preview){height:auto!important;min-height:0!important;}
 .st-key-voyages_grid:has(.st-key-voyage_guide){height:auto!important;min-height:0!important;}
 .st-key-voyages_grid:has(.st-key-voyage_guide) [data-testid="stColumn"]{align-self:start;}
 .st-key-candidates_panel{overflow:visible!important;}
 .st-key-voyages_grid [data-testid="stColumn"]:has(.st-key-voyage_search_card){position:relative;z-index:1;}
 .st-key-voyage_search_card{position:relative;isolation:isolate;transition:transform 420ms var(--ease);}
-.st-key-voyage_search_card:has(.st-key-voyage_idle){transform:translate(calc(50cqw - 50% - 13px),var(--search-y));}
+.st-key-voyage_search_card:has(.st-key-voyage_idle){width:min(100%,320px)!important;transform:translateX(calc(50cqw - 50% - 13px));}
 .st-key-candidates_panel:has(.st-key-voyage_idle){background:transparent!important;border-color:transparent!important;}
 .st-key-voyage_guide{width:min(100%,420px)!important;margin-inline-start:auto;padding:12px 16px!important;gap:8px!important;
  border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);}
-.st-key-voyages_grid:has(.st-key-voyage_idle) .st-key-voyage_guide{width:min(31cqw,calc(50cqw - 164px),420px)!important;margin-top:var(--search-y);}
+.st-key-voyages_grid:has(.st-key-voyage_idle) .st-key-voyage_guide{width:min(calc(50cqw - 176px),500px)!important;margin-top:0;}
 @media(max-width:1000px){
  .st-key-voyages_grid:has(.st-key-voyage_idle)>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{
   grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);}
@@ -700,13 +711,14 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 @container voyages (max-width:800px){
  .st-key-voyages_grid:has(.st-key-voyage_idle)>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{
   grid-template-columns:minmax(0,1fr);}
- .st-key-voyage_search_card:has(.st-key-voyage_idle){transform:translateY(16px);}
- .st-key-voyages_grid:has(.st-key-voyage_idle) .st-key-voyage_guide{width:100%!important;margin-top:24px;}
+ .st-key-voyage_search_card:has(.st-key-voyage_idle){margin-inline:auto;transform:none;}
+ .st-key-voyages_grid:has(.st-key-voyage_idle) .st-key-voyage_guide{width:100%!important;margin-top:0;}
 }
 @media(prefers-reduced-motion:reduce){.st-key-voyage_search_card{transition:none;}}
 .vguide,[data-testid="stHtml"] dl.vguide{margin:0;padding:0!important;display:grid;gap:0;}
 .vguide>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:8px 0;border-top:1px solid var(--line);}
 .vguide>div:first-child{border-top:0;padding-top:0;}
+.st-key-voyage_guide .vguide>div{grid-template-columns:52px minmax(0,1fr);gap:8px;padding-block:5px;}
 .vguide dt{font-size:13px;font-weight:500;color:var(--text);}
 .vguide dd{margin:0;font-size:13px;line-height:1.45;color:var(--text2);}
 [data-testid="stPopoverBody"] .vguide{width:min(420px,80vw);}
@@ -925,6 +937,7 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 @media(max-width:700px){.pn-date{font-size:24px;}}
 
 /* Bunker month picker */
+.st-key-price_month_panel [data-testid="stElementContainer"]:has(.month-picker-key-handler){display:none!important;}
 .st-key-price_month_grid button{min-height:40px;padding:4px!important;}
 .st-key-price_month_grid button:not([kind="primary"]){border-color:transparent;background:transparent;}
 .st-key-price_month_grid button:not([kind="primary"]):hover{background:var(--raised);}

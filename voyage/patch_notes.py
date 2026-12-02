@@ -16,6 +16,15 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.46", "2026-12-03 06:05", "From port search to a voyage route", "", [
+        ("VOYAGES", [("Port globe", [
+            "Explore from a wider view on a square, edge-to-edge navy map with navy port markers and dark gold borders",
+            "Ports without loading cargoes show a message beneath the centred search. Ports with cargo move the search left and the globe into the route panel",
+            "The ranked voyage globe shows the laden leg and candidate ballast legs. Hover over an endpoint for its role, vessels and ballast speeds",
+            "How to use sits higher, with the Search instructions first",
+        ])]),
+        ("GLOBAL", [("Layout", ["Aligned the laycan month button with the other voyage selectors"])]),
+    ]),
     ("1.45", "2026-12-03 05:48", "A new month picker and port globe", "", [
         ("GLOBAL", [("Month picker", [
             "Browse twelve months at a time with year arrows. Use laycan month sits below the grid",
