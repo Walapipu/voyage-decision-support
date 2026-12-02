@@ -1,6 +1,6 @@
 """First-visit product tours: a short, page-specific walkthrough the first time each page opens.
 
-Each page has 3 to 5 steps. A step points at an element by CSS selector and is skipped when that
+Each step points at an element by CSS selector and is skipped when that
 element is not on screen (for example the Voyages search card once a cargo is open). Whether a
 page's tour has been seen is kept in the browser's localStorage against an ID made when the server
 starts, so a browser refresh keeps tours dismissed but restarting the app shows them all again.
@@ -18,13 +18,17 @@ MAX_COPY = 140
 TOURS = {
     "Overview": [
         (".overview-title h1", "Your recommended plan",
-         "The best use of your fleet this month: every committed cargo covered at the highest total contribution"),
+         "See how many commitments the fleet can cover and which plan earns the most at that coverage."),
         (".kpi-grid", "Plan health at a glance",
          "Contribution, TCE against the market and the tightest laycan in one row, so you see risk early"),
         (".st-key-plan_panel", "Every voyage, and why",
          "Each voyage with its earnings and risks. Alternatives shows what each choice is worth against the next best."),
         (".st-key-map_panel", "Routes on the map",
          "Spot long ballast legs before you commit a ship. Select a voyage to see its route, or show the whole plan."),
+        (".st-key-timeline_panel_home", "Fleet timeline",
+         "Read each ship’s row from ballast to discharge. The laycan window shows how much room it has to arrive for loading."),
+        (".st-key-availability_panel", "Next availability",
+         "See when and where each managed ship becomes free and when each chartered ship is due for redelivery."),
         (".ask-shippy", "Ask Shippy",
          "Ask why a ship got a cargo or what a fuel spike would do. Answers come from the same engine as the plan."),
     ],
@@ -49,14 +53,36 @@ TOURS = {
          "Open a clean conversation for a new question. Your plan and selections stay as they are."),
     ],
     "Analytics": [
+        (".st-key-selection .st-key-selected_vessel", "Choose a vessel",
+         "Pick a ship to focus its pairing with the cargo in the next selector."),
+        (".st-key-selection .st-key-selected_cargo", "Choose a cargo",
+         "Choose the cargo for the vessel ranking and downloadable report."),
+        (".st-key-selection .st-key-selected_lift", "Set the lift",
+         "Enter tonnes to compare ships at the same lift. Lift basis offers other ways to size each pairing."),
+        (".st-key-selection .st-key-price_period", "Price the bunkers",
+         "Choose a bunker-price month, or use each cargo’s laycan month."),
         (".st-key-an_filters", "Compare what you can use",
-         "Filter ships and cargoes, or show only feasible pairings, to weigh just the options on the table"),
-        (".st-key-an_heatmap", "Every pairing at once",
-         "Compare each ship and cargo on the selected ranking objective at the chosen lift basis"),
-        (".st-key-an_ranking", "Rank one cargo",
-         "Rank ships for the selected cargo by profit, TCE or stressed profit, with the evidence behind the winner"),
+         "Choose a ranking objective and lift basis. Select multiple vessels and cargoes, or show only feasible pairings."),
+        (".st-key-an_ranking summary", "Rank one cargo",
+         "Open the ranking to compare ships for the cargo in the top bar."),
+        (".st-key-page_content .kpi-grid", "Fleet KPIs",
+         "See how many pairings pass, which earns the most on your objective, and which has the tightest arrival window."),
+        (".st-key-an_heat", "Every pairing at once",
+         "Compare vessels by row and cargoes by column. Hover a cross to see why a pairing failed."),
+        (".st-key-an_tce", "TCE against laycan slack",
+         "Higher bubbles earn more per day. Farther right means more time before laycan closes. Select a bubble to focus that pairing."),
+        (".st-key-an_costs", "Where the freight revenue goes",
+         "Read each bar as shares of freight revenue. Compare hire, bunkers, ports and commission to see what is left as contribution."),
+        (".st-key-an_time", "Voyage time by stage",
+         "Compare the days spent sailing, waiting and handling cargo. The longest segment shows where the voyage spends the most time."),
+        (".st-key-an_months", "Bunker-month sensitivity",
+         "Follow a vessel across price months at the same lift. Crossing lines show where the preferred vessel changes."),
+        (".st-key-an_lift", "Lift sensitivity",
+         "Follow the focused cargo through its contract range. Dotted sections mark lifts that fail a check."),
+        (".st-key-an_waterfall", "Revenue to contribution",
+         "Follow the focused voyage from freight revenue through each deduction to its contribution after hire."),
         (".st-key-an_report [data-testid='stDownloadButton'] button", "Share the analysis",
-         "Download a report of the current view to send to your team"),
+         "Choose a cargo in the top bar to download its ranking and voyage report."),
     ],
 }
 
@@ -67,7 +93,11 @@ _ENGINE = """
   const seen = (page, boot) => { try { return localStorage.getItem(KEY(page)) === boot; } catch (e) { return false; } };
   const remember = (page, boot) => { try { localStorage.setItem(KEY(page), boot); } catch (e) {} };
   const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-  const target = step => [...document.querySelectorAll(step.selector)].find(visible);
+  const target = step => [...document.querySelectorAll(step.selector)].find(el => visible(el) && !el.closest('[data-stale="true"]'));
+  const viewport = el => {
+    const box = el.closest('.st-key-page_content, .st-key-home')?.getBoundingClientRect();
+    return {top: Math.max(0, box?.top ?? 0), bottom: Math.min(innerHeight, box?.bottom ?? innerHeight)};
+  };
   let state = null;
 
   const close = () => {
@@ -86,9 +116,11 @@ _ENGINE = """
     if (!state) return;
     const el = target(state.steps[state.index]);
     if (!el) { next(); return; }
-    const r = el.getBoundingClientRect(), pad = 6, gap = 12, margin = 12;
+    const box = el.getBoundingClientRect(), clip = viewport(el), pad = 6, gap = 12, margin = 12;
+    const r = {left: box.left, right: box.right, width: box.width,
+               top: Math.max(clip.top, box.top), bottom: Math.min(clip.bottom, box.bottom)};
     Object.assign(state.ring.style, {left: (r.left - pad) + 'px', top: (r.top - pad) + 'px',
-                                     width: (r.width + 2 * pad) + 'px', height: (r.height + 2 * pad) + 'px'});
+                                     width: (r.width + 2 * pad) + 'px', height: (Math.max(0, r.bottom - r.top) + 2 * pad) + 'px'});
     const tip = state.tip, w = tip.offsetWidth, h = tip.offsetHeight, W = innerWidth, H = innerHeight;
     // Below the element if it fits, else above, else beside it, else pinned inside the viewport.
     let top, left = Math.min(Math.max(r.left, margin), W - w - margin), side = 'below';
@@ -109,8 +141,11 @@ _ENGINE = """
     // Count against the steps found when the tour opened, plus any that appeared since, in tour order.
     const step = steps[index], shown = steps.filter(s => state.found.has(s) || target(s)), position = shown.indexOf(step) + 1;
     const el = target(step);
-    const r = el.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > innerHeight) el.scrollIntoView({block: 'nearest', behavior: 'instant'});
+    if (el.closest('.st-key-selection')) document.querySelector('.st-key-page_content')?.scrollTo({top: 0, behavior: 'instant'});
+    const r = el.getBoundingClientRect(), clip = viewport(el);
+    if (r.top < clip.top || r.bottom > clip.bottom) {
+      el.scrollIntoView({block: r.height > clip.bottom - clip.top ? 'start' : 'center', inline: 'nearest', behavior: 'instant'});
+    }
     const tip = state.tip;
     tip.querySelector('.kf-tour-count').textContent = position + ' of ' + shown.length;
     tip.querySelector('h4').textContent = step.title;
@@ -126,7 +161,7 @@ _ENGINE = """
   const next = () => state && show(state.index + 1);
 
   const start = (page, steps, boot, force) => {
-    if (state && state.page === page) return;
+    if (state && state.page === page && !force) return;
     close();
     if (!steps.length || (!force && seen(page, boot))) return;
     const ring = document.createElement('div'); ring.className = 'kf-tour-ring'; ring.hidden = true;

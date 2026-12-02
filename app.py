@@ -259,7 +259,7 @@ st.html("""<script>(() => {
   const countKpi = el => {
     const text = el.textContent;
     if (el.dataset.kfShown === text) return;
-    const label = el.parentElement.querySelector('h4')?.textContent || '';
+    const label = el.closest('.kpi')?.querySelector('h4')?.textContent || '';
     const from = kpiLast.get(label), m = text.match(NUM);
     kpiLast.set(label, text); el.dataset.kfShown = text;
     if (!m || still.matches) return;
@@ -278,12 +278,27 @@ st.html("""<script>(() => {
     el.dataset.kfShown = head + fmt.format(start) + tail; el.textContent = el.dataset.kfShown;
     requestAnimationFrame(step);
   };
-  new MutationObserver(() => { relabel(); untitle(); syncDrawer(); followChat(); countKpis(); queueSize(); }).observe(body, {childList: true, subtree: true, characterData: true});
+  // Observe Plotly's stacked bar layer once it has paths. The axes and the underlying values stay fixed.
+  const watchedBars = new WeakSet();
+  const barObserver = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      barObserver.unobserve(target);
+      if (!still.matches) target.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
+                                         {duration:520, easing:'cubic-bezier(.2,.7,.3,1)'});
+    }
+  });
+  const watchBars = () => {
+    document.querySelectorAll(':is(.st-key-an_costs,.st-key-an_time) .barlayer').forEach(layer => {
+      if (watchedBars.has(layer) || !layer.querySelector('.point path')) return;
+      watchedBars.add(layer);
+      barObserver.observe(layer);
+    });
+  };
+  new MutationObserver(() => { relabel(); untitle(); syncDrawer(); followChat(); countKpis(); queueSize(); watchBars(); }).observe(body, {childList: true, subtree: true, characterData: true});
   new MutationObserver(syncDrawer).observe(body, {attributes: true, attributeFilter: ['class']});
-  untitle(); syncDrawer(); countKpis();
+  untitle(); syncDrawer(); countKpis(); watchBars();
 })();</script>""".replace("__COMMANDS__", json.dumps(COMMANDS)), unsafe_allow_javascript=True)
-# First-visit product tour for this page; "Replay page tour" in the profile menu shows it again.
-tour(page, replay=st.session_state.pop("tour_replay", False))
 
 
 def selection_controls(*, with_report=False):
@@ -463,3 +478,6 @@ with (home if on_overview else content):
 
 if on_overview:
     overview.shippy_drawer(drawer, plan, focus, render_chat, start_new_chat)
+
+# Register the tour after the page has emitted its controls and chart panels.
+tour(page, replay=st.session_state.pop("tour_replay", False))

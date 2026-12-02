@@ -135,7 +135,7 @@ class OverviewTests(unittest.TestCase):
                      "Ask Shippy", "Whole plan"):
             self.assertIn(text, body)
         self.assertIn(f'${plan["voyages"][0]["contribution"]:,.0f}', body)
-        for metric, title in (("contribution", "Portfolio contribution"), ("bunker_cost", "Bunker cost")):
+        for metric, title in (("contribution", "Portfolio contribution after hire"), ("bunker_cost", "Bunker cost")):
             self.assertIn(f'<h4>{title}</h4><div class="kpi-reading"><strong>${plan[metric]:,.0f}</strong>', body)
         for row in [*plan["availability"], *plan["chartered"]]:
             self.assertIn(f'<th scope="row">{row["vessel_id"]}</th><td>{row["port"]}</td><td>{row["after"]}', body)
@@ -150,7 +150,7 @@ class OverviewTests(unittest.TestCase):
         self.assertNotIn("market rates assumed", body)  # stated on Documents, Fleet and Freight instead
         self.assertNotIn("plan-banner", body)
         count = len(build_plan(app.session_state.price_period)["voyages"])
-        self.assertIn(f'<b class="voyage-count">{count}</b> voyages\nafter hire', body)
+        self.assertIn(f'<b class="voyage-count">{count}</b> voyages</small>', body)
         self.assertEqual(app.session_state.map_view, "Selected")
         self.assertIn("plan-row picked", body)  # the first row is in focus by default
         self.assertIn(f'<b>{first["vessel_id"]}</b>', body)

@@ -16,6 +16,17 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.39", "2026-12-03 03:03", "Fleet walkthroughs and laptop layout", "Follow each comparison from its inputs to the report", [
+        ("ANALYTICS", [("Changes", [
+            "The tour starts at the four voyage selectors, visits the ranking, KPIs and each chart, and returns to Download report",
+            "Hover the Vessels or Cargoes question mark for multi-select instructions. Lift basis now uses a plain label",
+            "The freight revenue and voyage stage bars grow into view on scroll, respecting reduced-motion preferences",
+        ])]),
+        ("OVERVIEW", [("Changes", [
+            "The tour covers Fleet timeline and Next availability before Ask Shippy",
+            "Portfolio contribution after hire separates the dollar amount from its voyage count. Panels reflow when the available width narrows",
+        ])]),
+    ]),
     ("1.38", "2026-12-03 02:26", "Unassigned cargoes and partial coverage", "See why a cargo was left out of the fleet plan", [
         ("OVERVIEW", [("Fleet plan", [
             "Unassigned lists missed commitments and untaken market cargoes, with vessel checks or the cost of including a feasible cargo",

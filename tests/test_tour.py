@@ -10,10 +10,16 @@ APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
 
 class TourTests(unittest.TestCase):
-    def test_tours_are_short_and_selective(self):
+    def test_tours_cover_each_page_in_reading_order(self):
         self.assertEqual(set(TOURS), {"Overview", "Voyages", "AI Assistant", "Analytics"})
+        self.assertEqual([s[1] for s in TOURS["Analytics"]], [
+            "Choose a vessel", "Choose a cargo", "Set the lift", "Price the bunkers", "Compare what you can use",
+            "Rank one cargo", "Fleet KPIs", "Every pairing at once", "TCE against laycan slack",
+            "Where the freight revenue goes", "Voyage time by stage", "Bunker-month sensitivity",
+            "Lift sensitivity", "Revenue to contribution", "Share the analysis"])
+        self.assertEqual([s[1] for s in TOURS["Overview"][-3:]], ["Fleet timeline", "Next availability", "Ask Shippy"])
         for page, steps in TOURS.items():
-            self.assertTrue(3 <= len(steps) <= 5, page)
+            self.assertEqual(len(set(step[0] for step in steps)), len(steps), page)
             for selector, title, body in steps:
                 self.assertLessEqual(len(body), MAX_COPY, (page, title))
                 self.assertTrue(selector and title and body)

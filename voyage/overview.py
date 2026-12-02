@@ -119,8 +119,8 @@ def kpis(plan):
                 f'<strong>{e(value)}</strong>{note}</div></div>')
 
     tiles = [
-        card("Portfolio contribution", f'${plan["contribution"]:,.0f}',
-             f'<b class="voyage-count">{count}</b> {"voyage" if count == 1 else "voyages"}\nafter hire', "lead"),
+        card("Portfolio contribution after hire", f'${plan["contribution"]:,.0f}',
+             f'<b class="voyage-count">{count}</b> {"voyage" if count == 1 else "voyages"}', "lead"),
         card("Avg TCE", money(avg) if avg is not None else "—", e(vs),
              "" if premium is None else "good-note" if premium > 0 else "bad-note", tce_tip),
         card("Committed cargoes covered", f"{covered} of {plan['committed']}", e(coverage),

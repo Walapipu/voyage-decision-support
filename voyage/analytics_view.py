@@ -76,14 +76,13 @@ def filters(basis, on_objective_change):
         options = [key for key in data.BASES if key != "selected" or (st.session_state.selected_lift or 0) > 0]
         if st.session_state.get("an_basis") not in options:
             st.session_state.an_basis = basis
-        st.selectbox("Lift basis", options, format_func=data.BASES.get, key="an_basis", width=200,
-                     help="Choose the tonnes evaluated for each pairing. Selected lift uses the tonnes in the top bar.")
+        st.selectbox("Lift basis", options, format_func=data.BASES.get, key="an_basis", width=200)
         st.segmented_control("Vessels", data.vessel_ids(), selection_mode="multi", key="an_vessels", default=data.vessel_ids(),
-                             help="Choose the managed vessels to compare in the fleet charts and table.")
+                             help="Select one or more vessels to compare. Click a selected vessel again to remove it.")
         # Committed cargoes are shown by default; market cargoes are one click away.
         st.segmented_control("Cargoes", data.cargo_ids(), selection_mode="multi", key="an_cargoes", default=data.committed_ids() + [c for c in [st.session_state.get("selected_cargo")]
                                              if c and c not in data.committed_ids()],
-                             help="Choose the cargoes to compare across those vessels. The top bar selects one cargo for ranking and its report.")
+                             help="Select one or more cargoes to compare across your chosen vessels. Click a selected cargo again to remove it.")
         # A one-option pill rather than a toggle, so it matches the other buttons in size and theme.
         st.pills("Show", [FEASIBLE_ONLY], selection_mode="single", key="an_show")
 
