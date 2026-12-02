@@ -115,6 +115,10 @@ def optimise(period, exclude=frozenset(), force=None):
     Returns None when no assignment includes the forced pairing."""
     options, owned, hired, committed = _options(period)
     usable = {pair: row for pair, row in options.items() if pair not in exclude}
+    return _best_assignment(usable, owned, hired, committed, force)
+
+
+def _best_assignment(usable, owned, hired, committed, force):
     if force and force not in usable:
         return None
     value = {pair: _contribution(row) for pair, row in usable.items()}
@@ -178,6 +182,7 @@ def build_plan(period=None):
     committed = [c["cargo_id"] for c in tables["committed_cargoes"]]
     return {"period": period, "voyages": voyages, "availability": availability,
             "uncovered": [c for c in committed if c not in assignment.values()],
+            "unassigned": [c for c in cargoes if c not in assignment.values()],
             "committed": len(committed),
             "contribution": sum(v["contribution"] for v in voyages),
             "avg_tce": sum(v["tce"] for v in voyages) / len(voyages) if voyages else None,
@@ -208,9 +213,46 @@ def what_if(period, vessel_id, cargo_id):
         return {"feasible": False, "reasons": why_not(vessel_id, cargo_id, period)}
     forced = optimise(period, force=(vessel_id, cargo_id))
     if forced is None:
-        return {"feasible": False, "reasons": ["no plan covers every committed cargo with it"]}
-    return {"feasible": True, "delta": forced[0][1] - base[0][1],
-            "covers_all": forced[0][0] == base[0][0], "changes": _changes(base[1], forced[1])}
+        return {"feasible": False, "reasons": ["no allocation includes this pairing"]}
+    count = len(_options(period)[3])
+    return {"feasible": True, "delta": forced[0][1] - base[0][1], "covered": forced[0][0],
+            "committed": count, "covers_all": forced[0][0] == count, "changes": _changes(base[1], forced[1])}
+
+
+@derived
+@lru_cache(maxsize=128)
+def unassigned_cargo(period, cargo_id):
+    """Explain an omitted cargo against the same candidate pool and plan objective."""
+    options, owned, hired, committed = _options(period)
+    vessels = owned + hired if cargo_id in committed else owned
+    low = float(_cargoes()[cargo_id]["minimum_quantity_tonnes"])
+    baseline, _ = optimise(period)
+    best = None
+    rejected = []
+    late = []
+    for vessel in vessels:
+        pair = (vessel, cargo_id)
+        if pair in options:
+            score, assignment = optimise(period, force=pair)
+            if best is None or score > best["score"]:
+                best = {"score": score, "vessel": vessel, "row": options[pair], "assignment": assignment}
+        else:
+            row = _row(vessel, cargo_id, low, period)
+            rejected.append(row)
+            if row["failed_checks"] == ["laycan"]:
+                late.append(row)
+
+    recovery = None
+    if cargo_id in committed:
+        # Moving only the closing time changes eligibility, not arrival, waiting, prices or costs.
+        # Only one vessel can take this cargo, so testing each late candidate individually suffices.
+        for row in sorted(late, key=lambda r: r["arrival_at_load_utc"]):
+            pair = (row["vessel_id"], cargo_id)
+            score, _ = _best_assignment({**options, pair: row}, owned, hired, committed, pair)
+            if score[0] > baseline[0]:
+                recovery = {"row": row, "covered": score[0]}
+                break
+    return {"minimum": low, "best": best, "rejected": rejected, "recovery": recovery}
 
 
 @derived

@@ -16,6 +16,13 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.38", "2026-12-03 02:26", "Unassigned cargoes and partial coverage", "See why a cargo was left out of the fleet plan", [
+        ("OVERVIEW", [("Fleet plan", [
+            "Unassigned lists missed commitments and untaken market cargoes, with vessel checks or the cost of including a feasible cargo",
+            "When full coverage is impossible, Overview identifies the best partial plan and checks whether extending an uncovered cargo’s laycan close would improve coverage",
+            "Alternatives show when a change costs commitment coverage",
+        ])]),
+    ]),
     ("1.37", "2026-12-03 01:48", "Fleet comparison controls and failed pairings", "Contract maximum shows why a pairing fails", [
         ("ANALYTICS", [("Changes", [
             "Lift basis and Ranking objective use matching dropdowns. Vessels, Cargoes and Show share their height",

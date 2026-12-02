@@ -10,7 +10,7 @@ from voyage import laycan_display
 from voyage.map_view import _coordinates, _draw, locations
 from voyage.analytics_charts import CHECKS
 from voyage.data import load_tables
-from voyage.plan import TIGHT_SLACK_DAYS, alternatives, plan_voyage, what_if
+from voyage.plan import TIGHT_SLACK_DAYS, alternatives, plan_voyage, unassigned_cargo, what_if
 
 STAGE_NAMES = {"ballast": "Ballast", "wait": "Wait", "load": "Load", "laden": "Laden", "discharge": "Discharge"}
 
@@ -79,7 +79,8 @@ def header(plan, periods):
         title, label, pricing, ask = st.columns([1, .08, .16, .14], vertical_alignment="center", gap="small")
         stamp = plan["computed"].astimezone(timezone.utc).strftime("%d %b, %H:%M UTC")
         prices = (datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "laycan-month") + " prices"
-        title.html(f'<div class="overview-title"><h1>Recommended Plan</h1><span class="computed">'
+        name = "Full plan infeasible" if plan["uncovered"] else "Recommended Plan"
+        title.html(f'<div class="overview-title"><h1>{name}</h1><span class="computed">'
                    f'Computed {e(stamp)}<br>{e(prices)}</span></div>')
         label.html('<label class="pricing-label" for="price_period">Pricing</label>')
         with pricing:
@@ -100,7 +101,7 @@ def kpis(plan):
     month = datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "Laycan month"
     count = len(plan["voyages"])
     coverage = (f'{covered - len(plan["chartered"])} owned\n{len(plan["chartered"])} chartered in' if not plan["uncovered"]
-                else "uncovered: " + ", ".join(plan["uncovered"]))
+                else "Best partial plan\nUncovered: " + ", ".join(plan["uncovered"]))
     slack_value, pairing, slack_tone, slack_tip = "—", "No voyages", "", ""
     if tightest:
         days = tightest["slack"]
@@ -144,8 +145,12 @@ def plan_table(plan, focus, chosen=None):
         title, switch, note = st.columns([.3, .5, 1], vertical_alignment="center", gap="small")
         title.html('<div class="panel-head"><h3>The plan</h3></div>')
         with switch:
-            view = st.segmented_control("Plan view", ["Plan", "Alternatives"], key="plan_view",
+            view = st.segmented_control("Plan view", ["Plan", "Alternatives", "Unassigned"], key="plan_view",
+                                        format_func=lambda v: f"Unassigned ({len(plan['unassigned'])})" if v == "Unassigned" else v,
                                         default="Plan", label_visibility="collapsed", required=True)
+        if view == "Unassigned":
+            unassigned_view(plan)
+            return
         if view == "Alternatives":
             alternatives_view(plan, chosen, note)
             return
@@ -260,10 +265,81 @@ def _moves(changes):
     return ", ".join(f'{c["vessel_id"]} {"idle" if c["to"] is None else "→ " + c["to"]}' for c in changes)
 
 
+def _failed_at_minimum(row, ports):
+    reasons = []
+    for check in row["failed_checks"]:
+        if check == "port_draft":
+            for port in row["port_draft_checks"]:
+                if not port["passes"]:
+                    allowed = port["limit_m"] - port["required_margin_m"]
+                    reasons.append(f'{port["port_role"]} at {ports[port["port_code"]]} allows {allowed:.2f} m, '
+                                   f'modelled draft {row["estimated_sailing_draft_m"]:.3f} m')
+        elif check == "laycan":
+            reasons.append(f'arrives {laycan_display.format_slack(-row["laycan_slack_days"])} after laycan closes')
+        else:
+            reasons.append(CHECKS.get(check, check))
+    return f'{row["vessel_id"]} — ' + ", ".join(reasons)
+
+
+def unassigned_view(plan):
+    ports = {p["port_code"]: p["port_name"] for p in load_tables()["ports"]}
+    covered = plan["committed"] - len(plan["uncovered"])
+    with st.container(key="unassigned_scroll"):
+        if plan["uncovered"]:
+            st.warning(f"Best partial plan covers {covered} of {plan['committed']} commitments. "
+                       f"Uncovered: {', '.join(plan['uncovered'])}.")
+        if not plan["unassigned"]:
+            st.caption("Every cargo has an assigned vessel.")
+        for cargo in sorted(plan["unassigned"], key=lambda c: c not in plan["uncovered"]):
+            committed = cargo in plan["uncovered"]
+            evidence = unassigned_cargo(plan["period"], cargo)
+            best = evidence["best"]
+            label = "Uncovered commitment" if committed else "Market cargo"
+            if best:
+                count, total = best["score"]
+                delta = total - plan["contribution"]
+                if count < covered:
+                    reason = f"Taking it reduces coverage to {count} of {plan['committed']}"
+                elif abs(delta) < .005:
+                    reason = "An alternative plan ties at the same coverage"
+                else:
+                    reason = f"Taking it costs the fleet ${-delta:,.0f} at the same coverage"
+            else:
+                reason = "No feasible vessel at the minimum lift"
+            with st.expander(f"{cargo} ({label}) — {reason}", expanded=committed):
+                if best:
+                    row = best["row"]
+                    st.markdown(f"In the best plan including {cargo}, {best['vessel']} carries {row['selected_lift_tonnes']:,.0f} t "
+                                rf"for \${row['voyage_contribution_usd']:,.0f} after hire. Fleet contribution is \${total:,.0f}.")
+                    dropped = [v["cargo_id"] for v in plan["voyages"] if v["cargo_id"] not in best["assignment"].values()]
+                    if dropped:
+                        st.write("Cargoes displaced: " + ", ".join(dropped) + ".")
+                else:
+                    pool = "managed and market vessels" if committed else "managed vessels"
+                    st.write(f"All {len(evidence['rejected'])} {pool} were checked at the contract minimum of "
+                             f"{evidence['minimum']:,.0f} t. No smaller lift is permitted.")
+                if committed:
+                    recovery = evidence["recovery"]
+                    if recovery:
+                        row = recovery["row"]
+                        arrival = datetime.fromisoformat(row["arrival_at_load_utc"])
+                        # Round up so the published closing time is actually sufficient.
+                        close = (arrival + timedelta(minutes=1)).replace(second=0, microsecond=0) if arrival.second or arrival.microsecond else arrival
+                        st.write(f"If the laycan close moves to {close:%d %b %Y %H:%M} UTC, "
+                                 f"{row['vessel_id']} can carry {evidence['minimum']:,.0f} t. "
+                                 f"The fleet could cover {recovery['covered']} of {plan['committed']} commitments.")
+                    else:
+                        st.write("Extending this cargo’s laycan close alone cannot increase fleet coverage with the current vessels and lift limits.")
+                for row in evidence["rejected"]:
+                    st.caption(_failed_at_minimum(row, ports))
+
+
 def _option(label, result):
     if not result["feasible"]:
         return f'<li class="off"><b>{e(label)}</b><span>Fails {e(check_names(result["reasons"]))}</span><em>—</em></li>'
     detail = _moves(result["changes"]) or "No other changes"
+    if not result["covers_all"]:
+        detail = f'{result["covered"]} of {result["committed"]} commitments covered. {detail}'
     tone = "bad" if result["delta"] < -0.5 else ""
     return f'<li><b>{e(label)}</b><span>{e(detail)}</span><em class="{tone}">{e(signed(result["delta"]))}</em></li>'
 
@@ -281,7 +357,7 @@ def _focused_options(plan, focus):
 
     def ranked(pairs):
         results = [(label, what_if(period, v, c)) for label, v, c in pairs]
-        shown = sorted((r for r in results if r[1]["feasible"]), key=lambda r: -r[1]["delta"])[:5]
+        shown = sorted((r for r in results if r[1]["feasible"]), key=lambda r: (-r[1]["covered"], -r[1]["delta"]))[:5]
         failed = [r for r in results if not r[1]["feasible"]]
         more = f'<li class="off note"><span>{len(failed)} more fail a check</span></li>' if failed else ""
         return "".join(_option(*r) for r in shown) + more
@@ -295,7 +371,7 @@ def _focused_options(plan, focus):
 def _worth_row(w):
     if w["given_up"] is None:
         return (f'<li><b>{e(w["vessel_id"])} → {e(w["cargo_id"])}</b>'
-                f'<span>No plan covers every committed cargo without it</span><em>—</em></li>')
+                f'<span>Dropping this pairing reduces commitment coverage</span><em>—</em></li>')
     return (f'<li><b>{e(w["vessel_id"])} → {e(w["cargo_id"])}</b><span>Next best: {e(_moves(w["changes"]))}</span>'
             f'<em class="bad">{e(signed(-w["given_up"]))}</em></li>')
 
@@ -310,8 +386,7 @@ def _swap_row(s):
             f'<em class="{tone}">{e(signed(s["delta"]))}</em></li>')
 
 
-FOOT = ('<p class="foot">Change in total plan contribution. Each option is re-planned so every committed cargo '
-        'stays covered.</p>')
+FOOT = '<p class="foot">Changes are measured against the displayed plan. Commitment coverage takes priority over contribution.</p>'
 
 
 def alternatives_view(plan, focus, note):

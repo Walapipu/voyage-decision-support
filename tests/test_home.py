@@ -71,6 +71,37 @@ class PlanTests(unittest.TestCase):
 
 
 class OverviewTests(unittest.TestCase):
+    def test_unassigned_market_cargoes_explain_rejection_and_displacement(self):
+        app = AppTest.from_file(APP).run()
+        app.segmented_control(key="plan_view").set_value("Unassigned").run()
+        self.assertFalse(app.exception)
+        labels = [e.label for e in app.expander]
+        self.assertEqual([label.split()[0] for label in labels if label.startswith("MC-")],
+                         ["MC-03", "MC-04", "MC-06", "MC-08"])
+        self.assertTrue(any("MC-04" in label and "$93,075" in label for label in labels))
+        self.assertTrue(any("discharge at Mangalore allows 16.20 m" in c.value for c in app.caption))
+
+    def test_partial_plan_explains_and_verifies_a_laycan_recovery(self):
+        from voyage import data
+        from voyage.plan import unassigned_cargo
+
+        tables = load_tables()
+        cargo = tables["committed_cargoes"][0]
+        cargo["laycan_start_utc"] = cargo["laycan_end_utc"] = "2026-03-01T00:00:00Z"
+        self.addCleanup(data.reset)
+        with patch("voyage.data._current", return_value=tables):
+            data.reset()
+            app = AppTest.from_file(APP).run()
+            self.assertFalse(app.exception)
+            self.assertIn("Full plan infeasible", html(app))
+            app.segmented_control(key="plan_view").set_value("Unassigned").run()
+            self.assertIn("Best partial plan covers 2 of 3", app.warning[0].value)
+            self.assertTrue(any("MV-11" in m.value and "3 of 3" in m.value for m in app.markdown))
+            recovery = unassigned_cargo(None, cargo["cargo_id"])["recovery"]
+            cargo["laycan_end_utc"] = recovery["row"]["arrival_at_load_utc"]
+            data.reset()
+            self.assertEqual(build_plan(None)["uncovered"], [])
+
     def test_kpi_slack_threshold_and_contextual_help(self):
         from xml.etree import ElementTree
         from voyage.overview import kpis
