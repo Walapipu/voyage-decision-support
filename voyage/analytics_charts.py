@@ -258,7 +258,8 @@ def cost_share(rows, dark):
     fig = go.Figure()
     for (name, key), colour in zip(COSTS, COST_SLOTS[dark]):
         share = [100 * r[key] / r["freight_revenue_usd"] if r["freight_revenue_usd"] else 0 for r in rows]
-        fig.add_trace(go.Bar(y=y, x=share, name=name, orientation="h", marker=dict(color=colour, line=dict(color=c["surface"], width=2)),
+        fig.add_trace(go.Bar(y=y, x=share, name=name, orientation="h", meta={"grow_on_view": True},
+                             marker=dict(color=colour, line=dict(color=c["surface"], width=2)),
                              customdata=[r[key] for r in rows], hovertemplate=name + " %{x:.1f}% · $%{customdata:,.0f}<extra>%{y}</extra>"))
     share = [margin(r) or 0 for r in rows]
     fig.add_trace(go.Bar(y=y, x=[max(s, 0) for s in share], name="Contribution", orientation="h",
@@ -280,7 +281,7 @@ def stages(rows, dark):
     y = [label(r) for r in rows]
     fig = go.Figure()
     for (name, key) in STAGES.items():
-        fig.add_trace(go.Bar(y=y, x=[r[key] for r in rows], name=name, orientation="h",
+        fig.add_trace(go.Bar(y=y, x=[r[key] for r in rows], name=name, orientation="h", meta={"grow_on_view": True},
                              marker=dict(color=STAGE_COLOURS[name], line=dict(color=c["surface"], width=2)),
                              hovertemplate=name + " %{x:.1f} days<extra>%{y}</extra>"))
     fig.add_trace(go.Scatter(y=y, x=[r["voyage_days"] for r in rows], mode="text", text=[f'{r["voyage_days"]:.1f} days' for r in rows],

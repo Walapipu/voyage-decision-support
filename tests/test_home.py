@@ -135,8 +135,9 @@ class OverviewTests(unittest.TestCase):
                      "Ask Shippy", "Whole plan"):
             self.assertIn(text, body)
         self.assertIn(f'${plan["voyages"][0]["contribution"]:,.0f}', body)
-        for metric, title in (("contribution", "Portfolio contribution after hire"), ("bunker_cost", "Bunker cost")):
-            self.assertIn(f'<h4>{title}</h4><div class="kpi-reading"><strong>${plan[metric]:,.0f}</strong>', body)
+        self.assertIn(f'<div class="portfolio-amount"><h4>Portfolio contribution after hire</h4>'
+                      f'<strong>${plan["contribution"]:,.0f}</strong></div><small>', body)
+        self.assertIn(f'<h4>Bunker cost</h4><div class="kpi-reading"><strong>${plan["bunker_cost"]:,.0f}</strong>', body)
         for row in [*plan["availability"], *plan["chartered"]]:
             self.assertIn(f'<th scope="row">{row["vessel_id"]}</th><td>{row["port"]}</td><td>{row["after"]}', body)
         self.assertIn("data-shippy-open", body)

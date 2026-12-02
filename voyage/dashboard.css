@@ -221,8 +221,10 @@ body:has(:is(.st-key-an_vessels,.st-key-an_cargoes) [data-testid="stTooltipHover
 .st-key-home .kpi-reading small{flex:1 1 8ch;margin:0;text-align:right;white-space:pre-line;text-wrap:pretty;}
 .kpi.lead small{font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums;}
 .kpi .voyage-count{font-size:1.65em;line-height:1;font-weight:600;color:var(--text);}
-.st-key-home .kpi.lead .kpi-reading{display:grid;grid-template-columns:max-content 1fr;align-items:center;column-gap:8px;}
-.st-key-home .kpi.lead small{border-inline-start:1px solid color-mix(in srgb,var(--text2) 35%,transparent);padding-inline-start:8px;}
+.st-key-home .kpi.lead{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:0;}
+.portfolio-amount{align-self:center;padding:10px 8px 10px 12px;}
+.st-key-home .kpi.lead small{display:flex;align-items:center;gap:4px;margin:0;padding:0 12px 0 8px;
+ border-inline-start:1px solid color-mix(in srgb,var(--text2) 35%,transparent);}
 .kpi.slack-low strong{color:var(--red);}
 .kpi.slack-at strong{color:var(--yellow);}
 .kpi.slack-high strong{color:var(--green);}
@@ -381,6 +383,7 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 @media(max-height:760px){
  .st-key-home{padding-block:12px!important;gap:8px!important;}
  .st-key-home .kpi{padding-block:6px;}
+ .st-key-home .portfolio-amount{padding-block:6px;}
  .plan-row{min-height:38px;padding-block:4px;}
 }
 
@@ -748,7 +751,7 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
  :is(.st-key-an_row1,.st-key-an_row2,.st-key-an_row3,.st-key-an_focus) [data-testid="stColumn"]{width:100%!important;flex:0 0 auto!important;}
  .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));}
 }
-:is(.st-key-an_costs,.st-key-an_time) .barlayer{transform-box:fill-box;transform-origin:left center;}
+:is(.st-key-an_costs,.st-key-an_time) .barlayer .point path{transform-box:fill-box;transform-origin:left center;}
 .st-key-an_filters{--control-height:36px;flex-wrap:wrap!important;gap:8px 16px!important;padding:2px 0 4px;}
 .st-key-an_filters>div{width:auto!important;max-width:100%;flex:0 1 auto!important;min-width:0;}
 .st-key-an_filters>div:has([data-testid="stSelectbox"]){flex-basis:200px!important;}

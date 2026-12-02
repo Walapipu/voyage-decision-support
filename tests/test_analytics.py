@@ -118,7 +118,8 @@ class AnalyticsPageTests(unittest.TestCase):
 
     def test_feasible_only_and_basis_filters(self):
         app = self.open()
-        app.pills(key="an_show").set_value("Feasible only").run()
+        self.assertEqual(app.pills(key="an_show").value, "Feasible only")
+        self.assertEqual(set(app.dataframe[-1].value["Status"]), {"Feasible"})
         app.selectbox(key="an_basis").set_value("nominal").run()
         self.assertFalse(app.exception)
         self.assertIn(f">{len(app.dataframe[-1].value)} of 12<", html(app))
@@ -129,6 +130,8 @@ class AnalyticsPageTests(unittest.TestCase):
         app.selectbox(key="an_basis").set_value("max").run()
         self.assertFalse(app.exception)
         self.assertIn(">0 of 12<", html(app))
+        self.assertFalse(app.get("plotly_chart"))
+        app.pills(key="an_show").set_value(None).run()
         heat = json.loads(app.get("plotly_chart")[0].proto.spec)
         values, failures = heat["data"]
         self.assertFalse(values["showscale"])
@@ -147,6 +150,20 @@ class AnalyticsPageTests(unittest.TestCase):
         self.assertIn("No pairing passes every check", app.info[-1].value)
         self.assertFalse(app.get("plotly_chart"))
 
+    def test_show_all_survives_navigation_and_only_coloured_bars_animate(self):
+        app = self.open()
+        app.pills(key="an_show").set_value(None).run()
+        app.radio(key="page").set_value("Overview").run()
+        app.radio(key="page").set_value("Analytics").run()
+        self.assertIsNone(app.pills(key="an_show").value)
+        self.assertEqual(len(app.dataframe[-1].value), 12)
+        bars = [trace for p in app.get("plotly_chart") for trace in json.loads(p.proto.spec)["data"]
+                if trace["type"] == "bar"]
+        animated = {t["name"] for t in bars if t.get("meta", {}).get("grow_on_view")}
+        self.assertEqual(animated, {"Hire", "Bunkers", "Ports", "Commission", "Ballast", "Waiting",
+                                    "Loading", "Laden", "Discharge"})
+        self.assertTrue(any(t["name"] == "Contribution" for t in bars))
+
     def test_empty_fleet_selection_does_not_restore_all_cargoes(self):
         app = self.open()
         app.segmented_control(key="an_cargoes").set_value([]).run()
@@ -155,6 +172,7 @@ class AnalyticsPageTests(unittest.TestCase):
 
     def test_heatmap_tracks_typed_lift_and_all_objectives(self):
         app = self.open()
+        app.pills(key="an_show").set_value(None).run()
         app.selectbox(key="selected_cargo").set_value("CC-02").run()
         app.selectbox(key="an_basis").set_value("min").run()
         app.number_input(key="selected_lift").set_value(164125.5).run()

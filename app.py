@@ -19,7 +19,7 @@ from voyage.openrouter import load_settings
 from voyage.report import analytics_report
 from voyage.ui import render_evidence
 from voyage.analytics_data import ranking_lift
-from voyage.analytics_view import analytics_page
+from voyage.analytics_view import FEASIBLE_ONLY, analytics_page
 from voyage.profile import toggle_theme, profile_menu
 from voyage.tour import tour
 
@@ -32,12 +32,12 @@ if st.session_state.get("logged_out"):
         st.rerun()
     st.stop()
 for key, value in {"dark_mode":True, "selected_vessel":None, "selected_cargo":None, "selected_lift":None, "price_period":None, "map_view":"Selected",
-                   "ranking_objective":"contribution", "laycan_unit":"Days"}.items():
+                   "ranking_objective":"contribution", "laycan_unit":"Days", "an_show":FEASIBLE_ONLY}.items():
     if key not in st.session_state:
         st.session_state[key] = value
 # The Overview has no vessel, cargo or lift widgets; re-assigning keeps these values when
 # their widgets are not drawn on a run instead of letting Streamlit discard them.
-for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period", "map_view", "ranking_objective", "laycan_unit"):
+for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period", "map_view", "ranking_objective", "laycan_unit", "an_show"):
     st.session_state[key] = st.session_state[key]
 
 # Apply chat results before Streamlit instantiates the bound selector widgets.
@@ -284,8 +284,15 @@ st.html("""<script>(() => {
     for (const {target, isIntersecting} of entries) {
       if (!isIntersecting) continue;
       barObserver.unobserve(target);
-      if (!still.matches) target.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
-                                         {duration:520, easing:'cubic-bezier(.2,.7,.3,1)'});
+      if (still.matches) continue;
+      // Plotly binds each SVG trace group to the calculated points of that trace.
+      for (const group of target.querySelectorAll('.trace.bars')) {
+        if (!group.__data__?.[0]?.trace?.meta?.grow_on_view) continue;
+        for (const bar of group.querySelectorAll('.point path')) {
+          bar.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
+                      {duration:520, easing:'cubic-bezier(.2,.7,.3,1)'});
+        }
+      }
     }
   });
   const watchBars = () => {

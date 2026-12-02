@@ -16,6 +16,15 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.40", "2026-12-03 03:34", "Fleet filter and portfolio divider", "Analytics opens on feasible pairings", [
+        ("ANALYTICS", [("Changes", [
+            "Feasible only starts selected and remembers your choice for the session",
+            "Only coloured cost and voyage-stage segments grow on scroll. The grey contribution and chart labels stay in place",
+        ])]),
+        ("OVERVIEW", [("Changes", [
+            "A full-height divider separates the portfolio title and dollar amount from the voyage count",
+        ])]),
+    ]),
     ("1.39", "2026-12-03 03:03", "Fleet walkthroughs and laptop layout", "Follow each comparison from its inputs to the report", [
         ("ANALYTICS", [("Changes", [
             "The tour starts at the four voyage selectors, visits the ranking, KPIs and each chart, and returns to Download report",
