@@ -305,12 +305,25 @@ def selection_controls(*, with_report=False):
             return cols[4].container(key="an_report", horizontal=True, horizontal_alignment="right")
 
 
+def page_region(key, active):
+    # Streamlit reuses children when two flex containers occupy the same delta path.
+    # An inactive region must replace its entire subtree before the next page starts streaming.
+    return st.container(key=key) if active else st.empty()
+
+
+on_overview = page == "Overview"
+has_workspace = page not in ("Overview", "AI Assistant")
+home = page_region("home", on_overview)
+drawer = page_region("shippy", on_overview)
+workspace = page_region("workspace", has_workspace)
+content = page_region("assistant_page" if page == "AI Assistant" else "page_content", not on_overview)
+
 if (page == "Voyages" and st.session_state.selected_cargo and not st.session_state.selected_lift
         and not (st.session_state.get("voyage_port") or st.session_state.get("voyage_query"))):
     apply_suggested_lift()
 
-if page not in ("Overview", "AI Assistant"):
-    with st.container(key="workspace"):
+if has_workspace:
+    with workspace:
         report_slot = selection_controls(with_report=page == "Analytics")
 
 lift_selected = (st.session_state.selected_lift or 0) > 0
@@ -318,9 +331,9 @@ has_selection = lift_selected and all(st.session_state[k] is not None for k in (
 case = dashboard_case(st.session_state.selected_cargo, st.session_state.selected_lift, st.session_state.price_period, st.session_state.selected_vessel) if has_selection and page in ("Reports", "Analytics") else None
 catalog = {"tables": tables, "ports": index(tables["ports"], "port_code")}
 
-plan = build_plan(st.session_state.price_period) if page == "Overview" else None
-with st.container(key={"Overview": "home", "AI Assistant": "assistant_page"}.get(page, "page_content")):
-    if page == "Overview":
+with (home if on_overview else content):
+    if on_overview:
+        plan = build_plan(st.session_state.price_period)
         focus, chosen = overview.focus_voyage(plan), overview.focus_voyage(plan, default=False)
         st.session_state.plan_context = plan_summary(plan)
         overview.header(plan, sorted({r["period"] for r in tables["bunker_forward_curve"]}))
@@ -448,5 +461,5 @@ with st.container(key={"Overview": "home", "AI Assistant": "assistant_page"}.get
         st.json(conventions(load_policy()))
         st.caption("The API key is excluded from Git and is not exposed by this screen. Market hire and freight are stated assumptions; see Documents.")
 
-if page == "Overview":
-    overview.shippy_drawer(plan, focus, render_chat, start_new_chat)
+if on_overview:
+    overview.shippy_drawer(drawer, plan, focus, render_chat, start_new_chat)

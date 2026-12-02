@@ -16,6 +16,11 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.36", "2026-12-03 01:30", "First visit to Analytics", "Overview clears before Analytics starts loading", [
+        ("ANALYTICS", [("Bug fixes", [
+            "Switching from Overview clears its panels and chat drawer before rendering Analytics. Charts appear as their browser components finish loading, without flashing skeleton blocks",
+        ])]),
+    ]),
     ("1.35", "2026-12-01 05:46", "Laycan unit selector contrast", "Days and Hours follow the dashboard theme in Settings", [
         ("SETTINGS", [("Bug fixes", [
             "The selected laycan unit uses the same blue as Lift basis, and both labels stay readable in dark and light mode",

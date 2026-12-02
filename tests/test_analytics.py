@@ -45,6 +45,24 @@ class AnalyticsDataTests(unittest.TestCase):
 
 
 class AnalyticsPageTests(unittest.TestCase):
+    def test_first_analytics_visit_clears_overview_before_reusing_its_content(self):
+        app = AppTest.from_file(APP, default_timeout=30).run()
+        def region_positions():
+            return {node.proto.id.rsplit("-", 1)[-1]: pos for pos, node in app.main.children.items()
+                    if node.type == "flex_container"}
+
+        overview = region_positions()
+        app.radio(key="page").set_value("Analytics").run()
+        self.assertFalse(app.exception)
+        for region in ("home", "shippy"):
+            self.assertEqual(app.main.children[overview[region]].type, "empty")
+        self.assertEqual(len(app.get("plotly_chart")), 7)
+        analytics = region_positions()
+        app.radio(key="page").set_value("Overview").run()
+        for region in ("workspace", "page_content"):
+            self.assertEqual(app.main.children[analytics[region]].type, "empty")
+        self.assertEqual(region_positions(), overview)
+
     def test_laycan_unit_survives_navigation_and_scales_the_chart(self):
         app = self.open()
         def scatter():

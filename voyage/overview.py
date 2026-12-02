@@ -357,9 +357,9 @@ def suggestions(plan, focus):
             f'What drives {others[0]["vessel_id"]}\'s TCE on {others[0]["cargo_id"]}?' if others else "Which voyage has the least laycan slack?"]
 
 
-def shippy_drawer(plan, focus, render_chat, start_new_chat):
+def shippy_drawer(drawer, plan, focus, render_chat, start_new_chat):
     """Right-side drawer. It stays mounted while closed, so the conversation and any draft survive."""
-    with st.container(key="shippy"):
+    with drawer:
         top, new, close = st.columns([1, .34, .1], vertical_alignment="center", gap="small")
         top.html('<h2 class="shippy-title" id="shippy-title"><span class="lucide icon-message-circle" aria-hidden="true"></span>Ask Shippy</h2>')
         new.button("New chat", icon=":material/add:", key="new_conversation", on_click=start_new_chat, type="tertiary")

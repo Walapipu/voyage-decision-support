@@ -698,6 +698,9 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 /* The Navigation radio updates in the browser before Python finishes loading the next page.
    Overview is option zero. Hide its outgoing panels immediately, including their shimmer. */
 body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-home,.st-key-shippy,[data-testid="stLayoutWrapper"]:has(>:is(.st-key-home,.st-key-shippy))){display:none!important;}
+/* On first use Streamlit lazy-loads widgets such as Plotly and draws a native
+   Suspense skeleton. Keep its layout space while the real control or chart mounts. */
+:is(.st-key-workspace,.st-key-page_content) [data-testid="stSkeleton"]{visibility:hidden;}
 
 /* Slash-shortcut menu above the chat box (built by the page script, attached to the page body). Never write angle brackets in this file: the sanitiser drops the whole sheet. */
 .slash-menu{position:fixed;z-index:1000200;box-sizing:border-box;padding:4px;border:1px solid var(--linestrong);border-radius:var(--r-md);background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.28);}
