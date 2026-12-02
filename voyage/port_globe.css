@@ -1,0 +1,53 @@
+.port-globe {
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    width: 100%;
+    height: clamp(220px, 37dvh, 390px);
+    overflow: hidden;
+    border: 1px solid #594a32;
+    border-radius: 12px;
+    background: #181712;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+}
+.port-globe.dragging { cursor: grabbing; }
+canvas, .pins { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    margin: 0;
+    padding: 0;
+    width: 17px;
+    height: 17px;
+    border: 1.5px solid #ffe0ef;
+    border-radius: 50%;
+    background: #ff228a;
+    cursor: pointer;
+    box-shadow: 0 1px 4px #34001c;
+    transition: transform 140ms ease;
+}
+.pin[aria-pressed=true] { outline: 2px solid #fff; outline-offset: 3px; z-index: 1; }
+.pin.is-hot, .pin:focus-visible { transform: translate(-50%, -50%) scale(1.35); z-index: 2; }
+.pin.is-hot::after { content: ""; position: absolute; inset: -2px; border: 2px solid #ff63ab; border-radius: 50%; animation: pulse 1.1s ease-out infinite; }
+@keyframes pulse { from { transform: scale(1); opacity: .95; } to { transform: scale(1.85); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pin { transition: none; } .pin.is-hot::after { animation: none; } }
+.port-tip {
+    position: absolute;
+    z-index: 3;
+    max-width: calc(100% - 16px);
+    padding: 4px 8px;
+    box-sizing: border-box;
+    color: #fff;
+    background: #201c16;
+    border: 1px solid #d5b26b;
+    border-radius: 5px;
+    font: 500 .82rem/1.4 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+.zoom { position: absolute; right: 8px; bottom: 8px; z-index: 4; display: flex; gap: 2px; }
+.zoom button { width: 32px; height: 32px; padding: 0; border: 1px solid #806c4a; border-radius: 5px; color: #ffdb88; background: #17140f; font: 20px/1 system-ui; cursor: pointer; }
+button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+[hidden] { display: none !important; }

@@ -16,6 +16,16 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.45", "2026-12-03 05:48", "A new month picker and port globe", "", [
+        ("GLOBAL", [("Month picker", [
+            "Browse twelve months at a time with year arrows. Use laycan month sits below the grid",
+            "The Overview date button has room for its full label and wraps onto a new row on smaller screens",
+        ])]),
+        ("VOYAGES", [("Port globe", [
+            "Gold land rises above a black sea with softly lit borders. Hover over a hot-pink port to see its name and pulse",
+            "Click a port to centre it and see its loading cargoes. Use the zoom buttons to separate nearby ports",
+        ])]),
+    ]),
     ("1.44", "2026-12-03 05:30", "Explore voyage ports on a globe", "Choose a port directly from the map", [
         ("VOYAGES", [("Port search", [
             "Drag the full-width globe to rotate it, zoom to separate nearby ports and select a dot to see its loading cargoes",

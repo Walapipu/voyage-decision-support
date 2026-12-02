@@ -7,7 +7,6 @@ reference sketch without source data (scrubber fitting, AIS density, weather,
 bunker-hub stops, live market feeds) are deliberately left out.
 """
 from datetime import datetime
-from functools import partial
 
 import pandas as pd
 import streamlit as st
@@ -142,7 +141,7 @@ GUIDE = [
     ("Lift", "Filled with each ship's most profitable cargo size. Type tonnes to compare every ship at one size."),
     ("Vessel", "Optional. Adds one ship's economics, fuel and draft checks and schedule below the ranking."),
     ("Date", "Choose a year and month for bunker prices, or use each cargo’s laycan month."),
-    ("Search", "Drag the globe and click a port to see its loading cargoes, or search by port, country or commodity."),
+    ("Search", "Drag to rotate, zoom to separate nearby ports and click a dot to centre it and see its loading cargoes, or search by port, country or commodity."),
 ]
 
 
@@ -341,6 +340,7 @@ def market_strip(cc):
 # ---------- Search: load port or cargo ----------
 
 def _choose_cargo(cargo_id):
+    st.session_state.voyage_globe_focus = None
     st.session_state.selected_cargo = cargo_id
     # A new cargo starts at the ranking's suggested lift; the lift box in the top strip stays editable.
     apply_suggested_lift()
@@ -361,17 +361,15 @@ def _open(key):
         st.session_state.voyage_port, st.session_state.voyage_query = ident, None
 
 
-def _on_globe_port(key="port_globe"):
-    picked = st.session_state[key]["selection"]["objects"].get("ports", [])
-    if picked:
-        code = picked[0].get("code")
-        if code in index(load_tables()["ports"], "port_code"):
-            _open(f"port:{code}")
+def _on_globe_port():
+    code = st.session_state.port_globe.port
+    if isinstance(code, str) and code in index(load_tables()["ports"], "port_code"):
+        _open(f"port:{code}")
+        st.session_state.voyage_globe_focus = code
 
 
 def _on_search():
-    # A text search supersedes the map selection. A fresh widget lets the same dot be picked again.
-    st.session_state.globe_search_revision = st.session_state.get("globe_search_revision", 0) + 1
+    st.session_state.voyage_globe_focus = None
     value = st.session_state.voyage_search
     browsing = st.session_state.get("voyage_port") or st.session_state.get("voyage_query")
     st.session_state.voyage_port = st.session_state.voyage_query = None
@@ -433,11 +431,10 @@ def browse_panel():
 def voyages_page(cc):
     browsing = st.session_state.get("voyage_port") or st.session_state.get("voyage_query")
     globe_slot = st.empty()
-    if cc is None or browsing:
+    focus = st.session_state.get("voyage_globe_focus")
+    if cc is None or browsing or focus == cc["cargo"]["load_port"]:
         with globe_slot.container():
-            revision = st.session_state.get("globe_search_revision", 0)
-            key = f"port_globe_{revision}" if revision else "port_globe"
-            render_port_globe(load_tables()["ports"], key, partial(_on_globe_port, key))
+            render_port_globe(load_tables()["ports"], st.session_state.get("voyage_port") or focus, _on_globe_port)
     with st.container(key="voyages_grid"):
         left, right = st.columns([1, 1.9], gap="small")
         with left, st.container(border=True, key="candidates_panel"):

@@ -2,7 +2,6 @@
 import json
 from functools import lru_cache
 from pathlib import Path
-import pydeck as pdk
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,36 +35,31 @@ def _draw(points, legs, legend=(), height=200, alt="Interactive map of selected 
     st.iframe(markup, height=height, alt=alt)
 
 
-def render_port_globe(ports, key, on_select):
-    dark = st.session_state.get("dark_mode", True)
+@lru_cache(maxsize=1)
+def _countries():
+    return json.loads((ROOT / "static/map_boundaries.geojson").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=3)
+def _globe_asset(name):
+    return Path(__file__).with_name(name).read_text(encoding="utf-8")
+
+
+def render_port_globe(ports, selected, on_select):
     where = locations()
     points = [{"code": p["port_code"], "name": p["port_name"], "country": p["country"],
                "position": _coordinates(p["port_code"], where)} for p in ports if p["port_code"] in where]
-    # Split the ocean into cells so both the surface and the graticule follow the globe.
-    ocean = [{"ring": [(lon, lat), (lon + 30, lat), (lon + 30, lat + 30), (lon, lat + 30)]}
-             for lat in range(-90, 90, 30) for lon in range(-180, 180, 30)]
-    layers = [
-        pdk.Layer("PolygonLayer", id="ocean", data=ocean, get_polygon="ring",
-                  get_fill_color=[21, 48, 67] if dark else [185, 218, 232],
-                  get_line_color=[41, 71, 88] if dark else [158, 195, 210],
-                  line_width_min_pixels=.65, pickable=False),
-        pdk.Layer("GeoJsonLayer", id="countries", data="app/static/map_boundaries.geojson",
-                  get_fill_color=[60, 83, 88] if dark else [229, 235, 222],
-                  get_line_color=[94, 115, 116] if dark else [155, 175, 167],
-                  line_width_min_pixels=.8, pickable=False),
-        pdk.Layer("ScatterplotLayer", id="ports", data=points, get_position="position",
-                  get_radius=5, radius_units="'pixels'", stroked=True, line_width_min_pixels=1.5,
-                  get_fill_color=[98, 208, 250] if dark else [10, 104, 165],
-                  get_line_color=[12, 31, 43] if dark else [255, 255, 255],
-                  pickable=True, auto_highlight=True, highlight_color=[247, 190, 83, 230]),
-    ]
-    globe = pdk.Deck(layers=layers, views=[pdk.View(type="GlobeView", controller=True, resolution=3)],
-                     initial_view_state=pdk.ViewState(longitude=84, latitude=12, zoom=3.55, pitch=47, altitude=3.5,
-                                                      min_zoom=0, max_zoom=10),
-                     map_provider=None, map_style=None, tooltip={"text": "{name}, {country} ({code})"})
-    with st.container(key="port_globe_panel", height=320, border=False):
-        st.pydeck_chart(globe, key=key, on_select=on_select, selection_mode="single-object",
-                        width="stretch", height="stretch", alt="Port globe. Drag to rotate, zoom in for nearby ports, or select a port to find cargo.")
+    globe = st.components.v2.component(
+        "kingfish_port_globe",
+        html='''<section class="port-globe" aria-label="Port globe. Drag to rotate or choose a port to centre it and find cargo.">
+          <canvas aria-hidden="true"></canvas><div class="pins"></div><span class="port-tip" hidden></span>
+          <div class="zoom"><button type="button" aria-label="Zoom out" data-zoom="0.8">−</button>
+          <button type="button" aria-label="Zoom in" data-zoom="1.25">+</button></div></section>''',
+        css=_globe_asset("port_globe.css"),
+        js=_globe_asset("globe_surface.js") + "\n" + _globe_asset("port_globe.js"),
+    )
+    globe(key="port_globe", data={"ports": points, "selected": selected, "countries": _countries()},
+          on_port_change=on_select, width="stretch")
 
 
 def render_candidate_map(cargo, rows, focus_id, ports, vessels, height=320):

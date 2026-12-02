@@ -152,12 +152,10 @@ class VoyagesTests(unittest.TestCase):
 
 class SearchTests(unittest.TestCase):
     def click_globe_port(self, port):
-        # AppTest does not expose pydeck selection events.
         class State(dict):
             __getattr__, __setattr__ = dict.get, dict.__setitem__
 
-        objects = {"ports": [{"code": port}]} if port else {}
-        state = State(port_globe={"selection": {"objects": objects}}, voyage_port=None, voyage_query="iron",
+        state = State(port_globe=State(port=port), voyage_port=None, voyage_query="iron",
                       selected_cargo=None, selected_lift=None)
         with patch.object(voyages_view.st, "session_state", state):
             voyages_view._on_globe_port()
@@ -165,6 +163,7 @@ class SearchTests(unittest.TestCase):
 
     def test_globe_port_with_one_cargo_selects_it_at_suggested_lift(self):
         state = self.click_globe_port("BRIGI")
+        self.assertEqual(state.voyage_globe_focus, "BRIGI")
         self.assertEqual((state.selected_cargo, state.selected_lift), ("CC-03", 167800))
         self.assertIsNone(state.voyage_port)
         self.assertIsNone(state.voyage_query)
