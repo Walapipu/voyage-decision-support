@@ -13,7 +13,7 @@ from voyage import analytics_charts as charts
 from voyage import analytics_data as data
 from voyage import laycan_display
 from voyage.charts import cost_chart
-from voyage.dashboard import e, heading, help_icon
+from voyage.dashboard import e, heading, help_icon, page_heading
 from voyage.decision import OBJECTIVES
 from voyage.ui import open_in_voyages
 
@@ -176,7 +176,7 @@ def table(rows, period):
 def analytics_page(ranking_panel, basis, objective, on_objective_change):
     state = st.session_state
     period, dark = state.price_period, state.get("dark_mode", True)
-    heading("Fleet analytics", f"Bunkers priced at {_month(period)}" if period else "Bunkers priced at each cargo's laycan month")
+    page_heading("Fleet analytics", f"Bunkers priced at {_month(period)}" if period else "Bunkers priced at each cargo's laycan month")
     filters(basis, on_objective_change)
     ranking_panel()
     selected_lift = state.selected_lift

@@ -3,6 +3,8 @@ import re
 from html import escape
 
 import streamlit as st
+
+from voyage.month_picker import unavailable_message
 from voyage.ui import render_evidence
 
 
@@ -125,7 +127,7 @@ def shortcut(text):
     return True
 
 
-def render_chat(controls=None, suggestions=(), compact=False):
+def render_chat(controls=None, suggestions=(), compact=False, missing_month=False):
     from voyage.chat import chat_reply
 
     for key, value in {"messages": [], "pending": None, "chat_error": None}.items():
@@ -160,6 +162,8 @@ def render_chat(controls=None, suggestions=(), compact=False):
                     st.rerun()
             progress = st.empty()
     with st.container(key="composer"):
+        if missing_month:
+            unavailable_message()
         if controls:
             # Collapsed by default and after every question, so answers keep the room.
             with st.expander(selection_label(), icon=":material/tune:", key="voyage_selectors", on_change="rerun"):
@@ -168,12 +172,12 @@ def render_chat(controls=None, suggestions=(), compact=False):
             with st.container(key="suggestions", horizontal=True, gap="small"):
                 for index, question in enumerate(suggestions):
                     st.button(question, key=f"suggest_{index}", on_click=ask, args=(question,), type="tertiary")
-        prompt = st.chat_input("Ask about a voyage, or type / for shortcuts", key=f'chat_prompt_{st.session_state.get("chat_generation", 0)}', max_chars=4000, disabled=bool(st.session_state.pending))
+        prompt = st.chat_input("Ask about a voyage, or type / for shortcuts", key=f'chat_prompt_{st.session_state.get("chat_generation", 0)}', max_chars=4000, disabled=bool(st.session_state.pending) or missing_month)
     if prompt and prompt.strip():
         if not shortcut(prompt.strip()):
             ask(prompt.strip())
         st.rerun()
-    if st.session_state.pending and (not st.session_state.chat_error or retry):
+    if st.session_state.pending and not missing_month and (not st.session_state.chat_error or retry):
         question = {"role": "user", "content": st.session_state.pending}
         history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
         # Explicit UI selection, not fabricated tool evidence. The model still runs tools.

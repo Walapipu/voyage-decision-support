@@ -9,7 +9,7 @@ from voyage.data import load_tables, index
 from voyage.market import offer_table, quote_table
 from voyage.dashboard_data import dashboard_case, candidates_case, suggested_lift
 from voyage.voyages_view import voyages_page, apply_suggested_lift, lift_edited, ranking_basis_changed
-from voyage.dashboard import apply_theme, heading, comparison_table, result_frame
+from voyage.dashboard import apply_theme, page_heading, comparison_table, result_frame
 from voyage.plan import build_plan, plan_summary
 from voyage import overview, patch_notes
 from voyage.chat_view import render_chat, start_new_chat
@@ -18,8 +18,9 @@ from voyage.policy import load_policy, conventions
 from voyage.openrouter import load_settings
 from voyage.report import analytics_report
 from voyage.ui import render_evidence
-from voyage.analytics_data import ranking_lift
+from voyage.analytics_data import periods, ranking_lift
 from voyage.analytics_view import FEASIBLE_ONLY, analytics_page
+from voyage.month_picker import month_picker, unavailable_message
 from voyage.profile import toggle_theme, profile_menu
 from voyage.tour import tour
 
@@ -324,6 +325,14 @@ st.html("""<script>(() => {
 })();</script>""".replace("__COMMANDS__", json.dumps(COMMANDS)), unsafe_allow_javascript=True)
 
 
+price_periods = periods()
+missing_month = st.session_state.price_period is not None and st.session_state.price_period not in price_periods
+
+
+def pricing_control():
+    month_picker(price_periods, ranking_basis_changed)
+
+
 def selection_controls(*, with_report=False):
     """Vessel, cargo, lift and price-month pickers. Shown in the assistant composer and on result pages."""
     with st.container(key="selection"):
@@ -336,8 +345,7 @@ def selection_controls(*, with_report=False):
         with lift_col:
             st.number_input("Selected lift (tonnes)", min_value=0.0, max_value=1000000.0, value=None, step=500.0, format="%.12g", key="selected_lift", on_change=lift_edited, label_visibility="collapsed", placeholder="Lift, tonnes")
         with period_col:
-            st.selectbox("Bunker price month", [None] + sorted({r["period"] for r in tables["bunker_forward_curve"]}),
-                         format_func=lambda month: month or "Laycan month", key="price_period", on_change=ranking_basis_changed, label_visibility="collapsed", placeholder="Date")
+            pricing_control()
         if with_report:
             return cols[4].container(key="an_report", horizontal=True, horizontal_alignment="right")
 
@@ -351,11 +359,11 @@ def page_region(key, active):
 on_overview = page == "Overview"
 has_workspace = page in ("Voyages", "Analytics", "Reports")
 home = page_region("home", on_overview)
-drawer = page_region("shippy", on_overview)
+drawer = page_region("shippy", on_overview and not missing_month)
 workspace = page_region("workspace", has_workspace)
 content = page_region("assistant_page" if page == "AI Assistant" else "page_content", not on_overview)
 
-if (page == "Voyages" and st.session_state.selected_cargo and not st.session_state.selected_lift
+if (page == "Voyages" and not missing_month and st.session_state.selected_cargo and not st.session_state.selected_lift
         and not (st.session_state.get("voyage_port") or st.session_state.get("voyage_query"))):
     apply_suggested_lift()
 
@@ -365,15 +373,21 @@ if has_workspace:
 
 lift_selected = (st.session_state.selected_lift or 0) > 0
 has_selection = lift_selected and all(st.session_state[k] is not None for k in ("selected_vessel", "selected_cargo"))
-case = dashboard_case(st.session_state.selected_cargo, st.session_state.selected_lift, st.session_state.price_period, st.session_state.selected_vessel) if has_selection and page in ("Reports", "Analytics") else None
+case = dashboard_case(st.session_state.selected_cargo, st.session_state.selected_lift, st.session_state.price_period, st.session_state.selected_vessel) if has_selection and not missing_month and page in ("Reports", "Analytics") else None
 catalog = {"tables": tables, "ports": index(tables["ports"], "port_code")}
 
 with (home if on_overview else content):
-    if on_overview:
+    if missing_month and (on_overview or has_workspace):
+        if on_overview:
+            overview.header(None, pricing_control)
+        else:
+            page_heading(page)
+        unavailable_message()
+    elif on_overview:
         plan = build_plan(st.session_state.price_period)
         focus, chosen = overview.focus_voyage(plan), overview.focus_voyage(plan, default=False)
         st.session_state.plan_context = plan_summary(plan)
-        overview.header(plan, sorted({r["period"] for r in tables["bunker_forward_curve"]}))
+        overview.header(plan, pricing_control)
         overview.kpis(plan)
         with st.container(key="overview_main"):
             left, right = st.columns([1.5, 1], gap="small")
@@ -392,12 +406,13 @@ with (home if on_overview else content):
         with st.container(key="assistant_full"):
             title, new = st.columns([1, .06], vertical_alignment="center")
             with title:
-                heading("AI voyage assistant", "Commercial analysis")
+                page_heading("AI voyage assistant", "Commercial analysis")
             with new:
                 st.button("New chat", icon=":material/edit_square:", key="new_conversation", on_click=start_new_chat)
-            render_chat(controls=selection_controls)
+            render_chat(controls=selection_controls, missing_month=missing_month)
 
     elif page == "Voyages":
+        page_heading("Voyages")
         cargo_id, lift = st.session_state.selected_cargo, st.session_state.selected_lift
         objective, period = st.session_state.ranking_objective, st.session_state.price_period
         # While the lift box holds the suggestion, each vessel is shown at its own best lift; a typed lift applies to all.
@@ -439,11 +454,11 @@ with (home if on_overview else content):
         analytics_page(ranking_panel, basis, objective, ranking_basis_changed)
 
     elif page == "Reports" and not case:
-        heading(page)
+        page_heading(page)
         st.info("Select a vessel, cargo and tonnage to view voyage results.")
 
     elif page in ("Fleet", "Freight", "Ports"):
-        heading(page + " data", "Vessels, cargoes and ports")
+        page_heading(page + " data", "Vessels, cargoes and ports")
         table_names = {"Fleet":["managed_vessels","market_vessels"], "Freight":["committed_cargoes","market_cargoes"], "Ports":["ports"]}[page]
         if page in ("Fleet", "Freight"):
             st.info("Market hire offers and freight quotes are not in the data pack. The assumed values shown are ours, derived from the pack's FFA references; see Documents › Market rate assumptions."
@@ -460,17 +475,17 @@ with (home if on_overview else content):
             st.html('<div class="table-wrap" style="max-height:550px;overflow:auto">'+frame.to_html(index=False, escape=True, classes="ocean-table", border=0)+'</div>')
 
     elif page == "Reports":
-        heading("Export calculated results", "Includes feasibility flags and pricing period")
+        page_heading("Export calculated results", "Includes feasibility flags and pricing period")
         comparison_table(case)
         st.download_button("Download voyage comparison CSV", result_frame(case).to_csv(index=False).encode("utf-8"), file_name=f'{st.session_state.selected_cargo}_{case["row"]["bunker_price_period"]}_comparison.csv', mime="text/csv")
         st.download_button("Download methodology", "\n".join(f'{k}: {v}' for k,v in case['comparison']['conventions'].items()), file_name="voyage_methodology.txt")
 
     elif page == "Documents" and st.session_state.get("docs_view") == "patch_notes":
-        heading("Patch notes", "Every pushed change, newest first")
+        page_heading("Patch notes", "Every pushed change, newest first")
         patch_notes.page()
 
     elif page == "Documents":
-        heading("Documentation", "Methodology and references")
+        page_heading("Documentation", "Methodology and references")
         st.button("Patch notes", icon=":material/history:", key="open_patch_notes", on_click=patch_notes.open_patch_notes)
         doc = st.selectbox("Document", ["Modelling assumptions", "Market rate assumptions", "Metric coverage", "Architecture", "Source dictionary", "Image and map credits"])
         paths = {"Modelling assumptions":"docs/assumptions.md", "Market rate assumptions":"docs/market_rates.md", "Metric coverage":"docs/metric_coverage.md", "Architecture":"docs/architecture.md", "Source dictionary":"data/raw/DATA_DICTIONARY.md", "Image and map credits":"docs/asset_credits.md"}
@@ -486,7 +501,7 @@ with (home if on_overview else content):
             st.json(conventions(load_policy()))
 
     elif page == "Settings":
-        heading("Settings and assumptions")
+        page_heading("Settings and assumptions")
         st.segmented_control("Laycan slack unit", ["Days", "Hours"], key="laycan_unit", required=True)
         st.write("Use the moon button at the bottom of the sidebar to switch themes. Your selection persists for this browser session. Profile settings and local-session logout are in the name dropdown.")
         try:
@@ -498,7 +513,7 @@ with (home if on_overview else content):
         st.json(conventions(load_policy()))
         st.caption("The API key is excluded from Git and is not exposed by this screen. Market hire and freight are stated assumptions; see Documents.")
 
-if on_overview:
+if on_overview and not missing_month:
     overview.shippy_drawer(drawer, plan, focus, render_chat, start_new_chat)
 
 # Register the tour after the page has emitted its controls and chart panels.

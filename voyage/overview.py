@@ -74,19 +74,22 @@ def focus_row(vessel_id, cargo_id, lift):
     state.map_view = "Selected"
 
 
-def header(plan, periods):
+def header(plan, pricing_control):
     with st.container(key="overview_head"):
         title, label, pricing, ask = st.columns([1, .08, .16, .14], vertical_alignment="center", gap="small")
-        stamp = plan["computed"].astimezone(timezone.utc).strftime("%d %b, %H:%M UTC")
-        prices = (datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "laycan-month") + " prices"
-        name = "Full plan infeasible" if plan["uncovered"] else "Recommended Plan"
-        title.html(f'<div class="overview-title"><h1>{name}</h1><span class="computed">'
-                   f'Computed {e(stamp)}<br>{e(prices)}</span></div>')
-        label.html('<label class="pricing-label" for="price_period">Pricing</label>')
+        if plan is None:
+            title.html('<div class="overview-title"><h1>Overview</h1></div>')
+        else:
+            stamp = plan["computed"].astimezone(timezone.utc).strftime("%d %b, %H:%M UTC")
+            prices = (datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "laycan-month") + " prices"
+            name = "Full plan infeasible" if plan["uncovered"] else "Recommended Plan"
+            title.html(f'<div class="overview-title"><h1>{name}</h1><span class="computed">'
+                       f'Computed {e(stamp)}<br>{e(prices)}</span></div>')
+        label.html('<span class="pricing-label">Pricing</span>')
         with pricing:
-            st.selectbox("Pricing", [None, *periods], key="price_period",
-                         format_func=lambda p: datetime.strptime(p, "%Y-%m").strftime("%b %Y") if p else "Laycan month",
-                         label_visibility="collapsed", placeholder="Laycan month")
+            pricing_control()
+        if plan is None:
+            return
         ask.html('<button type="button" class="ask-shippy" data-shippy-open aria-haspopup="dialog">'
                  '<span class="lucide icon-message-circle" aria-hidden="true"></span>Ask Shippy</button>')
 

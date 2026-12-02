@@ -128,7 +128,7 @@ class OverviewTests(unittest.TestCase):
     def test_overview_shows_plan_kpis_and_closed_drawer(self):
         app = AppTest.from_file(APP).run()
         self.assertFalse(app.exception)
-        plan = build_plan(app.selectbox(key="price_period").value)
+        plan = build_plan(app.session_state.price_period)
         body = html(app)
         for text in ("Portfolio contribution", "Avg TCE", "Committed cargoes covered", "Bunker cost", "Tightest laycan slack",
                      "Fleet timeline", "Next availability", "Chartered redelivery", "Alternatives",

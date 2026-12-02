@@ -38,7 +38,7 @@ class UITests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state.selected_vessel, row["vessel_id"])
         self.assertEqual(app.session_state.selected_cargo, "CC-02")
-        self.assertEqual(app.selectbox(key="price_period").value, "2026-04")
+        self.assertEqual(app.session_state.price_period, "2026-04")
         self.assertEqual(app.session_state.selected_lift, 164000.5)
         self.assertTrue(any(f'{row["vessel_id"]} → CC-02</span>' in h.proto.body for h in app.get("html")))
         with patch("voyage.chat.chat_reply", return_value={"content": "Conceptual answer", "evidence": []}):
@@ -147,7 +147,7 @@ class UITests(unittest.TestCase):
 
     def test_dashboard_selection_theme_and_navigation(self):
         app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
-        self.assertIsNone(app.selectbox(key="price_period").value)
+        self.assertIsNone(app.session_state.price_period)
         self.assertFalse(app.exception)
         self.assertTrue(app.session_state.dark_mode)
         app.button(key="theme_button").click().run()
@@ -181,9 +181,37 @@ class UITests(unittest.TestCase):
             next(r for r in app.radio if r.label == "Navigation").set_value(page).run()
             self.assertFalse(app.exception, page)
             uses_selection = page in ("AI Assistant", "Voyages", "Analytics", "Reports")
-            for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period"):
+            for key in ("selected_vessel", "selected_cargo", "selected_lift"):
                 self.assertEqual(any(w.key == key for w in [*app.selectbox, *app.number_input]), uses_selection, (page, key))
+            self.assertEqual(any(b.key == "price_month_auto" for b in app.button), uses_selection, page)
             self.assertEqual(app.session_state.selected_vessel, "MF-01")
+
+    def test_month_picker_shares_selection_and_recovers_from_missing_prices(self):
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        app.radio(key="page").set_value("Voyages").run()
+        app.selectbox(key="selected_cargo").set_value("CC-01").run()
+        app.number_input(key="selected_lift").set_value(160000).run()
+        app.button(key="price_month_4").click().run()
+        self.assertEqual(app.session_state.price_period, "2026-04")
+        app.number_input(key="picker_year").set_value(2040).run()
+        self.assertEqual(app.session_state.price_period, "2026-04")
+        app.button(key="price_month_11").click().run()
+        for page in ("Voyages", "Reports", "Analytics", "Overview", "AI Assistant"):
+            app.radio(key="page").set_value(page).run()
+            self.assertFalse(app.exception, page)
+            self.assertEqual(app.session_state.price_period, "2040-11")
+            self.assertTrue(any("Try another month.</p>" in h.proto.body for h in app.get("html")), page)
+            self.assertFalse(app.get("plotly_chart"), page)
+        self.assertTrue(app.chat_input[0].disabled)
+        app.number_input(key="picker_year").set_value(2026).run()
+        app.button(key="price_month_3").click().run()
+        self.assertEqual(app.session_state.price_period, "2026-03")
+        self.assertFalse(app.chat_input[0].disabled)
+        app.radio(key="page").set_value("Analytics").run()
+        self.assertTrue(app.get("plotly_chart"))
+        app.button(key="price_month_auto").click().run()
+        self.assertIsNone(app.session_state.price_period)
+        self.assertEqual(app.session_state.selected_lift, 160000)
 
     def test_profile_and_local_logout(self):
         app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()

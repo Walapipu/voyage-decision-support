@@ -75,6 +75,10 @@ def help_icon(text, *, chart=False):
             f'data-tip="{e(text)}">?</span>')
 
 
+def page_heading(title, note=""):
+    st.html(f'<div class="panel-head tab-heading"><h1>{e(title)}</h1><small>{e(note)}</small></div>')
+
+
 def heading(title, note="", *, help_text=None):
     icon = "&nbsp;" + help_icon(help_text, chart=True) if help_text else ""
     st.html(f'<div class="panel-head"><h3>{e(title)}{icon}</h3><small>{e(note)}</small></div>')

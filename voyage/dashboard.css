@@ -142,6 +142,18 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .st-key-selection [data-testid="stColumn"]{min-width:0!important;flex:0 1 120px!important;width:auto!important;}
 .st-key-selection [data-testid="stNumberInputStepUp"],.st-key-selection [data-testid="stNumberInputStepDown"]{display:none!important;}
 
+.st-key-selection [data-testid="stColumn"]:has(.st-key-price_calendar){flex-basis:148px!important;}
+.st-key-price_calendar button[data-testid="stPopoverButton"]{min-height:36px;background:var(--field);color:var(--text);
+ border:1px solid var(--line);border-radius:var(--r-md);font-size:13px;}
+.st-key-price_month_panel{width:min(260px,76vw)!important;}
+.st-key-price_month_grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px!important;}
+.st-key-price_month_grid button{width:100%;font-variant-numeric:tabular-nums;}
+.st-key-price_month_grid button p,.st-key-price_calendar button p{color:inherit!important;}
+.st-key-price_month_panel [data-testid="stWidgetLabel"]{display:flex!important;}
+.st-key-price_month_panel [data-testid="stWidgetLabel"] p{color:var(--text2)!important;}
+.month-unavailable{padding:24px 0;}
+.month-unavailable p{margin:4px 0 0;font-size:14px;line-height:1.5;color:var(--text2);}
+
 /* ---------- Home reading order ---------- */
 .st-key-home{height:100%!important;min-height:0!important;overflow:hidden!important;padding:12px 16px!important;box-sizing:border-box;gap:10px!important;container:home / inline-size;}
 .st-key-assistant_page{height:100%;min-height:0;}
@@ -202,7 +214,7 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .pricing-label{font-size:12px;color:var(--muted);white-space:nowrap;}
 .st-key-overview_head [data-testid="stColumn"]:last-child{flex:0 0 auto!important;width:auto!important;min-width:0!important;}
 .overview-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;}
-.overview-title h1{margin:0;padding:0;font-size:24px;font-weight:600;line-height:1.3;color:var(--text);}
+:is(.overview-title,.tab-heading) h1,.month-unavailable h2{margin:0;padding:0;font-size:24px;font-weight:600;line-height:1.3;color:var(--text);}
 .computed{color:var(--muted);font-size:12px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .ask-shippy{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border:0;border-radius:var(--r-md);background:var(--text);color:var(--bg);font:500 13px/1 inherit;cursor:pointer;white-space:nowrap;transition:opacity 150ms var(--ease),transform 120ms var(--ease);}
 .ask-shippy:hover{opacity:.88;}
@@ -376,7 +388,7 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 }
 @media(max-width:767px){
  .st-key-home{padding:8px!important;gap:8px!important;}
- .overview-title h1{font-size:20px;}
+ :is(.overview-title,.tab-heading) h1,.month-unavailable h2{font-size:20px;}
 }
 @media(max-height:760px){
  .st-key-home{padding-block:12px!important;gap:8px!important;}
@@ -669,10 +681,31 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 }
 
 /* Voyages search: start panel and result list */
-/* The search card is as wide as the four top-bar selectors (4 × 120 px + 3 × 8 px gaps); the guide fills the rest. */
-.st-key-voyage_start_row>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{display:grid!important;grid-template-columns:504px minmax(0,1fr);gap:12px!important;align-items:start;}
-.st-key-voyage_start_row [data-testid="stColumn"]{width:100%!important;min-width:0!important;}
-.st-key-voyage_guide{padding:12px 16px!important;gap:8px!important;border:1px solid var(--line);border-radius:var(--r-lg);background:transparent;}
+/* The search widgets stay mounted in their results column. Only their visual position changes. */
+.st-key-voyages_grid{container:voyages / inline-size;--search-y:clamp(20px,calc(45dvh - 120px),300px);}
+.st-key-voyages_grid:has(.st-key-voyage_guide){height:auto!important;min-height:0!important;}
+.st-key-voyages_grid:has(.st-key-voyage_guide) [data-testid="stColumn"]{align-self:start;}
+.st-key-candidates_panel{overflow:visible!important;}
+.st-key-voyages_grid [data-testid="stColumn"]:has(.st-key-voyage_search_card){position:relative;z-index:1;}
+.st-key-voyage_search_card{position:relative;isolation:isolate;transition:transform 420ms var(--ease);}
+.st-key-voyage_search_card:has(.st-key-voyage_idle){transform:translate(calc(50cqw - 50% - 13px),var(--search-y));}
+.st-key-voyage_search_card:has(.st-key-voyage_idle)::before{content:"";position:absolute;inset:-12px;z-index:-1;
+ background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);}
+.st-key-candidates_panel:has(.st-key-voyage_idle){background:transparent!important;border-color:transparent!important;}
+.st-key-voyage_guide{width:min(100%,420px)!important;margin-inline-start:auto;padding:12px 16px!important;gap:8px!important;
+ border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);}
+.st-key-voyages_grid:has(.st-key-voyage_idle) .st-key-voyage_guide{width:min(31cqw,calc(50cqw - 164px),420px)!important;margin-top:var(--search-y);}
+@media(max-width:1000px){
+ .st-key-voyages_grid:has(.st-key-voyage_idle)>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{
+  grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);}
+}
+@container voyages (max-width:800px){
+ .st-key-voyages_grid:has(.st-key-voyage_idle)>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{
+  grid-template-columns:minmax(0,1fr);}
+ .st-key-voyage_search_card:has(.st-key-voyage_idle){transform:translateY(16px);}
+ .st-key-voyages_grid:has(.st-key-voyage_idle) .st-key-voyage_guide{width:100%!important;margin-top:24px;}
+}
+@media(prefers-reduced-motion:reduce){.st-key-voyage_search_card{transition:none;}}
 .vguide,[data-testid="stHtml"] dl.vguide{margin:0;padding:0!important;display:grid;gap:0;}
 .vguide>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:8px 0;border-top:1px solid var(--line);}
 .vguide>div:first-child{border-top:0;padding-top:0;}
@@ -681,9 +714,6 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 [data-testid="stPopoverBody"] .vguide{width:min(420px,80vw);}
 .st-key-voyage_help button{min-height:28px!important;padding:0 4px!important;color:var(--text2)!important;}
 .st-key-voyage_help button:hover{color:var(--text)!important;}
-@media(max-width:1000px){.st-key-voyage_start_row>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{grid-template-columns:minmax(0,1fr);}}
-.st-key-voyage_start{padding:12px!important;gap:8px!important;background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:var(--r-lg);}
-.st-key-voyage_start [data-testid="stWidgetLabel"]{display:none!important;}
 .st-key-search_results{gap:0!important;}
 .st-key-search_results [data-testid="stButton"] button{width:100%;justify-content:flex-start;text-align:left;min-height:40px;padding:8px 4px!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;color:var(--text)!important;font-size:13px;}
 .st-key-search_results [data-testid="stButton"] button:hover{background:var(--field)!important;}

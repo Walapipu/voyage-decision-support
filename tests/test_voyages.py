@@ -170,13 +170,13 @@ class SearchTests(unittest.TestCase):
     def test_empty_voyages_page_explains_each_control(self):
         app = open_voyages()
         body = html(app)
-        self.assertIn("What each control does", body)
+        self.assertIn("<h3>How to use</h3>", body)
         for name in ("Cargo", "Rank by", "Lift", "Vessel", "Date", "Search"):
             self.assertIn(f"<dt>{name}</dt>", body)
         app.selectbox(key="selected_cargo").set_value("CC-01").run()
         self.assertFalse(app.exception)
-        self.assertIn("<dt>Rank by</dt>", html(app))  # the same guide sits behind "How this page works"
-        self.assertNotIn("What each control does", html(app))
+        self.assertIn("<dt>Rank by</dt>", html(app))  # the same guide sits behind the results popover
+        self.assertNotIn("<h3>How to use</h3>", html(app))
 
     def test_pick_port_with_one_cargo_selects_it_at_suggested_lift(self):
         app = open_voyages()

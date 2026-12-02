@@ -59,7 +59,7 @@ TOURS = {
          "Choose the cargo for the vessel ranking and downloadable report."),
         (".st-key-selection .st-key-selected_lift", "Set the lift",
          "Enter tonnes to compare ships at the same lift. Lift basis offers other ways to size each pairing."),
-        (".st-key-selection .st-key-price_period", "Price the bunkers",
+        (".st-key-selection .st-key-price_calendar", "Price the bunkers",
          "Choose a bunker-price month, or use each cargo’s laycan month."),
         (".st-key-an_filters", "Compare what you can use",
          "Choose a ranking objective and lift basis. Select multiple vessels and cargoes, or show only feasible pairings."),

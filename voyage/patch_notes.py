@@ -16,6 +16,16 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.43", "2026-12-03 05:03", "Month picking and voyage search", "Choose bunker prices by month and year", [
+        ("GLOBAL", [("Navigation", [
+            "Page titles use the Recommended Plan heading size",
+            "Overview, Voyages, Analytics, Reports and the assistant share a year and month picker. Choose Use laycan month to return to cargo-based pricing",
+            "Months without bunker prices show a two-line message. Select another month to resume",
+        ])]),
+        ("VOYAGES", [("Search", [
+            "Search and ranking start in the centre with How to use on the right, then slide into the results column. Compact screens stack the cards",
+        ])]),
+    ]),
     ("1.42", "2026-12-03 04:46", "Overview KPI layout restored", "The portfolio card has room for its full dollar value and voyage count", [
         ("OVERVIEW", [("Layout", ["Restored the wider portfolio contribution card, inline voyage count and previous responsive card layout"])]),
     ]),

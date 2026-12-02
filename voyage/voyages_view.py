@@ -13,6 +13,7 @@ import streamlit as st
 
 from voyage import laycan_display
 from voyage.market import all_cargoes
+from voyage.analytics_data import periods
 
 from voyage.analysis import STAGES, STAGE_COLOURS
 from voyage.dashboard import e, usd, profit_style, select_vessel, heading, voyage_summary, economics, timeline
@@ -117,7 +118,9 @@ def apply_suggested_lift():
     Called from widget callbacks (and before the widgets on a rerun), so the lift box can still be edited."""
     cargo_id = st.session_state.get("selected_cargo")
     objective = st.session_state.get("ranking_objective") or "contribution"
-    st.session_state.selected_lift = suggested_lift(cargo_id, st.session_state.get("price_period"), objective) if cargo_id else None
+    period = st.session_state.get("price_period")
+    can_price = cargo_id and (period is None or period in periods())
+    st.session_state.selected_lift = suggested_lift(cargo_id, period, objective) if can_price else None
     st.session_state.lift_is_suggested = cargo_id is not None
 
 
@@ -132,14 +135,12 @@ def ranking_basis_changed():
         apply_suggested_lift()
 
 
-# What each control on this page does, in the order they appear. Shown beside the empty search
-# card and behind "How this page works" once a cargo is open. Short, value first.
 GUIDE = [
     ("Cargo", "The only pick you need. Every ship that could carry it is priced and ranked."),
     ("Rank by", "What counts as best: profit after hire, daily earnings before hire, or profit if costs rise"),
     ("Lift", "Filled with each ship's most profitable cargo size. Type tonnes to compare every ship at one size."),
     ("Vessel", "Optional. Adds one ship's economics, fuel and draft checks and schedule below the ranking."),
-    ("Date", "The bunker price month. Left blank, each cargo is priced in its own laycan month."),
+    ("Date", "Choose a year and month for bunker prices, or use each cargo’s laycan month."),
     ("Search", "Find a cargo by load port, country or commodity, even with a typo"),
 ]
 
@@ -150,7 +151,7 @@ def guide_html():
 
 
 def guide_popover():
-    with st.popover("How this page works", icon=":material/help:", type="tertiary", key="voyage_help"):
+    with st.popover("How to use", icon=":material/help:", type="tertiary", key="voyage_help"):
         st.html(guide_html())
 
 
@@ -418,30 +419,29 @@ def browse_panel():
 
 def voyages_page(cc):
     browsing = st.session_state.get("voyage_port") or st.session_state.get("voyage_query")
-    if cc is None or browsing:
-        # The search card matches the width of the four top-bar selectors; the guide fills the rest.
-        with st.container(key="voyage_start_row"):
-            card, guide = st.columns(2, gap="small")
-            with card, st.container(border=True, key="voyage_start"):
-                search_bar()
-                rank_method_picker()
-                browse_panel()
-                if cc is None and st.session_state.get("selected_cargo") and not browsing:
-                    st.info("Enter a lift in the top bar to evaluate this cargo.")
-            with guide, st.container(key="voyage_guide"):
-                heading("What each control does")
-                st.html(guide_html())
-        return
-    rows = cc["rows"]
-    ranks = _ranks(rows)
-    selected = st.session_state.get("selected_vessel")
-    focus = next((r for r in rows if r["vessel_id"] == selected), cc["best"] or rows[0])
-    drawn = rows[:MAP_LIMIT] + [r for r in rows[MAP_LIMIT:] if r["vessel_id"] == focus["vessel_id"]]
     with st.container(key="voyages_grid"):
         left, right = st.columns([1, 1.9], gap="small")
         with left, st.container(border=True, key="candidates_panel"):
-            search_bar()
-            rank_method_picker()
+            with st.container(key="voyage_search_card", gap="small"):
+                search_bar()
+                rank_method_picker()
+                if cc is None and not browsing:
+                    with st.container(key="voyage_idle"):
+                        browse_panel()
+            if cc is None or browsing:
+                if browsing:
+                    browse_panel()
+                elif st.session_state.get("selected_cargo"):
+                    st.info("Enter a lift in the top bar to evaluate this cargo.")
+                with right, st.container(key="voyage_guide"):
+                    heading("How to use")
+                    st.html(guide_html())
+                return
+            rows = cc["rows"]
+            ranks = _ranks(rows)
+            selected = st.session_state.get("selected_vessel")
+            focus = next((r for r in rows if r["vessel_id"] == selected), cc["best"] or rows[0])
+            drawn = rows[:MAP_LIMIT] + [r for r in rows[MAP_LIMIT:] if r["vessel_id"] == focus["vessel_id"]]
             guide_popover()
             stem_card(cc)
             if cc["lift"] != cc["suggested_lift"]:
