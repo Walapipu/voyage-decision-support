@@ -12,37 +12,59 @@ export default function render({data, parentElement}) {
     scroller.classList.add("kf-jump-scroll");
     const nav = document.createElement("nav");
     nav.className = "kf-jump-nav";
+    if (scroller === scope) nav.classList.add("kf-voyage-rail");
     nav.setAttribute("aria-label", data.label);
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "kf-jump-toggle";
-    toggle.setAttribute("aria-label", data.label);
-    toggle.title = data.label;
     const list = document.createElement("div");
     list.className = "kf-jump-list";
-    nav.append(toggle, list);
+    nav.append(list);
     host.append(nav);
 
     let expanded = false, frame = 0, requested = null;
     function expand(open) {
         expanded = open;
         nav.classList.toggle("kf-jump-open", open);
-        toggle.setAttribute("aria-expanded", String(open));
     }
-    expand(false);
-    on(toggle, "click", () => expand(!expanded));
+    let press = null, dragged = false;
     on(nav, "pointerenter", e => { if (e.pointerType === "mouse") expand(true); });
-    on(nav, "pointerleave", e => { if (e.pointerType === "mouse" && !nav.contains(document.activeElement)) expand(false); });
+    on(nav, "pointerleave", e => { if (!press && e.pointerType === "mouse" && !nav.contains(document.activeElement)) expand(false); });
     on(nav, "focusout", e => { if (!nav.contains(e.relatedTarget)) expand(false); });
     on(document, "pointerdown", e => { if (!nav.contains(e.target)) expand(false); });
     on(nav, "keydown", e => {
         if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();
-            toggle.focus({preventScroll: true});
             expand(false);
         }
     });
+    on(nav, "pointerdown", e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        dragged = false;
+        press = {id: e.pointerId, y: e.clientY, top: scroller.scrollTop,
+            travel: Math.max(1, list.clientHeight), range: scroller.scrollHeight - scroller.clientHeight};
+    });
+    on(document, "pointermove", e => {
+        if (press?.id !== e.pointerId) return;
+        const delta = e.clientY - press.y;
+        if (!dragged) {
+            if (Math.abs(delta) < 5) return;
+            dragged = true;
+            nav.setPointerCapture(e.pointerId);
+            nav.classList.add("kf-jump-dragging");
+            requested = null;
+            scroller.dispatchEvent(new Event("kf-jump"));
+        }
+        scroller.scrollTo({top: press.top + delta * press.range / press.travel, behavior: "instant"});
+    });
+    function endPress(e) {
+        if (press?.id !== e.pointerId) return;
+        press = null;
+        if (nav.hasPointerCapture(e.pointerId)) nav.releasePointerCapture(e.pointerId);
+        nav.classList.remove("kf-jump-dragging");
+        if (dragged && !nav.matches(":hover") && !nav.matches(":focus-within")) expand(false);
+    }
+    on(document, "pointerup", endPress);
+    on(document, "pointercancel", endPress);
+    on(nav, "lostpointercapture", e => { if (e.target === nav) endPress(e); });
     const items = data.entries.map(([id, title]) => {
         const button = document.createElement("button");
         button.type = "button";
@@ -54,7 +76,8 @@ export default function render({data, parentElement}) {
         list.append(button);
         const item = {button, id, target: null};
         on(button, "focus", () => expand(true));
-        on(button, "click", () => {
+        on(button, "click", e => {
+            if (dragged && e.detail !== 0) return;
             const target = item.target;
             if (!target?.isConnected) return;
             const expander = target.matches('[data-testid="stExpander"]') ? target : target.querySelector(':scope > [data-testid="stExpander"]');
@@ -93,7 +116,7 @@ export default function render({data, parentElement}) {
             if (item === active) item.button.setAttribute("aria-current", "location");
             else item.button.removeAttribute("aria-current");
         }
-        if (!expanded && active) {
+        if ((!expanded || (press && dragged)) && active) {
             const buttonBox = active.button.getBoundingClientRect(), listBox = list.getBoundingClientRect();
             if (buttonBox.top < listBox.top) list.scrollTop += buttonBox.top - listBox.top;
             else if (buttonBox.bottom > listBox.bottom) list.scrollTop += buttonBox.bottom - listBox.bottom;

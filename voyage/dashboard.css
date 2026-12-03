@@ -647,26 +647,26 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .st-key-assistant_full [class*="st-key-chat_scroll_"].kf-jump-scroll{padding-right:max(36px,calc((100% - 760px) / 2))!important;}
 .kf-jump-nav{position:absolute;right:3px;top:50%;transform:translateY(-50%);z-index:8;
  display:flex;flex-direction:column;align-items:stretch;max-height:80%;width:34px;max-width:calc(100% - 12px);
- box-sizing:border-box;padding:3px;color:var(--text);border:1px solid transparent;border-radius:8px;}
+ box-sizing:border-box;padding:3px;color:var(--text);border:1px solid transparent;border-radius:8px;
+ touch-action:none;user-select:none;}
 .kf-jump-nav[hidden],.kf-jump-item[hidden]{display:none;}
 .kf-jump-nav.kf-jump-open{width:max-content;max-width:min(300px,calc(100% - 12px));background:var(--panel);
  border-color:var(--linestrong);box-shadow:0 4px 16px rgb(0 0 0/.2);}
-.kf-jump-list{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;min-height:0;}
+.kf-jump-list{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;min-height:0;touch-action:none;}
 .kf-jump-nav button{display:flex;align-items:center;justify-content:flex-end;width:100%;box-sizing:border-box;
  color:var(--text2);background:transparent;border:0;border-radius:4px;padding:3px 5px;font:inherit;cursor:pointer;}
-.kf-jump-nav .kf-jump-toggle{height:26px;min-height:26px;}
-.kf-jump-toggle::after{content:"";width:13px;height:2px;background:currentColor;box-shadow:0 -4px currentColor,0 4px currentColor;border-radius:1px;}
-.st-key-page_content~.kf-jump-nav:not(.kf-jump-open) .kf-jump-toggle{position:absolute;inset:0;z-index:1;height:100%;width:100%;}
-.st-key-page_content~.kf-jump-nav:not(.kf-jump-open) .kf-jump-toggle::after{display:none;}
-.kf-jump-item{min-height:20px;gap:7px;}
+.kf-jump-item{min-height:24px;gap:7px;}
 .kf-jump-item::after{content:"";flex:0 0 10px;height:2px;border-radius:2px;background:var(--muted);}
 .kf-jump-item[aria-current]::after{flex-basis:16px;background:var(--blue);}
 .kf-jump-item span{display:none;}
 .kf-jump-open .kf-jump-item span{display:block;flex:1;text-align:left;font-size:12px;line-height:1.4;overflow-wrap:anywhere;}
+.kf-voyage-rail.kf-jump-open{width:max-content;min-width:min(14rem,calc(100% - 12px));}
+.kf-voyage-rail .kf-jump-item span{white-space:nowrap;}
+.kf-jump-dragging,.kf-jump-dragging .kf-jump-item{cursor:grabbing;}
 .kf-jump-open .kf-jump-item[aria-current]{color:var(--blue);}
 .kf-jump-nav button:hover{background:var(--raised);color:var(--text);}
 .kf-jump-nav button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;}
-@media(pointer:coarse){.kf-jump-item{min-height:32px;}.kf-jump-nav .kf-jump-toggle{height:34px;min-height:34px;}}
+@media(pointer:coarse){.kf-jump-item{min-height:32px;}}
 /* Ticker board under the map: one mono line scrolling right to left, paused on hover.
    Transform-only and on its own layer, so it runs on the compositor; the edge fades are overlays,
    not a mask, so the moving text never forces a repaint of the strip. */
@@ -1012,3 +1012,17 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .reka-month-cell[data-selected]{background:var(--blue);color:var(--onblue);}
 .reka-month-cell[data-today]:not([data-selected]){box-shadow:inset 0 0 0 1px var(--line);}
 .reka-month-header button:focus-visible,.reka-month-cell:focus-visible{outline:2px solid var(--blue);outline-offset:1px;}
+
+:is(.st-key-selection,.st-key-overview_head) [data-testid="stColumn"]:has(.st-key-pricing_controls){
+ flex-basis:188px!important;
+}
+.st-key-pricing_controls{display:grid!important;grid-template-columns:minmax(0,1fr) 32px;align-items:center;gap:8px!important;}
+.st-key-reset_page button{
+ width:32px;min-width:32px;min-height:36px;padding:0!important;
+ color:var(--text2)!important;background:transparent!important;border:0!important;border-radius:var(--r-md)!important;
+}
+.st-key-reset_page button:hover{background:var(--field)!important;color:var(--text)!important;}
+.st-key-reset_page button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;}
+.st-key-reset_page button [data-testid="stMarkdownContainer"]{
+ position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}

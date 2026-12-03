@@ -19,6 +19,34 @@ def html(app):
 
 
 class VoyagesTests(unittest.TestCase):
+    def test_reset_page_clears_workspace_and_reopens_globe_landing(self):
+        app = open_voyages()
+        app.selectbox(key="selected_vessel").set_value("MF-02").run()
+        app.selectbox(key="selected_cargo").set_value("CC-02").run()
+        app.number_input(key="selected_lift").set_value(164000).run()
+        app.button(key="price_month_3").click().run()
+        app.selectbox(key="ranking_objective").set_value("tce").run()
+        app.radio(key="voyage_filter").set_value("feasible").run()
+        app.selectbox(key="voyage_search").set_value("port:BRIGI").run()
+        old_stage = app.session_state.voyage_globe_stage
+        self.assertEqual(app.session_state.price_period, "2026-03")
+        self.assertTrue(app.session_state.voyage_globe_trail)
+
+        app.button(key="reset_page").click().run()
+
+        self.assertFalse(app.exception)
+        for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period",
+                    "voyage_port", "voyage_query", "voyage_globe_focus", "voyage_globe_trail"):
+            self.assertIsNone(app.session_state.get(key), key)
+        self.assertEqual(app.selectbox(key="ranking_objective").value, "contribution")
+        self.assertIsNone(app.selectbox(key="voyage_search").value)
+        self.assertNotEqual(old_stage, app.session_state.voyage_globe_stage)
+        self.assertIn("Find a voyage", html(app))
+
+        app.selectbox(key="voyage_search").set_value("port:BRIGI").run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state.voyage_globe_focus, "BRIGI")
+
     def test_globe_includes_country_labels_for_small_islands(self):
         countries = map_view._countries()
         labels = [feature["properties"] for feature in countries["features"]] + countries["labelPoints"]

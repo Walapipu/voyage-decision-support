@@ -33,7 +33,8 @@ if st.session_state.get("logged_out"):
         st.session_state.logged_out = False
         st.rerun()
     st.stop()
-for key, value in {"dark_mode":True, "selected_vessel":None, "selected_cargo":None, "selected_lift":None, "price_period":None, "map_view":"Selected",
+SELECTION_DEFAULTS = dict.fromkeys(("selected_vessel", "selected_cargo", "selected_lift", "price_period"))
+for key, value in {**SELECTION_DEFAULTS, "dark_mode":True, "map_view":"Selected",
                    "ranking_objective":"contribution", "laycan_unit":"Days", "an_show":FEASIBLE_ONLY}.items():
     if key not in st.session_state:
         st.session_state[key] = value
@@ -357,7 +358,31 @@ missing_month = st.session_state.price_period is not None and st.session_state.p
 
 
 def pricing_control():
-    month_picker(price_periods, ranking_basis_changed)
+    with st.container(key="pricing_controls", horizontal=True, vertical_alignment="center", gap="small"):
+        month_picker(price_periods, ranking_basis_changed)
+        st.button("Reset page selections", icon=":material/replay:", key="reset_page",
+                  help="Reset page selections", type="tertiary", on_click=reset_page_selections, args=(page,))
+
+
+def reset_page_selections(active_page):
+    state = st.session_state
+    state.update(SELECTION_DEFAULTS, price_calendar=False, lift_is_suggested=False)
+    # The shared cargo selection and the Voyages globe may have been set together.
+    for key in ("picker_year", "plan_context", "voyage_search", "voyage_port", "voyage_query",
+                "voyage_globe_focus", "voyage_globe_trail", "voyage_globe_resume", "voyage_globe_stage"):
+        state.pop(key, None)
+    if active_page == "Overview":
+        state.map_view = "Selected"
+        for key in ("plan_focus", "plan_whole", "plan_view"):
+            state.pop(key, None)
+    if active_page in ("Voyages", "Analytics"):
+        state.ranking_objective = "contribution"
+    if active_page == "Voyages":
+        state.pop("voyage_filter", None)
+    if active_page == "Analytics":
+        state.an_show = FEASIBLE_ONLY
+        for key in ("an_basis", "an_vessels", "an_cargoes", "analytics_focus"):
+            state.pop(key, None)
 
 
 def selection_controls(*, with_report=False):

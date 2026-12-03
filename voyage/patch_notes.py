@@ -16,6 +16,15 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.61", "2026-12-04 01:43", "Drag the navigation rail and reset page selections", "", [
+        ("GLOBAL", [("Navigation and selectors", [
+            "Click a line in the Voyages or Shippy rail to jump, or hold and drag it to scroll. The separate menu button has been removed",
+            "The reset arrow beside Laycan month clears the shared voyage selections and restores the current page's filters. It preserves fleet plan edits and chat history",
+        ])]),
+        ("VOYAGES", [("Section navigation", [
+            "The rail opens wide enough for Specifications and feasibility to fit on one line. All three destinations have the same row height",
+        ])]),
+    ]),
     ("1.60", "2026-12-04 01:07", "Refine voyage search, chart fills and tour replay", "", [
         ("VOYAGES", [("Search and map", [
             "Find a voyage uses a 36 px heading. The search controls sit midway between the globe and the bottom of the landing page",

@@ -72,6 +72,28 @@ class AnalyticsDataTests(unittest.TestCase):
 
 
 class AnalyticsPageTests(unittest.TestCase):
+    def test_reset_restores_analytics_filters_and_keeps_preferences(self):
+        app = self.open()
+        app.session_state.dark_mode = False
+        app.session_state.laycan_unit = "Hours"
+        app.session_state.analytics_focus = ("MF-02", "CC-02")
+        app.selectbox(key="ranking_objective").set_value("tce")
+        app.selectbox(key="an_basis").set_value("nominal")
+        app.segmented_control(key="an_vessels").set_value(["MF-02"])
+        app.segmented_control(key="an_cargoes").set_value(["CC-02"])
+        app.run()
+
+        app.button(key="reset_page").click().run()
+
+        self.assertFalse(app.exception)
+        self.assertEqual(app.selectbox(key="ranking_objective").value, "contribution")
+        self.assertEqual(app.selectbox(key="an_basis").value, "best")
+        self.assertEqual(app.segmented_control(key="an_vessels").value, data.vessel_ids())
+        self.assertEqual(app.segmented_control(key="an_cargoes").value, data.committed_ids())
+        self.assertIsNone(app.session_state.get("analytics_focus"))
+        self.assertEqual(app.session_state.laycan_unit, "Hours")
+        self.assertFalse(app.session_state.dark_mode)
+
     def test_first_analytics_visit_clears_overview_before_reusing_its_content(self):
         app = AppTest.from_file(APP, default_timeout=30).run()
         def region_positions():
