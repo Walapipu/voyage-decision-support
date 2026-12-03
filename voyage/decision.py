@@ -1,6 +1,7 @@
 """Compare individual voyages; this is not a fleet allocation optimiser."""
 
 from dataclasses import asdict
+import math
 from decimal import Decimal
 
 from voyage import engine
@@ -69,17 +70,22 @@ def within_load_limits(row):
 def max_loadable_lift(fits, low, high, resolution=LIFT_RESOLUTION_T):
     """Largest lift in [low, high] that passes `fits`, rounded down to `resolution`, or None.
 
-    Bisection is valid because deadweight and draft only tighten as the lift grows.
-    Shared by the Overview plan and the ranking so both reach the same cargo size."""
+    Bisection is valid because deadweight and draft only tighten as the lift grows. The search
+    runs over whole multiples of `resolution`, so the result is the largest legal multiple,
+    always less than one step below the true limit (stopping the search within one step and
+    then rounding down again could lose almost two steps). Shared by the Overview plan and the
+    ranking so both reach the same cargo size."""
     if not fits(low):
         return None
     if fits(high):
         return high
-    good, bad = low, high
-    while bad - good > resolution:
-        mid = (good + bad) / 2
-        good, bad = (mid, bad) if fits(mid) else (good, mid)
-    return max(low, (good // resolution) * resolution)
+    first, last = math.ceil(low / resolution), math.floor(high / resolution)
+    if first > last or not fits(first * resolution):
+        return low
+    while first < last:
+        mid = (first + last + 1) // 2
+        first, last = (mid, last) if fits(mid * resolution) else (first, mid - 1)
+    return type(low)(first * resolution)
 
 
 def quantity_grid(cargo):

@@ -85,7 +85,7 @@ def candidates_case(cargo_id, lift, period, objective="contribution", per_vessel
 
     per_vessel evaluates each vessel at its own best lift within the cargo tolerance (used while the lift
     box still holds the suggestion); otherwise every vessel is evaluated at the given lift.
-    Managed vessels always; chartered-in market vessels too when the cargo is committed."""
+    Managed vessels and chartered-in market vessels, for any cargo (Clarifications - Round 2, answer 6)."""
     tables = load_tables()
     suggestion = suggested_lift(cargo_id, period, objective)
     if per_vessel:

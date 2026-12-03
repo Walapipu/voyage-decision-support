@@ -78,7 +78,7 @@ class OverviewTests(unittest.TestCase):
         labels = [e.label for e in app.expander]
         self.assertEqual([label.split()[0] for label in labels if label.startswith("MC-")],
                          ["MC-03", "MC-04", "MC-06", "MC-08"])
-        self.assertTrue(any("MC-04" in label and "$93,075" in label for label in labels))
+        self.assertTrue(any("MC-04" in label and "$91,780" in label for label in labels))
         self.assertTrue(any("discharge at Mangalore allows 16.20 m" in c.value for c in app.caption))
 
     def test_partial_plan_explains_and_verifies_a_laycan_recovery(self):
