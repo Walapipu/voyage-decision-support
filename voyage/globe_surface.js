@@ -220,14 +220,25 @@ function clayVisibleFrom(terrain, [x, y, z], [fx, fy, fz], relief) {
     return true;
 }
 
-function clayBeaconStyle(port, view, routeMode) {
+function clayBeaconStyle(port, view, routeMode, routeColors = {}) {
     const emphasized = port.code === (view.centered ?? view.selected);
     const active = emphasized || port === view.hot;
     const secondary = routeMode && !port.detail;
+    const roles = routeMode ? (port.routeRoles ?? []).filter(kind => routeColors[kind]) : [];
+    const colors = roles.map(kind => routeColors[kind]);
+    if (!colors.length) colors.push(emphasized ? "#ffa24b" : port.hasCargo ? "#27c7cd" : "#9ca8b3");
+    let paint = colors[0];
+    if (colors.length > 1) {
+        const bands = colors.map((color, index) =>
+            `${color} ${100 * index / colors.length}% ${100 * (index + 1) / colors.length}%`);
+        paint = `linear-gradient(90deg, ${bands.join(", ")})`;
+    }
     return {
         radius: (secondary ? 4 : 6) + (active ? 1.5 : 0),
         height: (secondary ? 28 : 38) + (active ? 11 : 0),
-        color: emphasized ? "#ffa24b" : port.hasCargo ? "#27c7cd" : "#9ca8b3",
+        colors,
+        hasRouteRoles: roles.length > 0,
+        paint,
     };
 }
 
@@ -251,7 +262,7 @@ function clayPickBeacon(ports, x, y, touch) {
     return best;
 }
 
-function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
+function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode, routeColors) {
     const renderer = new THREE.WebGLRenderer({canvas, context, alpha: true, antialias: true});
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     const scene = new THREE.Scene();
@@ -340,31 +351,45 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
 
     const post = new THREE.CylinderGeometry(1, 1, 1, 16);
     const beaconMaterials = new Map();
-    function beaconMaterial(color) {
-        if (!beaconMaterials.has(color)) {
-            const finish = new THREE.MeshBasicMaterial({color, side: THREE.DoubleSide, transparent: true, depthWrite: false});
+    function beaconMaterial({colors, hasRouteRoles}) {
+        const materialKey = `${hasRouteRoles}:${colors.join(",")}`;
+        if (!beaconMaterials.has(materialKey)) {
+            const finish = new THREE.MeshBasicMaterial({color: colors[0], side: THREE.DoubleSide, transparent: true, depthWrite: false});
+            finish.customProgramCacheKey = () => `${hasRouteRoles}:${colors.length}`;
             finish.onBeforeCompile = shader => {
-                shader.vertexShader = "varying float beaconHeight;\n" + shader.vertexShader;
+                const varying = "varying vec2 beaconPosition;\n";
+                shader.vertexShader = varying + shader.vertexShader;
                 shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `
                     #include <begin_vertex>
-                    beaconHeight = position.y + .5;
+                    beaconPosition = vec2(position.x * .5 + .5, position.y + .5);
                 `);
-                shader.fragmentShader = "varying float beaconHeight;\n" + shader.fragmentShader;
+                const uniforms = [];
+                const bands = colors.slice(1).map((color, index) => {
+                    const name = `beaconBand${index}`;
+                    uniforms.push(`uniform vec3 ${name};`);
+                    shader.uniforms[name] = {value: new THREE.Color(color)};
+                    const boundary = ((index + 1) / colors.length).toFixed(6);
+                    return `diffuseColor.rgb = mix(diffuseColor.rgb, ${name}, step(${boundary}, beaconBand));`;
+                });
+                shader.fragmentShader = varying + uniforms.join("\n") + "\n" + shader.fragmentShader;
                 shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", `
                     #include <color_fragment>
-                    diffuseColor.a *= .95 * (1.0 - smoothstep(.08, 1.0, beaconHeight));
+                    // Continue the bands across the cap so roles remain visible head-on.
+                    float beaconBand = beaconPosition.y > .999 ? beaconPosition.x : beaconPosition.y;
+                    ${bands.join("\n")}
+                    diffuseColor.a *= ${hasRouteRoles ? ".92 - .18 * beaconPosition.y" : ".95 * (1.0 - smoothstep(.08, 1.0, beaconPosition.y))"};
                 `);
             };
-            beaconMaterials.set(color, finish);
+            beaconMaterials.set(materialKey, finish);
         }
-        return beaconMaterials.get(color);
+        return beaconMaterials.get(materialKey);
     }
     const upright = new THREE.Vector3(0, 1, 0);
     const beacons = ports.map(port => {
         const [x, y, z] = port.vector;
         const radial = new THREE.Vector3(x, z, -y);
         const u = .5 + Math.atan2(y, x) / (2 * Math.PI), v = .5 - Math.asin(z) / Math.PI;
-        const shaft = new THREE.Mesh(post, beaconMaterial(port.hasCargo ? "#27c7cd" : "#9ca8b3"));
+        const shaft = new THREE.Mesh(post, beaconMaterial(clayBeaconStyle(port, {}, routeMode, routeColors)));
         shaft.quaternion.setFromUnitVectors(upright, radial);
         scene.add(shaft);
         return {port, shaft, radial, u, v};
@@ -374,10 +399,10 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
     function updateBeacons(view) {
         const sightline = forward.toArray();
         for (const {port, shaft, radial, u, v} of beacons) {
-            const style = clayBeaconStyle(port, view, routeMode);
+            const style = clayBeaconStyle(port, view, routeMode, routeColors);
             const size = style.radius / radius, length = style.height / radius;
             basePosition.copy(radial).multiplyScalar(terrain.radiusAt(u, v, relief) + .35 / radius);
-            shaft.material = beaconMaterial(style.color);
+            shaft.material = beaconMaterial(style);
             shaft.position.copy(basePosition).addScaledVector(radial, length / 2);
             shaft.scale.set(size, length, size);
             screen.copy(basePosition).project(camera);

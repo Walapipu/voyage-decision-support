@@ -16,6 +16,16 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.52", "2026-12-03 19:38", "Explore neighboring ports and voyage routes", "", [
+        ("VOYAGES", [("Port globe", [
+            "Voyages opens at the Krishnapatnam coast. Scroll out for the wider globe",
+            "The arrows visit the nearest unvisited port by great-circle distance. Reversing direction retraces the previous hop",
+            "Country names float over the land in translucent white on the port and route maps",
+        ]), ("Voyage results", [
+            "Pan and zoom freely once cargo results are open. The port card shows route details and the cargo-opening action disappears",
+            "Endpoint cylinders and route lines use the legend colors. Ports serving several roles show color bands",
+        ])]),
+    ]),
     ("1.51", "2026-12-03 19:09", "Sharper coasts and port-to-port navigation", "", [
         ("VOYAGES", [("Globe", [
             "Both zoom levels share the slate land and sea palette. A 4096-pixel Natural Earth coastline mask sharpens the wide view, and closer views show denser pentagonal columns",

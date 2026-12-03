@@ -7,6 +7,8 @@ from pathlib import Path
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
+ROUTE_COLORS = {"ballast": "#246678", "laden": "#ffbcdf", "other": "#506b5b", "late": "#a64042"}
+ROUTE_LABELS = {"ballast": "Ballast", "laden": "Laden", "other": "Other feasible", "late": "Infeasible"}
 
 
 @lru_cache(maxsize=1)
@@ -63,10 +65,15 @@ def _globe_bundle():
 
 
 def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focus_id=None, guide=(),
-                       cargo_ports=(), focus_port=None, on_back=None, resume_camera=None, can_go_back=False, stage=None):
+                       route_roles=None, cargo_ports=(), focus_port=None, on_back=None, resume_camera=None,
+                       can_go_back=False, stage=None, showing_results=False):
     where = locations()
+    showing_results = showing_results or bool(legs)
+    cargo_action = '' if showing_results else '<button type="button" data-open-port data-globe-control hidden>View cargoes</button>'
+    roles_by_port = route_roles or {}
     points = [{"code": p["port_code"], "name": p["port_name"], "country": p["country"],
                "position": _coordinates(p["port_code"], where), "hasCargo": p["port_code"] in cargo_ports,
+               "routeRoles": [kind for kind in ROUTE_COLORS if kind in roles_by_port.get(p["port_code"], ())],
                "detail": ", ".join(details.get(p["port_code"], ())) if details else ""}
               for p in ports if p["port_code"] in where]
     help_markup = ""
@@ -108,18 +115,19 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
           </div>
           <canvas class="clay-fallback" aria-hidden="true"></canvas>
           <canvas class="clay-scene" aria-hidden="true"></canvas>
-          <canvas class="routes" aria-hidden="true"></canvas><div class="pins"></div>
+          <canvas class="routes" aria-hidden="true"></canvas>
+          <canvas class="map-labels" aria-hidden="true"></canvas><div class="pins"></div>
           <div class="port-tip" hidden>
             <strong></strong><span class="port-location"></span><span class="port-detail"></span>
-            <button type="button" data-open-port data-globe-control hidden>View cargoes</button>
+            {cargo_action}
           </div>
         </section></div>''',
         css=_globe_asset("port_globe.css"),
         js=_globe_bundle(),
     )
     globe(key="port_globe", data={"ports": points, "selected": selected, "countries": _countries(),
-                                  "legs": legs, "focusVessel": focus_id, "focusPort": focus_port,
-                                  "stage": stage, "resumeCamera": resume_camera, "canGoBack": can_go_back},
+                                  "legs": legs, "routeColors": ROUTE_COLORS, "focusVessel": focus_id, "focusPort": focus_port,
+                                  "stage": stage, "showingResults": showing_results, "resumeCamera": resume_camera, "canGoBack": can_go_back},
           on_port_change=on_select, on_back_change=on_back, width="stretch")
 
 
@@ -138,21 +146,24 @@ def render_candidate_map(cargo, rows, focus_id, ports, vessels, on_select, **glo
     where = locations()
     load, discharge = cargo["load_port"], cargo["discharge_port"]
     load_pos = _coordinates(load, where)
-    details = {load: ["Load port"]}
-    details.setdefault(discharge, []).append("Discharge port")
+    details = {load: ["Load port (Laden)"]}
+    details.setdefault(discharge, []).append("Discharge port (Laden)")
+    route_roles = {load: {"laden"}, discharge: {"laden"}}
     legs = [{"from": load_pos, "to": _coordinates(discharge, where), "kind": "laden"}]
     for row in rows:
         vessel_id = row["vessel_id"]
         vessel = vessels[vessel_id]
         origin = vessel["current_port"]
         kind = "ballast" if vessel_id == focus_id else "other" if row["feasible"] else "late"
-        details.setdefault(origin, []).append(f'{vessel_id} at {vessel["economical_ballast_speed_knots"]} kn')
+        details.setdefault(origin, []).append(
+            f'{vessel_id} at {vessel["economical_ballast_speed_knots"]} kn ({ROUTE_LABELS[kind]})')
+        route_roles.setdefault(origin, set()).add(kind)
         legs.append({"from": _coordinates(origin, where), "to": load_pos, "kind": kind})
-    render_port_globe(ports.values(), load, on_select, legs=legs, details=details, focus_id=focus_id, **globe_options)
-    labels = {"ballast": f"Ballast ({focus_id})", "laden": "Laden", "other": "Other feasible", "late": "Infeasible"}
+    render_port_globe(ports.values(), load, on_select, legs=legs, details=details, focus_id=focus_id,
+                      route_roles=route_roles, **globe_options)
+    labels = {**ROUTE_LABELS, "ballast": f"{ROUTE_LABELS['ballast']} ({focus_id})"}
     present = {leg["kind"] for leg in legs}
-    items = "".join(f'<span><i class="{kind}"></i>{escape(label)}</span>'
+    items = "".join(f'<span><i class="{kind}" style="--route-color:{ROUTE_COLORS[kind]}"></i>{escape(label)}</span>'
                     for kind, label in labels.items() if kind in present)
-    variant = " port-closeup" if globe_options.get("focus_port") else ""
-    st.html(f'<div class="globe-route-legend{variant}" aria-label="Map legend">{items}'
+    st.html(f'<div class="globe-route-legend" aria-label="Map legend">{items}'
             '<small>Illustrative routes</small></div>')

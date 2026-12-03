@@ -137,7 +137,7 @@ def ranking_basis_changed():
 
 
 GUIDE = [
-    ("Map", "Drag to rotate. The nearest beacon settles at the center and turns orange. Click a port once to preview it, then click it again or choose View cargoes to open available cargo. The side arrows preview adjacent ports. Escape or Back returns to the previous view."),
+    ("Map", "Scroll to zoom out from the port preview. Select a loading port and choose View cargoes to open its results. The arrows visit nearby ports, and reversing direction retraces your steps. In results you can pan and zoom freely. Match the cylinders to the route legend. Escape or Back restores your previous view."),
     ("Search", "Find voyages by port, country, cargo ID or commodity."),
     ("Cargo", "The only pick you need. Every ship that could carry it is priced and ranked."),
     ("Rank by", "What counts as best: profit after hire, daily earnings before hire, or profit if costs rise"),
@@ -489,7 +489,7 @@ def voyages_page(cc):
             if browsing:
                 result_list(title, results)
                 with right, st.container(key="voyage_port_preview"):
-                    render_port_globe(tables["ports"], port, _on_globe_port, **globe_options)
+                    render_port_globe(tables["ports"], port, _on_globe_port, showing_results=True, **globe_options)
                 return
             rows = cc["rows"]
             ranks = _ranks(rows)

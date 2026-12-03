@@ -191,6 +191,7 @@ class SearchTests(unittest.TestCase):
                     self.assertNotIn(f"Open cargoes at {name}", html(app))
                 self.assertNotIn("<h3>How to use</h3>", html(app))
                 self.assertEqual(len(app.get("bidi_component")), 1)
+                self.assertEqual(json.loads(app.get("bidi_component")[0].proto.json)["showingResults"], bool(cargo_buttons))
                 self.assertEqual(sorted(b.key for b in app.button if b.key and b.key.startswith("open_cargo_")),
                                  cargo_buttons)
 
@@ -233,6 +234,7 @@ class SearchTests(unittest.TestCase):
                 self.assertIn('aria-describedby="voyage-globe-help"', globe)
                 self.assertIn('<div class="globe-help-tooltip" id="voyage-globe-help" role="tooltip">', globe)
                 self.assertNotIn('<dialog', globe)
+                self.assertEqual('data-open-port' in globe, cargo_id is None)
                 for name in ("Cargo", "Rank by", "Lift", "Vessel", "Date", "Map", "Search"):
                     self.assertIn(f"<dt>{name}</dt>", globe)
                 self.assertNotIn("<h3>How to use</h3>", html(app))
@@ -351,7 +353,17 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(len(payload["legs"]), 5)
         self.assertCountEqual([leg["kind"] for leg in payload["legs"] if leg["kind"] in ("ballast", "laden")],
                               ["ballast", "laden"])
-        self.assertTrue(any("MF-03" in port["detail"] for port in payload["ports"]))
+        ports_by_code = {port["code"]: port for port in payload["ports"]}
+        self.assertIn("laden", ports_by_code["AUPHE"]["routeRoles"])
+        self.assertIn("laden", ports_by_code["CNLYG"]["routeRoles"])
+        selected_origin = next(port for port in payload["ports"] if "MF-03" in port["detail"])
+        self.assertIn("ballast", selected_origin["routeRoles"])
+        self.assertIn("(Ballast)", selected_origin["detail"])
+        self.assertTrue(any("other" in port["routeRoles"] for port in payload["ports"]))
+        self.assertTrue(any(not port["routeRoles"] for port in payload["ports"]))
+        self.assertEqual(payload["routeColors"]["laden"], "#ffbcdf")
+        for kind in {leg["kind"] for leg in payload["legs"]}:
+            self.assertIn(f'class="{kind}" style="--route-color:{payload["routeColors"][kind]}"', html(app))
         self.assertIn("Focused: MF-03 · top 3 of 15 on map", html(app))  # the picked vessel is drawn as well
 
     def test_top_bar_cargo_change_ends_a_search(self):

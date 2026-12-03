@@ -47,6 +47,79 @@ function globeProjection(longitude, latitude) {
     return point => [globeDot(point, east), globeDot(point, north), globeDot(point, forward)];
 }
 
+function countryLandSpans(polygon, latitude) {
+    const cuts = [];
+    for (const ring of polygon) {
+        for (let i = 1; i < ring.length; i++) {
+            const [x1, y1] = ring[i - 1], [x2, y2] = ring[i];
+            if ((y1 > latitude) === (y2 > latitude)) continue;
+            cuts.push(x1 + (x2 - x1) * (latitude - y1) / (y2 - y1));
+        }
+    }
+    cuts.sort((a, b) => a - b);
+    return cuts.filter((_, i) => i % 2 === 0).map((left, i) => [left, cuts[2 * i + 1]]);
+}
+
+function countryLabelAnchors(features) {
+    const anchor = (lon, lat, area) => ({point: globeVector(lon * globeRadians, lat * globeRadians),
+        u: lon / 360 + .5, v: .5 - lat / 180, area});
+    return features.flatMap(({properties, geometry}) => {
+        const {NAME: name, LABEL_X: lon, LABEL_Y: lat} = properties || {};
+        if (!name || !geometry) return [];
+        const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+        const parts = polygons.map(polygon => {
+            const outline = polygon[0];
+            const latitudes = outline.map(([, y]) => y);
+            const south = Math.min(...latitudes), north = Math.max(...latitudes);
+            const area = Math.abs(outline.slice(1).reduce((sum, [x, y], i) =>
+                sum + outline[i][0] * y - x * outline[i][1], 0)) * .5 * Math.cos((south + north) * .5 * globeRadians);
+            return {polygon, south, north, area};
+        }).sort((a, b) => b.area - a.area);
+        let primary;
+        const regional = [];
+        const main = Number.isFinite(lon) && Number.isFinite(lat) && parts.find(({polygon}) =>
+            countryLandSpans(polygon, lat).some(([left, right]) => lon > left && lon < right));
+        if (main) primary = anchor(lon, lat, main.area);
+        const visibleLand = [];
+        for (const part of parts) {
+            const {polygon, south, north, area} = part;
+            if (area >= 5) {
+                const samples = [];
+                const rows = Math.ceil((north - south) / 2);
+                for (let row = 0; row < rows; row++) {
+                    const y = south + (north - south) * (row + .5) / rows;
+                    for (const [left, right] of countryLandSpans(polygon, y)) {
+                        const columns = Math.ceil((right - left) * Math.cos(y * globeRadians) / 2);
+                        for (let column = 0; column < columns; column++) {
+                            samples.push(anchor(left + (right - left) * (column + .5) / columns, y, area));
+                        }
+                    }
+                }
+                visibleLand.push(samples);
+            }
+            if (part === main) continue;
+            if (area < .2 && primary) continue;
+            // Label other land components at an interior center. A geographic
+            // mean across separate polygons could put the anchor out at sea.
+            let best, bestScore = 0;
+            for (let row = 1; row <= 9; row++) {
+                const y = south + (north - south) * row / 10;
+                for (const [left, right] of countryLandSpans(polygon, y)) {
+                    const score = (right - left) * Math.cos(y * globeRadians) * (1 - Math.abs(row - 5) / 5);
+                    if (score <= bestScore) continue;
+                    best = anchor((left + right) / 2, y, area);
+                    bestScore = score;
+                }
+            }
+            if (!best) continue;
+            if (!primary) primary = best;
+            else regional.push(best);
+        }
+        const area = parts.reduce((sum, part) => sum + part.area, 0);
+        return primary ? [{name, primary, regional, visibleLand, area}] : [];
+    }).sort((a, b) => b.area - a.area);
+}
+
 function globeRouteView(routes, width, height) {
     const points = routes.flatMap(route => route.points);
     const priority = routes.filter(route => route.kind === "ballast" || route.kind === "laden").flatMap(route => route.points);
@@ -110,7 +183,30 @@ function centeredRouteView(routes, ports, width, height) {
     return best || {...fitted, offsetRatio: 0, centered: null};
 }
 
-function drawGlobeRoutes(canvas, context, routes, project, width, height, radius, centerY, closeUp) {
+function neighborStep(ports, anchor, trail, direction) {
+    let path = trail.includes(anchor.code) ? trail : [anchor.code];
+    const index = path.indexOf(anchor.code) + direction;
+    const known = ports.find(port => port.code === path[index]);
+    if (known) return {port: known, path};
+
+    // Extend either end toward the nearest port still to visit. Reversing direction
+    // follows the same hops back. Start a fresh walk once the entire set was visited.
+    if (path.length >= ports.length) path = [anchor.code];
+    const visited = new Set(path);
+    let nearest, score = -Infinity;
+    for (const port of ports) {
+        if (visited.has(port.code)) continue;
+        const alignment = globeDot(anchor.vector, port.vector);
+        if (!nearest || alignment > score || (alignment === score && port.code < nearest.code)) {
+            nearest = port;
+            score = alignment;
+        }
+    }
+    return nearest ? {port: nearest, path: direction > 0 ? [...path, nearest.code] : [nearest.code, ...path]} : null;
+}
+
+function drawGlobeRoutes(canvas, context, routes, project, width, height, radius, centerY, closeUp, colors = {}) {
+    const segments = [];
     const ratio = window.devicePixelRatio || 1;
     const bufferWidth = Math.round(width * ratio), bufferHeight = Math.round(height * ratio);
     if (canvas.width !== bufferWidth || canvas.height !== bufferHeight) {
@@ -127,11 +223,25 @@ function drawGlobeRoutes(canvas, context, routes, project, width, height, radius
     context.lineJoin = "round";
 
     for (const [kind, style] of Object.entries(globeRouteStyles)) {
+        const padding = style.width / 2 + (closeUp && kind === "laden" ? 6 : 2);
         context.beginPath();
         for (const route of routes) {
             if (route.kind !== kind) continue;
+            let x0, y0;
+            function moveTo(x, y) {
+                context.moveTo(x, y);
+                x0 = x;
+                y0 = y;
+            }
+            function lineTo(x, y) {
+                context.lineTo(x, y);
+                segments.push({x: x0, y: y0, dx: x - x0, dy: y - y0, padding,
+                    left: Math.min(x, x0), right: Math.max(x, x0), top: Math.min(y, y0), bottom: Math.max(y, y0)});
+                x0 = x;
+                y0 = y;
+            }
             let previous = project(route.points[0]);
-            if (previous[2] >= 0) context.moveTo(width / 2 + radius * previous[0], centerY - radius * previous[1]);
+            if (previous[2] >= 0) moveTo(width / 2 + radius * previous[0], centerY - radius * previous[1]);
             for (const point of route.points.slice(1)) {
                 const current = project(point);
                 if ((previous[2] >= 0) !== (current[2] >= 0)) {
@@ -141,10 +251,10 @@ function drawGlobeRoutes(canvas, context, routes, project, width, height, radius
                     const x = previous[0] + (current[0] - previous[0]) * fraction;
                     const y = previous[1] + (current[1] - previous[1]) * fraction;
                     const scale = radius / Math.hypot(x, y);
-                    if (previous[2] >= 0) context.lineTo(width / 2 + scale * x, centerY - scale * y);
-                    else context.moveTo(width / 2 + scale * x, centerY - scale * y);
+                    if (previous[2] >= 0) lineTo(width / 2 + scale * x, centerY - scale * y);
+                    else moveTo(width / 2 + scale * x, centerY - scale * y);
                 }
-                if (current[2] >= 0) context.lineTo(width / 2 + radius * current[0], centerY - radius * current[1]);
+                if (current[2] >= 0) lineTo(width / 2 + radius * current[0], centerY - radius * current[1]);
                 previous = current;
             }
         }
@@ -157,7 +267,7 @@ function drawGlobeRoutes(canvas, context, routes, project, width, height, radius
             context.lineWidth = style.width + 1.6;
             context.stroke();
             context.restore();
-            context.strokeStyle = "#ffbcdf";
+            context.strokeStyle = colors.laden || "#ffbcdf";
             context.lineWidth = style.width;
             context.stroke();
             continue;
@@ -166,10 +276,11 @@ function drawGlobeRoutes(canvas, context, routes, project, width, height, radius
         context.strokeStyle = "#f6efe1";
         context.stroke();
         context.lineWidth = style.width;
-        context.strokeStyle = style.color;
+        context.strokeStyle = colors[kind] || style.color;
         context.stroke();
     }
     context.restore();
+    return segments;
 }
 
 export default function render({parentElement, data, setTriggerValue}) {
@@ -187,8 +298,13 @@ export default function render({parentElement, data, setTriggerValue}) {
     let webgl;
     const routeCanvas = root.querySelector(".routes");
     const routeContext = routeCanvas?.getContext("2d");
+    let routeSegments = [];
+    const labelCanvas = root.querySelector(".map-labels");
+    const labelContext = labelCanvas?.getContext("2d");
+    const labelObstacles = root.querySelectorAll("[data-globe-control], .globe-readout, .globe-help-tooltip, .port-tip");
     const routes = (data.legs || []).map(({from, to, kind}) => ({kind, points: sampleGlobeArc(from, to)}));
     const routeMode = routes.length > 0;
+    const resultsMode = routeMode || Boolean(data.showingResults);
     const zoomOutStep = .8;
     let longitude = 82 * globeRadians, latitude = 12 * globeRadians, zoom = routeMode ? 1 : zoomOutStep, offsetRatio = 0;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -236,28 +352,35 @@ export default function render({parentElement, data, setTriggerValue}) {
         return dot;
     });
     pins.replaceChildren(...ports.map(port => port.button));
-    const orderedPorts = [...ports].sort((a, b) => a.lon - b.lon || a.lat - b.lat || a.code.localeCompare(b.code));
-    const countries = data.countries.features.flatMap(({properties}) => {
-        const {NAME: name, LABEL_X: lon, LABEL_Y: lat} = properties || {};
-        return name && Number.isFinite(lon) && Number.isFinite(lat)
-            ? [{name, point: globeVector(lon * globeRadians, lat * globeRadians)}] : [];
-    });
+    let neighborTrail = [];
+    const countries = countryLabelAnchors(data.countries.features);
+    const labelElevations = new WeakMap();
     const byCode = code => ports.find(port => port.code === code);
     infoPort = byCode(closePort);
     const helpVisible = () => help && getComputedStyle(help).visibility === "visible";
+    function refreshLabels() {
+        if (radius) drawMapLabels(globeProjection(longitude, latitude), height / 2 + radius * offsetRatio);
+    }
     function dismissHelp() {
         toolbar?.removeAttribute("data-help-open");
         toolbar?.setAttribute("data-help-dismissed", "");
+        refreshLabels();
     }
     if (helpButton && toolbar && help) {
         for (const event of ["pointerenter", "focus"]) {
-            listen(helpButton, event, () => toolbar.removeAttribute("data-help-dismissed"));
+            listen(helpButton, event, () => {
+                toolbar.removeAttribute("data-help-dismissed");
+                refreshLabels();
+            });
         }
+        listen(toolbar, "pointerleave", refreshLabels);
+        listen(toolbar, "focusout", refreshLabels);
         listen(helpButton, "click", () => {
             if (toolbar.hasAttribute("data-help-open")) dismissHelp();
             else {
                 toolbar.removeAttribute("data-help-dismissed");
                 toolbar.setAttribute("data-help-open", "");
+                refreshLabels();
             }
         });
         listen(document, "pointerdown", e => {
@@ -278,23 +401,29 @@ export default function render({parentElement, data, setTriggerValue}) {
             hot?.button.classList.remove("is-hot");
             port?.button.classList.add("is-hot");
             hot = port;
-            if (radius) drawPorts();
+            if (radius) {
+                drawPorts();
+                return;
+            }
         }
         positionTip();
+        refreshLabels();
     }
     function positionTip() {
         const port = hot || infoPort;
         tip.hidden = !port?.visible;
         if (tip.hidden) return;
-        const canOpen = Boolean(port.hasCargo && port.code === closePort && !opening);
+        const canOpen = Boolean(!resultsMode && port.hasCargo && port.code === closePort && !opening);
         if (openButton) openButton.hidden = !canOpen;
         if (tipPort !== port || tip.dataset.canOpen !== String(canOpen)) {
             tip.dataset.canOpen = String(canOpen);
             tipPort = port;
             tipName.textContent = port.name;
             tipLocation.textContent = port.country + " · " + port.code;
-            tipDetails.textContent = [canOpen ? "Click the beacon again to view cargoes." : port.hasCargo ? "Open loading cargo available" : "No open cargoes load here", port.detail].filter(Boolean).join("\n");
-            tipDetails.hidden = false;
+            const cargoHint = resultsMode ? "" : canOpen ? "Click the beacon again to view cargoes." :
+                port.hasCargo ? "Open loading cargo available" : "No open cargoes load here";
+            tipDetails.textContent = [cargoHint, port.detail].filter(Boolean).join("\n");
+            tipDetails.hidden = !tipDetails.textContent;
         }
         tip.style.left = clamp(port.x - tip.offsetWidth / 2, 4, width - tip.offsetWidth - 4) + "px";
         const top = port.y > tip.offsetHeight + 30 ? port.y - tip.offsetHeight - 25 : port.y + 25;
@@ -342,7 +471,7 @@ export default function render({parentElement, data, setTriggerValue}) {
     function readCamera() {
         const pose = destination || {longitude, latitude, zoom, offsetRatio};
         return {longitude: pose.longitude, latitude: pose.latitude, offsetRatio: pose.offsetRatio,
-                scale: pose.zoom * baseRadius() / width, selected, closePort, centered, info: infoPort?.code};
+                scale: pose.zoom * baseRadius() / width, selected, closePort, centered, info: infoPort?.code, neighborTrail};
     }
 
     function remember(wheel = false) {
@@ -360,6 +489,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         zoom = view.scale * width / baseRadius();
         selected = view.selected;
         closePort = view.closePort;
+        neighborTrail = view.neighborTrail || [];
         centered = view.centered;
         infoPort = byCode(view.info);
         interacted = true;
@@ -375,12 +505,17 @@ export default function render({parentElement, data, setTriggerValue}) {
             restore(initial);
             initial = null;
         } else if (!interacted && resized) {
-            const focused = byCode(closePort);
-            if (focused) ({longitude, latitude, zoom, offsetRatio} = closeView(focused));
+            // Start the search at the Krishnapatnam preview shown in the design.
+            const focused = byCode(closePort) || (!routeMode && (byCode("INKRI") || nearestGeographicPort(14.25, 80.13)));
+            if (focused) {
+                centered = selected = closePort = focused.code;
+                infoPort = focused;
+                ({longitude, latitude, zoom, offsetRatio} = closeView(focused));
+            }
             else if (routeMode) ({longitude, latitude, zoom, offsetRatio, centered} = centeredRouteView(routes, ports, width, height));
             else ({longitude, latitude, offsetRatio, zoom} = wideView());
         }
-        if (resized && !gesture && !animation) {
+        if (resized && !gesture && !animation && (!resultsMode || !interacted)) {
             const target = byCode(centered || closePort) || nearestGeographicPort();
             if (target) {
                 centered = target.code;
@@ -392,11 +527,9 @@ export default function render({parentElement, data, setTriggerValue}) {
         const project = globeProjection(longitude, latitude);
         const centerY = height / 2 + offset;
         if (routeMode && routeContext) {
-            const showRoutes = !closePort || closePort === data.selected || closePort === serverPort;
-            drawGlobeRoutes(routeCanvas, routeContext, showRoutes ? routes : [], project, width, height, radius, centerY, Boolean(closePort));
+            routeSegments = drawGlobeRoutes(routeCanvas, routeContext, routes, project, width, height, radius, centerY,
+                                            Boolean(closePort), data.routeColors);
         }
-        drawPorts();
-        if (!routeMode && routeContext) drawMapLabels(project, centerY);
         if (readout) {
             const [lat, lon] = centerCoordinates();
             latReadout.textContent = Math.abs(lat).toFixed(2) + "° " + (lat < 0 ? "S" : "N");
@@ -404,6 +537,7 @@ export default function render({parentElement, data, setTriggerValue}) {
             zoomReadout.textContent = (radius / wideRadius()).toFixed(1) + "×";
             readout.hidden = false;
         }
+        drawPorts();
         parentElement.clayView = root.clayView = {layout, serverPort, serverSelected: data.selected, resumeKey,
             selected, closePort, centered, longitude, latitude, zoom, offsetRatio, interacted, view: readCamera(), history};
         if (data.stage) {
@@ -414,53 +548,143 @@ export default function render({parentElement, data, setTriggerValue}) {
     }
 
     function drawMapLabels(project, centerY) {
-        const ctx = routeContext;
+        const ctx = labelContext;
+        if (!ctx) return;
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
         const bw = Math.round(width * ratio), bh = Math.round(height * ratio);
-        if (routeCanvas.width !== bw || routeCanvas.height !== bh) {
-            routeCanvas.width = bw;
-            routeCanvas.height = bh;
+        if (labelCanvas.width !== bw || labelCanvas.height !== bh) {
+            labelCanvas.width = bw;
+            labelCanvas.height = bh;
         }
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         ctx.clearRect(0, 0, width, height);
-        const opacity = 1 - reliefAt(radius);
-        if (opacity < .05 || !ctx.fillText) return;
+        const relief = reliefAt(radius);
         ctx.save();
-        ctx.globalAlpha = opacity * .86;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.font = "500 12px system-ui, sans-serif";
-        ctx.fillStyle = "#d0d3d5";
         ctx.shadowColor = "#101923";
-        ctx.shadowBlur = 3;
+        ctx.shadowBlur = 4;
         const occupied = ports.filter(p => p.visible).map(p => [
             Math.min(p.x, p.baseX) - p.beaconRadius - 3, Math.max(p.x, p.baseX) + p.beaconRadius + 3,
             Math.min(p.y, p.baseY) - p.beaconRadius - 3, Math.max(p.y, p.baseY) + p.beaconRadius + 3,
         ]);
-        // Keep the side chevrons free of labels in both the wide and narrow map.
-        const reserve = Math.min(100, Math.min(width * .22, height * .46) + 10);
-        occupied.push([0, reserve, height / 2 - reserve / 2, height / 2 + reserve / 2],
-                      [width - reserve, width, height / 2 - reserve / 2, height / 2 + reserve / 2]);
-        function label(name, x, y) {
-            const half = ctx.measureText(name).width / 2 + 4, left = x - half, right = x + half;
-            if (left < 2 || right > width - 2 || y < 36 || y > height - 48 ||
-                occupied.some(([l, r, t, b]) => left < r && right > l && y - 8 < b && y + 8 > t)) return false;
+        const frame = root.getBoundingClientRect();
+        for (const obstacle of labelObstacles) {
+            if (obstacle.closest("[hidden]") || getComputedStyle(obstacle).visibility === "hidden") continue;
+            const bounds = obstacle.getBoundingClientRect();
+            if (!bounds.width || !bounds.height) continue;
+            occupied.push([bounds.left - frame.left - 4, bounds.right - frame.left + 4,
+                           bounds.top - frame.top - 4, bounds.bottom - frame.top + 4]);
+        }
+        function fits(x, y, half) {
+            return x - half >= 3 && x + half <= width - 3 && y >= 9 && y <= height - 9 &&
+                !occupied.some(([l, r, t, b]) => x - half < r && x + half > l && y - 8 < b && y + 8 > t);
+        }
+        function label(name, x, y, half) {
             ctx.fillText(name, x, y);
-            occupied.push([left, right, y - 8, y + 8]);
-            return true;
+            occupied.push([x - half, x + half, y - 8, y + 8]);
         }
 
-        for (const port of ports) {
-            if (!port.visible) continue;
-            const gap = ctx.measureText(port.name).width / 2 + port.beaconRadius + 11;
-            const y = (port.y + port.baseY) / 2;
-            if (!label(port.name, Math.max(port.x, port.baseX) + gap, y)) {
-                label(port.name, Math.min(port.x, port.baseX) - gap, y);
+        if (!routeMode && relief < .95) {
+            ctx.fillStyle = "#d0d3d5";
+            ctx.globalAlpha = (1 - relief) * .86;
+            for (const port of ports) {
+                if (!port.visible) continue;
+                const half = ctx.measureText(port.name).width / 2 + 4;
+                const gap = half + port.beaconRadius + 7;
+                const y = (port.y + port.baseY) / 2;
+                const right = Math.max(port.x, port.baseX) + gap;
+                const left = Math.min(port.x, port.baseX) - gap;
+                if (fits(right, y, half)) label(port.name, right, y, half);
+                else if (fits(left, y, half)) label(port.name, left, y, half);
             }
         }
-        for (const {name, point} of countries) {
-            const [dx, dy, depth] = project(point);
-            if (depth > .12) label(name, width / 2 + dx * radius, centerY - dy * radius);
+        ctx.fillStyle = "#fff";
+        ctx.globalAlpha = .76;
+        function fitsCountry(x, y, half) {
+            return fits(x, y, half) &&
+                Math.hypot(Math.abs(x - width / 2) + half, Math.abs(y - centerY) + 8) <= radius - 2 &&
+                !routeSegments.some(segment => {
+                    const paddingX = half + segment.padding, paddingY = 8 + segment.padding;
+                    if (x + paddingX < segment.left || x - paddingX > segment.right ||
+                        y + paddingY < segment.top || y - paddingY > segment.bottom) return false;
+                    // The line normal also separates a diagonal segment from a rectangle.
+                    const distance = Math.abs((x - segment.x) * segment.dy - (y - segment.y) * segment.dx);
+                    return distance <= paddingX * Math.abs(segment.dy) + paddingY * Math.abs(segment.dx);
+                });
+        }
+        function locate(anchor) {
+            const [dx, dy, depth] = project(anchor.point);
+            const flatY = centerY - dy * radius;
+            if (depth <= .12 || Math.abs(dx * radius) > width / 2 ||
+                (flatY < 0 && dy > 0) || (flatY > height && dy < 0)) return null;
+            let r = radius;
+            if (relief > 0) {
+                let elevation = labelElevations.get(anchor);
+                if (elevation?.terrain !== terrain) {
+                    elevation = {terrain, rise: terrain.radiusAt(anchor.u, anchor.v, 1) - 1};
+                    labelElevations.set(anchor, elevation);
+                }
+                r *= 1 + elevation.rise * relief;
+            }
+            const x = width / 2 + dx * r, y = centerY - dy * r;
+            return x >= 0 && x <= width && y >= 0 && y <= height ? {x, y, depth} : null;
+        }
+        function landCenter(components, half) {
+            let best, bestArea = 0;
+            for (const points of components) {
+                const visible = points.map(locate).filter(Boolean);
+                if (visible.length < 3) continue;
+                let area = 0, x = 0, y = 0;
+                for (const point of visible) {
+                    area += point.depth;
+                    x += point.x * point.depth;
+                    y += point.y * point.depth;
+                }
+                // The view may crop the national center out of a port close-up.
+                // Keep the replacement over a substantial visible land area.
+                if (area <= bestArea || area < 1.2) continue;
+                x /= area;
+                y /= area;
+                let nearest, distance = Infinity;
+                for (const candidate of visible) {
+                    if (!fitsCountry(candidate.x, candidate.y, half)) continue;
+                    const d = (candidate.x - x) ** 2 + (candidate.y - y) ** 2;
+                    if (d >= distance || d > (Math.min(width, height) / 4) ** 2) continue;
+                    nearest = candidate;
+                    distance = d;
+                }
+                if (nearest) {
+                    best = nearest;
+                    bestArea = area;
+                }
+            }
+            return best;
+        }
+        const closeUp = relief > .35;
+        const areaScale = (radius * globeRadians) ** 2;
+        for (const {name, primary, regional, visibleLand} of countries) {
+            const half = ctx.measureText(name).width / 2 + 4;
+            function findAnchor(anchor) {
+                const point = locate(anchor);
+                return point && anchor.area * areaScale * point.depth >= Math.max(18, half * 1.5) &&
+                    fitsCountry(point.x, point.y, half) ? point : null;
+            }
+            let position = findAnchor(primary);
+            if (!position) {
+                let distance = Infinity;
+                for (const candidate of regional) {
+                    const next = findAnchor(candidate);
+                    if (!next) continue;
+                    const nextDistance = (next.x - width / 2) ** 2 + (next.y - height / 2) ** 2;
+                    if (nextDistance >= distance) continue;
+                    position = next;
+                    distance = nextDistance;
+                }
+            }
+            if (!position && closeUp) position = landCenter(visibleLand, half);
+            if (position) label(name, position.x, position.y, half);
         }
         ctx.restore();
     }
@@ -471,7 +695,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         const project = globeProjection(longitude, latitude);
         const centerY = height / 2 + view.offset;
         for (const port of ports) {
-            const style = clayBeaconStyle(port, view, routeMode);
+            const style = clayBeaconStyle(port, view, routeMode, data.routeColors);
             if (!webgl) {
                 const [x, y, depth] = project(port.vector);
                 const base = radius * portRadius(port) + .35;
@@ -493,12 +717,14 @@ export default function render({parentElement, data, setTriggerValue}) {
                 button.style.setProperty("--shaft-angle", Math.atan2(dy, dx) + "rad");
                 button.style.setProperty("--shaft-length", Math.max(style.radius, Math.hypot(dx, dy)) + "px");
                 button.style.setProperty("--shaft-width", (2 * style.radius) + "px");
-                button.style.setProperty("--beacon-color", style.color);
+                button.style.setProperty("--beacon-paint", style.paint);
+                button.classList.toggle("route-pin", style.hasRouteRoles);
                 button.classList.toggle("is-centered", port.code === centered);
             }
             port.button.setAttribute("aria-pressed", String(port.code === closePort));
         }
         positionTip();
+        drawMapLabels(project, centerY);
     }
 
     function nearest(e) {
@@ -520,7 +746,7 @@ export default function render({parentElement, data, setTriggerValue}) {
 
     function centerTarget(port, atZoom, desiredOffset) {
         const r = baseRadius() * atZoom;
-        const style = clayBeaconStyle(port, {centered: port.code}, routeMode);
+        const style = clayBeaconStyle(port, {centered: port.code}, routeMode, data.routeColors);
         const midRadius = portRadius(port, reliefAt(r)) + (.35 + style.height / 2) / r;
         const tilt = clamp(Math.asin(clamp(desiredOffset / midRadius, -.985, .985)),
                            port.lat - Math.PI / 2, port.lat + Math.PI / 2);
@@ -554,9 +780,10 @@ export default function render({parentElement, data, setTriggerValue}) {
         frame(start);
     }
 
-    function preview(port, bounce = false) {
+    function preview(port, bounce = false, path = []) {
         if (!port || opening) return;
         remember();
+        neighborTrail = path;
         interacted = true;
         centered = selected = closePort = port.code;
         infoPort = port;
@@ -565,16 +792,17 @@ export default function render({parentElement, data, setTriggerValue}) {
     }
 
     function openCargoes(port) {
-        if (!port?.hasCargo || port.code !== closePort || opening) return;
+        if (resultsMode || !port?.hasCargo || port.code !== closePort || opening) return;
         const camera = {view: readCamera(), history};
         stop();
         opening = true;
         positionTip();
+        refreshLabels();
         setTriggerValue("port", {code: port.code, camera});
     }
 
     function activate(port) {
-        if (port.hasCargo && port.code === closePort) openCargoes(port);
+        if (!resultsMode && port.hasCargo && port.code === closePort) openCargoes(port);
         else preview(port);
     }
     if (openButton) listen(openButton, "click", () => openCargoes(tipPort));
@@ -596,9 +824,9 @@ export default function render({parentElement, data, setTriggerValue}) {
         return {port, distance};
     }
 
-    function nearestGeographicPort() {
+    function nearestGeographicPort(lat, lon) {
         // Great-circle distance still works when there are no beacons on screen.
-        const [lat, lon] = centerCoordinates();
+        if (lat == null) [lat, lon] = centerCoordinates();
         const axis = globeVector(lon * globeRadians, lat * globeRadians);
         let nearest, best = -Infinity;
         for (const port of ports) {
@@ -612,7 +840,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         clearTimeout(magnetTimer);
         magnetTimer = setTimeout(() => {
             wheelGroup = false;
-            if (gesture || animation) return;
+            if (resultsMode || gesture || animation) return;
             const port = nearestGeographicPort();
             if (!port) return;
             centered = port.code;
@@ -625,12 +853,11 @@ export default function render({parentElement, data, setTriggerValue}) {
     }
 
     for (const button of root.querySelectorAll("[data-port-step]")) {
-        button.disabled = orderedPorts.length < 2;
+        button.disabled = ports.length < 2;
         listen(button, "click", () => {
             const anchor = byCode(centered) || nearestGeographicPort();
-            const direction = Number(button.dataset.portStep);
-            const index = anchor ? orderedPorts.indexOf(anchor) : (direction > 0 ? -1 : 0);
-            preview(orderedPorts[(index + direction + orderedPorts.length) % orderedPorts.length], true);
+            const step = anchor && neighborStep(ports, anchor, neighborTrail, Number(button.dataset.portStep));
+            if (step) preview(step.port, true, step.path);
         });
     }
     if (recenter) listen(recenter, "click", () => {
@@ -657,11 +884,24 @@ export default function render({parentElement, data, setTriggerValue}) {
     }
     if (back) listen(back, "click", () => goBack(true));
 
+    function releaseRouteCamera() {
+        if (resultsMode) {
+            // The cargo is already open. Leave the legs in place while the user
+            // pans or zooms instead of reattaching the camera to a terminal.
+            centered = selected = closePort = null;
+            hot?.button.classList.remove("is-hot");
+            hot = infoPort = null;
+        }
+    }
     function magnify(factor, wheel = false) {
+        const floor = resultsMode ? Math.min(.08, .08 * Math.min(width, height) / baseRadius()) : .35;
+        const nextZoom = clamp(zoom * factor, Math.min(floor, zoom), 14);
+        if (nextZoom === zoom) return;
         remember(wheel);
         stop();
+        releaseRouteCamera();
         interacted = true;
-        zoom = clamp(zoom * factor, Math.min(.35, zoom), 14);
+        zoom = nextZoom;
         draw();
         scheduleMagnet();
     }
@@ -671,6 +911,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey) {
             remember(true);
             stop();
+            releaseRouteCamera();
             interacted = true;
             longitude += clamp(e.deltaX, -180, 180) / radius;
             draw();
@@ -687,6 +928,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         e.preventDefault();
         remember(e.repeat);
         stop();
+        releaseRouteCamera();
         interacted = true;
         longitude += delta[0] * 8 * globeRadians;
         latitude = clamp(latitude + delta[1] * 8 * globeRadians, -Math.PI / 2, Math.PI / 2);
@@ -707,6 +949,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         if (!gesture.dragged && Math.hypot(dx, dy) < 4) return;
         if (!gesture.dragged) remember();
         stop();
+        releaseRouteCamera();
         interacted = true;
         gesture.dragged = true;
         root.classList.add("dragging");
@@ -715,7 +958,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         latitude = clamp(gesture.lat + dy / radius, -Math.PI / 2, Math.PI / 2);
         // Compute from the unsnapped pointer position so the globe stays easy to drag away.
         const reach = Math.min(160, Math.min(width, height) * .26);
-        const {port, distance} = closestToCenter(globeProjection(longitude, latitude));
+        const {port, distance} = resultsMode ? {} : closestToCenter(globeProjection(longitude, latitude));
         if (port && distance < reach) {
             const pull = .50 * (1 - distance / reach) ** 1.5;
             longitude += Math.atan2(Math.sin(port.lon - longitude), Math.cos(port.lon - longitude)) * pull;
@@ -776,7 +1019,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         const context = sceneCanvas.getContext("webgl2", {alpha: true, antialias: true});
         if (context) {
             clayThree ??= clayThreeLibrary();
-            webgl = createClayWebGL(clayThree, sceneCanvas, context, terrain, ports, routeMode);
+            webgl = createClayWebGL(clayThree, sceneCanvas, context, terrain, ports, routeMode, data.routeColors);
             surface = webgl;
         }
         draw();

@@ -33,7 +33,7 @@
 .clay-scene, .has-webgl .clay-fallback { visibility: hidden; }
 .has-webgl .clay-scene { visibility: visible; }
 .pin {
-    --pin-color: var(--beacon-color, #9ca8b3);
+    --pin-paint: var(--beacon-paint, #9ca8b3);
     position: absolute;
     transform: translate(-50%, -50%);
     margin: 0;
@@ -45,8 +45,8 @@
     background: transparent;
     cursor: pointer;
 }
-.pin[data-has-cargo="true"] { --pin-color: var(--beacon-color, #27c7cd); }
-.pin.is-centered { --pin-color: var(--beacon-color, #ffa24b); }
+.pin[data-has-cargo="true"] { --pin-paint: var(--beacon-paint, #27c7cd); }
+.pin.is-centered { --pin-paint: var(--beacon-paint, #ffa24b); }
 .pin::before {
     content: "";
     position: absolute;
@@ -57,12 +57,16 @@
     height: var(--shaft-width, 9px);
     border-radius: calc(var(--shaft-width, 9px) / 2) / 50%;
     background: linear-gradient(to bottom, #0005, transparent 35%, #fff5 46%, transparent 65%, #0007),
-        var(--pin-color);
+        var(--pin-paint);
     mask-image: linear-gradient(to right, #000 35%, #000c 65%, transparent);
     transform: translate(-50%, -50%) rotate(var(--shaft-angle, -90deg));
 }
 .pin[data-has-cargo="true"]::before {
     animation: clay-pulse 3s ease-in-out var(--idle-delay, 0s) infinite;
+}
+.pin.route-pin::before {
+    animation: none;
+    mask-image: linear-gradient(to right, #000 35%, #000c);
 }
 .pin:is(.is-hot, .is-centered, :focus-visible) { z-index: 2; }
 .pin.is-hot::before { filter: brightness(1.2); }
