@@ -437,9 +437,13 @@ def plan_summary(plan):
         lines.append(f'Unassigned owned vessels: {", ".join(idle)}')
     if plan["uncovered"]:
         lines.append(f'Uncovered cargoes: {", ".join(plan["uncovered"])}')
-    controls = plan.get("controls", DEFAULT_CONTROLS)
+    lines.append(controls_summary(plan.get("controls", DEFAULT_CONTROLS)))
+    return "; ".join(lines)
+
+
+def controls_summary(controls):
     policy = "committed cargoes only" if controls.charter_rule == "committed" else "either cargo type"
-    lines.append(f"Charter policy allows {policy}")
+    lines = [f"Charter policy allows {policy}"]
     if controls.rules:
         rules = ", ".join(f"{vessel} {RULES[rule].lower()}" for vessel, rule in controls.rules)
         lines.append(f"Vessel rules: {rules}")

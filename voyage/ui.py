@@ -76,6 +76,11 @@ def pairing_evidence(output, key):
 def render_evidence(evidence, key_prefix="analysis", compact=False):
     for idx, item in enumerate(evidence):
         output = item["result"]
+        if item.get("tool") == "read_kingfish_guide" and "sections" in output:
+            with st.expander("Operator guide excerpts"):
+                for title, body in output["sections"].items():
+                    st.markdown(f"**{title}**\n\n{body}")
+            continue
         if item.get("tool") == "compare_cargoes" and output.get("rows"):
             pairing_evidence(output, f"{key_prefix}_{idx}_open")
             continue

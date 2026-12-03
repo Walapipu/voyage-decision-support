@@ -255,7 +255,7 @@ class OverviewTests(unittest.TestCase):
             app.button(key="suggest_1").click().run()
         self.assertFalse(app.exception)
         self.assertEqual(chat.call_args.args[0][-1]["content"], question)
-        self.assertIn("Recommended plan from the voyage engine", chat.call_args.args[0][-2]["content"])
+        self.assertIn("Active session fleet plan from the voyage engine", chat.call_args.args[0][-2]["content"])
         self.assertIn("answer-table", html(app))
         self.assertFalse(app.get("plotly_chart"))  # drawer answers stay compact
         app.button(key="reply_1_0_open").click().run()

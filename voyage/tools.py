@@ -2,6 +2,7 @@
 
 import json
 from functools import lru_cache
+from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
@@ -17,6 +18,20 @@ def definition(name, description, properties, required):
     return {"type": "function", "function": {"name": name, "description": description,
             "parameters": {"type": "object", "properties": properties,
                            "required": required, "additionalProperties": False}}}
+
+
+@lru_cache(maxsize=1)
+def guide_sections():
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "shippy_guide.md").read_text(encoding="utf-8")
+    sections = {}
+    for chapter in guide.split("\n## ")[1:]:
+        title, _, body = chapter.partition("\n")
+        sections[title.strip()] = body.strip()
+    return sections
+
+
+def read_kingfish_guide(topics):
+    return {"source": "KingFish operator guide", "sections": {topic: guide_sections()[topic] for topic in topics}}
 
 
 @derived
@@ -36,6 +51,10 @@ def tool_definitions():
     period = {"type": "string", "enum": sorted({r["period"] for r in tables["bunker_forward_curve"]}),
               "description": "Optional alternate pricing month. The default is the cargo laycan opening month."}
     return [
+        definition("read_kingfish_guide", "Look up one or more help topics to explain KingFish controls, "
+                   "rule interactions, plan previews, metrics or map behavior. This lookup is read-only.",
+                   {"topics": {"type": "array", "minItems": 1, "uniqueItems": True,
+                               "items": {"type": "string", "enum": list(guide_sections())}}}, ["topics"]),
         definition("edit_fleet_plan", "Request an explicit edit to the current Overview plan. "
                    "Pin a vessel to a cargo, swap two vessels' current assignments, release a vessel pin, "
                    "set a vessel rule, set the global charter policy (any or committed), or reset all edits.",
@@ -71,7 +90,8 @@ def _propose_edit(action, **values):
     return {"plan_edit": {"action": action, **values}}
 
 
-HANDLERS = {"edit_fleet_plan": _propose_edit, "get_dataset_catalog": catalog, "calculate_voyage": evaluate_voyage, "compare_vessels": _compare}
+HANDLERS = {"read_kingfish_guide": read_kingfish_guide, "edit_fleet_plan": _propose_edit,
+            "get_dataset_catalog": catalog, "calculate_voyage": evaluate_voyage, "compare_vessels": _compare}
 
 
 def execute_tool(name, arguments):

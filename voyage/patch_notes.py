@@ -16,6 +16,12 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.55", "2026-12-03 21:38", "Ask Shippy about fleet rules and voyage results", "", [
+        ("ASK SHIPPY", [("Operator guide", [
+            "Shippy can explain the four vessel rules, the two All charters policies and what happens when a rule conflicts with an assignment pin",
+            "Shippy can look up how to release plan edits, preview alternatives, investigate unassigned cargo, interpret lift and laycan displays, and read the Voyages map",
+        ])]),
+    ]),
     ("1.54", "2026-12-03 20:28", "Keep the voyage map focused on relevant ports", "", [
         ("VOYAGES", [("Ballast and laden legs", [
             "The crosshair returns to the selected port at the current zoom, even after panning to another route endpoint",

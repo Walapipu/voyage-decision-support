@@ -1,7 +1,10 @@
+import json
 import unittest
 from unittest.mock import patch
 
 from voyage.chat import chat_reply
+from voyage.plan import RULES
+from voyage.tools import execute_tool
 
 
 def response(message):
@@ -9,6 +12,39 @@ def response(message):
 
 
 class ChatTests(unittest.TestCase):
+    @patch("voyage.chat.load_settings", return_value=("test-secret", "openrouter/free"))
+    def test_rule_help_reaches_the_analyst_without_editing_the_plan(self, settings):
+        topic = "Assignment pins, swaps and reset"
+        first = response({"role": "assistant", "tool_calls": [{
+            "id": "help", "type": "function", "function": {
+                "name": "read_kingfish_guide", "arguments": json.dumps({"topics": [topic]})}}]})
+        with patch("voyage.chat.is_in_scope", return_value=True), patch("voyage.chat.api_request", side_effect=[
+            first, response({"role": "assistant", "content": "Unpin releases the assignment lock."})]) as api:
+            answer = chat_reply([{"role": "user", "content": "How does Any cargo differ from unpinning?"}])
+        messages = api.call_args.args[2]["messages"]
+        for label in RULES.values():
+            self.assertIn(f"| {label} |", messages[0]["content"])
+        self.assertIn("**All charters**", messages[0]["content"])
+        excerpts = json.loads(messages[-1]["content"])["sections"]
+        self.assertEqual(list(excerpts), [topic])
+        self.assertIn("unpin MF-02", excerpts[topic])
+        self.assertNotIn("plan_edits", answer)
+        self.assertIn("error", execute_tool("read_kingfish_guide", '{"topics":["../config"]}'))
+
+    @patch("voyage.chat.load_settings", return_value=("test-secret", "openrouter/free"))
+    def test_guide_excerpts_survive_commentary_failure(self, settings):
+        topics = ["Laycan slack, display units and pricing month", "Analytics filters, lift and rankings"]
+        first = response({"role": "assistant", "tool_calls": [{
+            "id": "help", "type": "function", "function": {
+                "name": "read_kingfish_guide", "arguments": json.dumps({"topics": topics})}}]})
+        with patch("voyage.chat.is_in_scope", return_value=True), patch("voyage.chat.api_request", side_effect=[
+            first, ValueError("Unavailable")]):
+            answer = chat_reply([{"role": "user", "content": "Explain lift and slack in Analytics."}])
+        for topic in topics:
+            self.assertIn(topic, answer["content"])
+        self.assertNotIn("Impose rules", answer["content"])
+        self.assertNotIn("plan_edits", answer)
+
     @patch("voyage.chat.load_settings", return_value=("test-secret", "openrouter/free"))
     def test_model_tools_engine_explanation(self, settings):
         first = response({"role": "assistant", "content": None, "tool_calls": [{"id": "one", "type": "function", "function": {

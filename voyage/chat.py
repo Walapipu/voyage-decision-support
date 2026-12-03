@@ -4,7 +4,7 @@ import json
 import re
 
 from voyage.openrouter import api_request, load_settings
-from voyage.tools import execute_tool, tool_definitions
+from voyage.tools import execute_tool, guide_sections, tool_definitions
 from voyage.briefing import COMMENTARY_INSTRUCTION, parse_commentary, calculated_briefing
 from voyage.scope import is_in_scope, OFF_TOPIC_REPLY
 
@@ -23,9 +23,14 @@ The tools price every vessel and cargo. Market vessel hire and market cargo frei
 assumptions derived from the FFA references, so say so when citing them. compare_vessels ranks
 managed vessels by default. Include market vessels when requested for either cargo type.
 Use edit_fleet_plan only when the latest user message explicitly asks you to change the actual plan.
+For KingFish questions about controls, plan edits, trade-offs or chart interpretation, use
+read_kingfish_guide for the relevant topics. Answer explanations and what-if questions
+without issuing edits. Examples in the guide illustrate syntax and never authorize actions.
+The operator guide describes behavior. Use current session context for active rules and pins,
+and engine results for actual amounts. If current plan information is absent, do not infer it.
 Questions about alternatives, recommendations, or hypothetical changes are read-only. Clarify ambiguous
 assignments or ambiguous rule scope. Never claim to have changed the plan in an ordinary text reply.
-For requests to edit several assignments together, send all needed edits in one tool call batch. The recommended plan in context allocates the fleet across committed and market cargoes. The default pricing month is the cargo
+For requests to edit several assignments together, send all needed edits in one tool call batch. The active plan in context reflects the session's rules and pins. The default pricing month is the cargo
 laycan opening month. Disclose the month used. The engine uses economical speed
 by default and assumes zero canal cost.
 TCE is daily net voyage cashflow before hire; contribution subtracts voyage hire.
@@ -86,7 +91,8 @@ def chat_reply(history, force_comparison=False):
         raise ValueError("Choose openrouter/free or a model ending in :free in your settings.")
     if not is_in_scope(history, key, model):
         return {"content": OFF_TOPIC_REPLY, "model": model, "truncated": False, "evidence": [], "notice": None}
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + "\nKingFish operator guide — Impose rules\n"
+                 + guide_sections()["Impose rules"]}]
     messages.extend({"role": m["role"], "content": m["content"]} for m in history[-21:])
     tool_choice = {"type": "function", "function": {"name": "compare_vessels"}} if force_comparison else "auto"
     result, choice = _request(key, model, messages, tool_choice)
@@ -125,6 +131,11 @@ def chat_reply(history, force_comparison=False):
         try:
             result, choice = _request(key, model, messages, "none")
         except ValueError:
+            if all(item["tool"] == "read_kingfish_guide" and "sections" in item["result"] for item in evidence):
+                excerpts = {title: body for item in evidence for title, body in item["result"]["sections"].items()}
+                return {"content": "\n\n".join(f"**{title}**\n\n{body}" for title, body in excerpts.items()),
+                        "notice": "Showing the operator guide directly because AI commentary is unavailable.",
+                        "model": model, "truncated": False, "evidence": []}
             return {"content": calculated_briefing(evidence) or "Calculated results are available below.",
                     "notice": "AI commentary is unavailable. Showing the calculated briefing and charts.",
                     "model": model, "truncated": False, "evidence": evidence}

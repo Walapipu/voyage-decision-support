@@ -81,8 +81,8 @@ def help_text(note=None):
     lines = [f"`{name}{' ' + example if example else ''}` · {what}" for name, example, what in COMMANDS]
     lead = (note + "\n\n") if note else ""
     return lead + "**Shortcuts**\n\n" + "\n\n".join(lines) + (
-        "\n\nVessels MF-01 to MF-04, cargoes CC-01 to CC-03. Lifts like `200k t` or `164,000 t`; "
-        "months like `Apr 2026`. A missing lift uses the cargo's contract quantity.")
+        "\n\nUse MF or MV vessel IDs and CC or MC cargo IDs. Enter lifts as `200k t` or `164,000 t` "
+        "and months as `Apr 2026`. Comparing a named cargo without a lift uses its contract quantity.")
 
 
 def _selection(found, state):
