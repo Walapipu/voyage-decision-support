@@ -1,6 +1,6 @@
 """Voyages page: every vessel that may carry one cargo, evaluated at one lift.
 
-Managed vessels always; chartered-in market vessels as well when the cargo is committed.
+Managed and chartered-in market vessels can carry either cargo type.
 
 Everything shown comes from the engine rows or the source tables. Items in the
 reference sketch without source data (scrubber fitting, AIS density, weather,

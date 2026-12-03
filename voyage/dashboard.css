@@ -624,11 +624,11 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .st-key-voyage_map_panel>[data-testid="stElementContainer"]:not(:has([data-testid="stBidiComponentIsolated"])){padding-inline:12px;box-sizing:border-box;}
 .globe-route-legend{display:flex;flex-wrap:wrap;align-items:center;gap:3px 12px;font-size:12px;color:var(--text2);}
 .globe-route-legend span{display:inline-flex;align-items:center;gap:5px;}
-.globe-route-legend i{display:inline-block;width:17px;border:2px solid #162232;border-radius:2px;height:3px;box-sizing:content-box;}
-.globe-route-legend .ballast{background:#53e1f4;}
-.globe-route-legend .laden{background:#f9e38a;}
-.globe-route-legend .other{background:#a4c2b4;}
-.globe-route-legend .late{background:repeating-linear-gradient(90deg,#ff7e83 0 5px,#162232 5px 8px);}
+.globe-route-legend i{display:inline-block;width:17px;border:1px solid #f6efe1;border-radius:2px;height:3px;box-sizing:content-box;}
+.globe-route-legend .ballast{background:#246678;}
+.globe-route-legend .laden{background:#966825;}
+.globe-route-legend .other{background:#506b5b;}
+.globe-route-legend .late{background:repeating-linear-gradient(90deg,#a64042 0 5px,#f6efe1 5px 8px);}
 .globe-route-legend small{font-size:inherit;margin-left:auto;}
 /* Ticker board under the map: one mono line scrolling right to left, paused on hover.
    Transform-only and on its own layer, so it runs on the compositor; the edge fades are overlays,

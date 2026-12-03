@@ -16,6 +16,19 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.48", "2026-12-03 17:38", "Edit the fleet plan and explore ports in relief", "", [
+        ("OVERVIEW", [("Fleet plan", [
+            "Charters can carry both committed and market cargoes by default. The planner covers as many commitments as possible before maximising contribution after hire",
+            "Right-click a plan row or open its actions menu to replace an assignment, swap two ships or impose a rule. The assignment diagram supports dragging and clicking",
+            "Alternatives opens with both charter policies, their commitment coverage and their contribution after hire. Infeasible options include the reason",
+        ])]),
+        ("ASK SHIPPY", [("Plan edits", [
+            "Ask Shippy to assign cargo, swap vessels, impose or release rules, or restore the recommended plan. Overview reflects edits for the current session",
+        ])]),
+        ("VOYAGES", [("Port globe", [
+            "The sculpted plaster globe uses raised terrain and pulsing port beacons. Hover for a port name and select a beacon to frame the port and see its details",
+        ])]),
+    ]),
     ("1.47", "2026-12-03 06:21", "A taller horizon for voyage search", "", [
         ("VOYAGES", [("Port globe", [
             "The taller opening map shows the curved upper edge of the globe, one zoom step back from its earlier view. Find a voyage and How to use sit below it",

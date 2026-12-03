@@ -1,9 +1,9 @@
 const globeRadians = Math.PI / 180;
 const globeRouteStyles = {
-    other: {color: "#a4c2b4", width: 1.5, dash: []},
-    late: {color: "#ff7e83", width: 1.7, dash: [5, 4]},
-    laden: {color: "#f9e38a", width: 3.4, dash: []},
-    ballast: {color: "#53e1f4", width: 2.4, dash: []},
+    other: {color: "#506b5b", width: 1.5, dash: []},
+    late: {color: "#a64042", width: 1.7, dash: [5, 4]},
+    laden: {color: "#966825", width: 3.4, dash: []},
+    ballast: {color: "#246678", width: 2.4, dash: []},
 };
 
 function globeDot(a, b) {
@@ -111,7 +111,7 @@ function drawGlobeRoutes(canvas, context, routes, project, width, height, radius
         }
         context.setLineDash(style.dash);
         context.lineWidth = style.width + 2;
-        context.strokeStyle = "#17150f";
+        context.strokeStyle = "#f6efe1";
         context.stroke();
         context.lineWidth = style.width;
         context.strokeStyle = style.color;
@@ -122,13 +122,17 @@ function drawGlobeRoutes(canvas, context, routes, project, width, height, radius
 
 export default function render({parentElement, data, setTriggerValue}) {
     const root = parentElement.querySelector(".port-globe");
-    const canvas = root.querySelector("canvas");
+    const fallbackCanvas = root.querySelector(".clay-fallback");
+    const sceneCanvas = root.querySelector(".clay-scene");
     const pins = root.querySelector(".pins");
     const tip = root.querySelector(".port-tip");
     const controller = new AbortController();
     const listen = (el, type, fn, options = {}) =>
         el.addEventListener(type, fn, {...options, signal: controller.signal});
-    const surface = createGlobeSurface(canvas, data.countries);
+    let terrain = clayTerrain(data.countries);
+    let fallback = createClayFallback(fallbackCanvas, terrain);
+    let surface = fallback;
+    let webgl;
     const routeCanvas = root.querySelector(".routes");
     const routeContext = routeCanvas?.getContext("2d");
     const routes = (data.legs || []).map(({from, to, kind}) => ({kind, points: sampleGlobeArc(from, to)}));
@@ -136,13 +140,23 @@ export default function render({parentElement, data, setTriggerValue}) {
     const pinRadius = 1.009;
     const zoomOutStep = .8;
     let longitude = 82 * globeRadians, latitude = 12 * globeRadians, zoom = routeMode ? 1 : zoomOutStep, offsetRatio = 0;
-    let width, height, radius, hot, gesture, animation, interacted = false;
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    const layout = JSON.stringify([data.focusVessel, data.legs]);
+    const previous = root.clayView;
+    let width, height, radius, hot, gesture, animation, pulseFrame, pulseStart;
+    let onScreen = true, lastPulse = 0;
+    let interacted = false;
     let selected = data.selected;
+    let infoPort;
+    if (previous?.layout === layout && previous.selected === selected && previous.interacted) {
+        ({longitude, latitude, zoom, offsetRatio, interacted} = previous);
+    }
     const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-    const ports = data.ports.map(port => {
+    const ports = data.ports.map((port, index) => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = routeMode && !port.detail ? "pin context-port" : "pin";
+        button.style.setProperty("--idle-delay", -index * .43 + "s");
         const name = port.name + ", " + port.country + " (" + port.code + ")";
         button.setAttribute("aria-label", port.detail ? name + " — " + port.detail : name);
         const lon = port.position[0] * globeRadians, lat = port.position[1] * globeRadians;
@@ -153,18 +167,36 @@ export default function render({parentElement, data, setTriggerValue}) {
         return dot;
     });
     pins.replaceChildren(...ports.map(port => port.button));
+    infoPort = ports.find(port => port.code === previous?.info && port.code === selected);
+    const tipName = tip.querySelector("strong");
+    const tipLocation = tip.querySelector(".port-location");
+    const tipDetails = tip.querySelector(".port-detail");
+    let tipPort;
 
     function highlight(port) {
         if (hot !== port) {
             hot?.button.classList.remove("is-hot");
             port?.button.classList.add("is-hot");
             hot = port;
+            pulseStart = performance.now();
+            if (webgl && radius) drawPorts(pulseStart);
         }
-        tip.hidden = !port || !port.visible;
+        positionTip();
+    }
+    function positionTip() {
+        const port = hot || infoPort;
+        tip.hidden = !port?.visible;
         if (tip.hidden) return;
-        tip.textContent = port.button.getAttribute("aria-label");
+        if (tipPort !== port) {
+            tipPort = port;
+            tipName.textContent = port.name;
+            tipLocation.textContent = port.country + " · " + port.code;
+            tipDetails.textContent = port.detail;
+            tipDetails.hidden = !port.detail;
+        }
         tip.style.left = clamp(port.x - tip.offsetWidth / 2, 4, width - tip.offsetWidth - 4) + "px";
-        tip.style.top = (port.y > tip.offsetHeight + 20 ? port.y - tip.offsetHeight - 16 : port.y + 16) + "px";
+        const top = port.y > tip.offsetHeight + 20 ? port.y - tip.offsetHeight - 14 : port.y + 14;
+        tip.style.top = clamp(top, 4, height - tip.offsetHeight - 4) + "px";
     }
 
     function baseRadius() {
@@ -180,6 +212,38 @@ export default function render({parentElement, data, setTriggerValue}) {
         return {longitude: port?.lon ?? 82 * globeRadians, latitude: lat - Math.asin(offsetRatio / pinRadius), offsetRatio};
     }
 
+    function surfaceView(now = performance.now()) {
+        const moving = onScreen && !document.hidden && !reducedMotion.matches;
+        const pulse = hot && moving ? ((now - pulseStart) % 1100) / 1100 : 0;
+        const idlePulse = moving ? now * 2 * Math.PI / 3000 : null;
+        return {width, height, radius, longitude, latitude, offset: radius * offsetRatio, hot, selected, pulse, idlePulse};
+    }
+
+    function pulseAllowed() {
+        return webgl && radius && onScreen && !document.hidden && !reducedMotion.matches &&
+            ports.some(port => port.visible);
+    }
+
+    function pulseTick(now) {
+        pulseFrame = undefined;
+        if (!pulseAllowed()) return;
+        if (!animation && !gesture?.dragged && now - lastPulse >= (hot ? 30 : 80)) {
+            surface.draw(surfaceView(now));
+            lastPulse = now;
+        }
+        pulseFrame = requestAnimationFrame(pulseTick);
+    }
+
+    function syncPulse() {
+        root.classList.toggle("pulse-paused", !onScreen || document.hidden);
+        if (pulseAllowed()) {
+            pulseFrame ??= requestAnimationFrame(pulseTick);
+        } else {
+            cancelAnimationFrame(pulseFrame);
+            pulseFrame = undefined;
+        }
+    }
+
     function draw() {
         const nextWidth = root.clientWidth, nextHeight = root.clientHeight;
         if (!nextWidth || !nextHeight) return;
@@ -193,16 +257,29 @@ export default function render({parentElement, data, setTriggerValue}) {
         height = nextHeight;
         radius = baseRadius() * zoom;
         const offset = radius * offsetRatio;
-        surface.draw({width, height, radius, longitude, latitude, offset});
         const project = globeProjection(longitude, latitude);
         const centerY = height / 2 + offset;
         if (routeMode && routeContext) drawGlobeRoutes(routeCanvas, routeContext, routes, project, width, height, radius, centerY);
+        drawPorts();
+        syncPulse();
+        root.clayView = {layout, selected, longitude, latitude, zoom, offsetRatio, interacted, info: infoPort?.code};
+    }
+
+    function drawPorts(now) {
+        surface.draw(surfaceView(now));
+        const project = globeProjection(longitude, latitude);
+        const centerY = height / 2 + radius * offsetRatio;
         for (const port of ports) {
-            const [x, y, depth] = project(port.vector);
-            port.x = width / 2 + radius * pinRadius * x;
-            port.y = centerY - radius * pinRadius * y;
-            port.visible = depth > 0 &&
-                port.x >= 0 && port.x <= width && port.y >= 0 && port.y <= height;
+            if (!webgl) {
+                const [x, y, depth] = project(port.vector);
+                const elevation = terrain.radiusAt(port.lon / (2 * Math.PI) + .5, .5 - port.lat / Math.PI);
+                port.x = width / 2 + radius * elevation * x;
+                port.y = centerY - radius * elevation * y;
+                port.visible = depth > .05 &&
+                    port.x >= 0 && port.x <= width && port.y >= 0 && port.y <= height;
+                port.button.style.setProperty("--beacon-angle", Math.atan2(y, x) + "rad");
+                port.button.style.setProperty("--beacon-tilt", Math.hypot(x, y));
+            }
             port.button.hidden = !port.visible;
             if (port.visible) {
                 port.button.style.left = port.x + "px";
@@ -210,15 +287,17 @@ export default function render({parentElement, data, setTriggerValue}) {
             }
             port.button.setAttribute("aria-pressed", String(port.code === selected));
         }
-        highlight(hot);
+        positionTip();
     }
 
     function nearest(e) {
         const rect = root.getBoundingClientRect();
+        const x = e.clientX - rect.left, y = e.clientY - rect.top;
+        if (webgl) return webgl.pick(x, y, e.pointerType === "touch");
         let best = null, distance = e.pointerType === "touch" ? 25 : 20;
         for (const port of ports) {
             if (!port.visible) continue;
-            const d = Math.hypot(port.x - (e.clientX - rect.left), port.y - (e.clientY - rect.top));
+            const d = Math.hypot(port.x - x, port.y - y);
             if (d < distance) { distance = d; best = port; }
         }
         return best;
@@ -232,19 +311,22 @@ export default function render({parentElement, data, setTriggerValue}) {
         stop();
         interacted = true;
         selected = port.code;
+        infoPort = port;
         highlight(port);
         const startLon = longitude, startLat = latitude, start = performance.now();
         const startOffset = offsetRatio;
+        const startZoom = zoom, endZoom = Math.max(zoom, Math.min(14, zoom * 1.08));
         const target = portView(port);
         const arc = Math.atan2(Math.sin(port.lon - startLon), Math.cos(port.lon - startLon));
         const deltaLat = target.latitude - startLat;
-        const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420;
+        const duration = reducedMotion.matches ? 0 : 420;
         function step(now) {
             const t = duration ? clamp((now - start) / duration, 0, 1) : 1;
             const fraction = 1 - (1 - t) ** 3;
             longitude = startLon + arc * fraction;
             latitude = startLat + deltaLat * fraction;
             offsetRatio = startOffset + (target.offsetRatio - startOffset) * fraction;
+            zoom = startZoom + (endZoom - startZoom) * fraction;
             draw();
             if (t < 1) animation = requestAnimationFrame(step);
             else { animation = undefined; setTriggerValue("port", port.code); }
@@ -307,9 +389,78 @@ export default function render({parentElement, data, setTriggerValue}) {
     listen(root, "pointercancel", endGesture);
     listen(root, "lostpointercapture", endGesture);
     listen(root, "pointerleave", () => { if (!gesture && !animation) highlight(null); });
+    listen(root, "keydown", e => {
+        if (e.key !== "Escape" || !infoPort) return;
+        infoPort = null;
+        highlight(null);
+        draw();
+    });
 
     draw();
+    const loadElevation = new Promise(resolve => {
+        const image = new Image();
+        image.addEventListener("load", () => resolve(image), {once: true});
+        image.addEventListener("error", () => resolve(null), {once: true});
+        image.src = clayElevationSource;
+    });
+    let cancelled = false;
+    let elevationTimer;
+    const elevation = Promise.race([loadElevation, new Promise(resolve => {
+        elevationTimer = setTimeout(() => resolve(null), 1200);
+    })]);
+    elevation.then(image => {
+        clearTimeout(elevationTimer);
+        if (cancelled) return;
+        if (image) {
+            terrain = clayTerrain(data.countries, image);
+            fallback.destroy();
+            fallback = createClayFallback(fallbackCanvas, terrain);
+            surface = fallback;
+        }
+        const context = sceneCanvas.getContext("webgl2", {alpha: true, antialias: true});
+        if (context) {
+            clayThree ??= clayThreeLibrary();
+            webgl = createClayWebGL(clayThree, sceneCanvas, context, terrain, ports, routeMode);
+            surface = webgl;
+        }
+        draw();
+        if (webgl) root.classList.add("has-webgl");
+    }).catch(() => {
+        webgl?.destroy();
+        webgl = null;
+        surface = fallback;
+        root.classList.remove("has-webgl");
+        if (!cancelled) draw();
+    });
+    listen(sceneCanvas, "webglcontextlost", event => {
+        event.preventDefault();
+        if (!webgl) return;
+        surface = fallback;
+        const lost = webgl;
+        webgl = null;
+        root.classList.remove("has-webgl");
+        lost.destroy();
+        draw();
+    });
     const observer = new ResizeObserver(draw);
     observer.observe(root);
-    return () => { stop(); observer.disconnect(); controller.abort(); surface.destroy(); };
+    const visibility = new IntersectionObserver(([entry]) => {
+        onScreen = entry.isIntersecting;
+        syncPulse();
+    });
+    visibility.observe(root);
+    listen(document, "visibilitychange", syncPulse);
+    listen(reducedMotion, "change", draw);
+    return () => {
+        cancelled = true;
+        clearTimeout(elevationTimer);
+        stop();
+        cancelAnimationFrame(pulseFrame);
+        observer.disconnect();
+        visibility.disconnect();
+        controller.abort();
+        webgl?.destroy();
+        fallback.destroy();
+        root.classList.remove("has-webgl", "pulse-paused");
+    };
 }

@@ -135,7 +135,7 @@ def compare_vessels(cargo_id, lift_tonnes=None, period=None, policy=None, *,
     """Rank each vessel's best eligible candidate, keeping exclusions visible.
 
     Managed vessels are always candidates. include_market adds the chartered-in market vessels,
-    at their assumed hire, for a committed cargo (market vessels are not hired for market cargoes)."""
+    at their assumed hire, for either cargo type."""
     if objective not in OBJECTIVES:
         raise ValueError("Choose contribution, tce or stress_contribution.")
     if not speeds:
@@ -149,8 +149,7 @@ def compare_vessels(cargo_id, lift_tonnes=None, period=None, policy=None, *,
     grid = [lift_tonnes] if lift_tonnes is not None else quantity_grid(cargo)
     pool = tables["managed_vessels"] + tables["market_vessels"]
     if vessel_ids is None:
-        hired = include_market and cargo_id in {c["cargo_id"] for c in tables["committed_cargoes"]}
-        pool = tables["managed_vessels"] + (tables["market_vessels"] if hired else [])
+        pool = tables["managed_vessels"] + (tables["market_vessels"] if include_market else [])
     vessels = [v for v in pool if vessel_ids is None or v["vessel_id"] in vessel_ids]
     if not vessels:
         raise ValueError("Select at least one vessel.")

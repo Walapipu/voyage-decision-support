@@ -24,7 +24,7 @@ class VoyagesTests(unittest.TestCase):
         self.assertEqual([r["vessel_id"] for r in cc["rows"]][:2], ["MF-02", "MF-01"])
         self.assertEqual(cc["feasible_count"], 7)  # chartered market vessels are candidates for a committed cargo
         self.assertEqual(len(cc["rows"]), 15)
-        self.assertEqual(len(candidates_case("MC-07", 166000, "2026-03")["rows"]), 4)  # owned fleet only for market cargo
+        self.assertEqual(len(candidates_case("MC-07", 166000, "2026-03")["rows"]), 15)  # both fleets can carry market cargo
         best, runner = cc["rows"][0], cc["rows"][1]
         self.assertAlmostEqual(cc["lead"]["usd"], best["voyage_contribution_usd"] - runner["voyage_contribution_usd"])
         self.assertEqual(cc["baltic"]["route"], "C5")

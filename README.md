@@ -39,9 +39,9 @@ Tests mock model replies and do not use API quota. The connection check authenti
 
 ## Scope
 
-The catalog contains 15 vessels and 11 cargoes. Calculations currently cover four managed vessels and three committed cargoes. Python checks quantity, laycan, draft and deadweight, and returns TCE before hire and contribution after hire. Source files are preserved in `data/raw/`; the app can read the same tables from a SQL database instead (see `docs/data_sources.md`). The single supplied validation row is regression tested; MF-02's comparison is derived, not a second official reference.
+The catalog and voyage calculator cover 15 vessels and 11 cargoes. Python checks quantity, laycan, draft and deadweight, and returns TCE before hire and contribution after hire. Source files are preserved in `data/raw/`. The app can read the same tables from a SQL database. The single supplied validation row is regression tested. See [data sources](docs/data_sources.md).
 
-The Overview plan allocates owned and chartered vessels across committed and market cargoes, using the stated market rate assumptions. Recommendation-switch thresholds are not yet modelled. See the assumptions for the 2 November methodology. No live prices replace frozen data.
+The Overview plan allows owned and chartered vessels to carry either cargo type by default. The planner covers as many commitments as possible, then maximises total contribution after hire using the stated market rates. Use the plan editor or Shippy to restrict charters, set vessel rules, pin assignments or swap voyages. Right-click a Plan row or use its actions button. In Ask Shippy, try `impose committed cargo only on MF-02` for one vessel or `restrict all charters to committed cargo only` for the whole charter fleet. The plan, alternatives and unassigned cargo explanations update with session edits. See the [modelling assumptions](docs/assumptions.md).
 
 ## Secrets and deployment
 

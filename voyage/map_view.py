@@ -1,5 +1,6 @@
 """Detailed external basemap with display-only port locations; engine data unchanged."""
 import json
+from base64 import b64encode
 from html import escape
 from functools import lru_cache
 from pathlib import Path
@@ -41,9 +42,21 @@ def _countries():
     return json.loads((ROOT / "static/map_boundaries.geojson").read_text(encoding="utf-8"))
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def _globe_asset(name):
     return Path(__file__).with_name(name).read_text(encoding="utf-8")
+
+
+@lru_cache(maxsize=1)
+def _globe_bundle():
+    # NASA-derived equirectangular raster, downsampled from three-globe's sample map.
+    # https://github.com/vasturiano/three-globe/blob/master/example/img/earth-topology.png
+    # Embed the image so the component also works at a mounted Streamlit base path.
+    elevation = b64encode((ROOT / "static/globe_elevation.png").read_bytes()).decode("ascii")
+    return "\n".join([
+        f'const clayElevationSource = "data:image/png;base64,{elevation}";',
+        *(_globe_asset(name) for name in ("three_globe.vendor.js", "globe_surface.js", "port_globe.js")),
+    ])
 
 
 def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focus_id=None):
@@ -55,11 +68,14 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
     globe = st.components.v2.component(
         "kingfish_port_globe",
         html='''<section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
-          <canvas aria-hidden="true"></canvas><canvas class="routes" aria-hidden="true"></canvas><div class="pins"></div><span class="port-tip" hidden></span>
+          <canvas class="clay-fallback" aria-hidden="true"></canvas>
+          <canvas class="clay-scene" aria-hidden="true"></canvas>
+          <canvas class="routes" aria-hidden="true"></canvas><div class="pins"></div>
+          <div class="port-tip" hidden><strong></strong><span class="port-location"></span><span class="port-detail"></span></div>
           <div class="zoom"><button type="button" aria-label="Zoom out" data-zoom="out">−</button>
           <button type="button" aria-label="Zoom in" data-zoom="in">+</button></div></section>''',
         css=_globe_asset("port_globe.css"),
-        js=_globe_asset("globe_surface.js") + "\n" + _globe_asset("port_globe.js"),
+        js=_globe_bundle(),
     )
     globe(key="port_globe", data={"ports": points, "selected": selected, "countries": _countries(),
                                   "legs": legs, "focusVessel": focus_id},

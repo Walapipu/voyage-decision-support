@@ -110,10 +110,22 @@ def ask(text):
     st.session_state.force_comparison = False
 
 
+def plan_edit_reply(edits):
+    from voyage.plan_session import apply_plan_actions
+    try:
+        result = apply_plan_actions(edits)
+    except ValueError as exc:
+        return f"Plan unchanged. {exc}"
+    return (f'{result["message"]} Overview covers {result["covered"]} of {result["commitments"]} '
+            f'committed cargoes. Portfolio contribution after hire is \\${result["contribution"]:,.0f}.')
+
+
 def shortcut(text):
     """Run a /shortcut on the engine and record it in the conversation. False when text is a normal question."""
     from voyage.commands import run_command
-    result = run_command(text, st.session_state)
+    from voyage.plan_requests import parse_plan_request
+    edit = parse_plan_request(text)
+    result = {"reply": plan_edit_reply([edit])} if edit else run_command(text, st.session_state)
     if result is None:
         return False
     st.session_state.messages.extend([{"role": "user", "content": text},
@@ -188,6 +200,9 @@ def render_chat(controls=None, suggestions=(), compact=False, missing_month=Fals
             with progress, st.spinner("Shipping…"):
                 answer = chat_reply(history + [context, question], force_comparison=st.session_state.get("force_comparison", False))
             if generation == st.session_state.get('chat_generation', 0):
+                edits = answer.pop("plan_edits", [])
+                if edits:
+                    answer["content"] = plan_edit_reply(edits)
                 st.session_state.messages.extend([question, {"role": "assistant", **answer}])
                 selection = selection_from_evidence(answer.get("evidence", []))
                 if selection:

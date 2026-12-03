@@ -1,6 +1,7 @@
 """Scope check -> interpret -> Python tools -> explanation. At most three API calls."""
 
 import json
+import re
 
 from voyage.openrouter import api_request, load_settings
 from voyage.tools import execute_tool, tool_definitions
@@ -20,8 +21,11 @@ When asked to optimise lift, omit lift_tonnes in compare_vessels. Choose contrib
 tce or stress_contribution according to the request. Use the returned ranking.
 The tools price every vessel and cargo. Market vessel hire and market cargo freight are stated
 assumptions derived from the FFA references, so say so when citing them. compare_vessels ranks
-managed vessels; set include_market_vessels when the user asks about chartering in for a committed
-cargo. The recommended plan in context allocates the fleet across committed and market cargoes. The default pricing month is the cargo
+managed vessels by default. Include market vessels when requested for either cargo type.
+Use edit_fleet_plan only when the latest user message explicitly asks you to change the actual plan.
+Questions about alternatives, recommendations, or hypothetical changes are read-only. Clarify ambiguous
+assignments or ambiguous rule scope. Never claim to have changed the plan in an ordinary text reply.
+For requests to edit several assignments together, send all needed edits in one tool call batch. The recommended plan in context allocates the fleet across committed and market cargoes. The default pricing month is the cargo
 laycan opening month. Disclose the month used. The engine uses economical speed
 by default and assumes zero canal cost.
 TCE is daily net voyage cashflow before hire; contribution subtracts voyage hire.
@@ -106,6 +110,15 @@ def chat_reply(history, force_comparison=False):
             output = execute_tool(name, function.get("arguments", ""))
             evidence.append({"tool": name, "result": output})
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(output, allow_nan=False)})
+        edits = [item["result"] for item in evidence if item["tool"] == "edit_fleet_plan"]
+        if edits and not force_comparison:
+            latest = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+            if re.search(r"\b(what if|hypothetically|what would|without (?:changing|applying)|do(?:n.t| not) (?:change|apply))\b", latest, re.I):
+                return {"content": "You can preview this scenario in Overview under Alternatives. Your current plan is unchanged.",
+                        "evidence": [], "notice": None, "model": model, "truncated": False}
+            error = next((item["result"]["error"] for item in evidence if "error" in item["result"]), None)
+            return {"content": error or "", "model": model, "truncated": False, "evidence": [], "notice": None,
+                    "plan_edits": [] if error else [edit["plan_edit"] for edit in edits]}
         has_analysis = any(item["result"].get("rows") for item in evidence)
         if has_analysis:
             messages.append({"role": "system", "content": COMMENTARY_INSTRUCTION})

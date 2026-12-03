@@ -10,7 +10,8 @@ from voyage.market import offer_table, quote_table
 from voyage.dashboard_data import dashboard_case, candidates_case, suggested_lift
 from voyage.voyages_view import voyages_page, apply_suggested_lift, lift_edited, ranking_basis_changed
 from voyage.dashboard import apply_theme, page_heading, comparison_table, result_frame
-from voyage.plan import build_plan, plan_summary
+from voyage.plan import DEFAULT_CONTROLS, build_plan, plan_summary
+from voyage.plan_session import active_controls, apply_plan_action
 from voyage import overview, patch_notes
 from voyage.chat_view import render_chat, start_new_chat
 from voyage.commands import COMMANDS
@@ -384,7 +385,16 @@ with (home if on_overview else content):
             page_heading(page)
         unavailable_message()
     elif on_overview:
-        plan = build_plan(st.session_state.price_period)
+        try:
+            plan = build_plan(st.session_state.price_period, controls=active_controls())
+        except ValueError as exc:
+            if active_controls() == DEFAULT_CONTROLS:
+                raise
+            st.error(f"Saved fleet edits are incompatible with the current data. {exc}")
+            if st.button("Reset plan edits", key="recover_fleet_plan"):
+                apply_plan_action("reset")
+                st.rerun()
+            st.stop()
         focus, chosen = overview.focus_voyage(plan), overview.focus_voyage(plan, default=False)
         st.session_state.plan_context = plan_summary(plan)
         overview.header(plan, pricing_control)

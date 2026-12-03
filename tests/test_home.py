@@ -53,9 +53,8 @@ class PlanTests(unittest.TestCase):
         self.assertTrue({"CC-01", "CC-02", "CC-03"} <= {v["cargo_id"] for v in plan["voyages"]})
         self.assertEqual(len({v["vessel_id"] for v in plan["voyages"]}), len(plan["voyages"]))
         self.assertEqual(len({v["cargo_id"] for v in plan["voyages"]}), len(plan["voyages"]))
+        self.assertTrue(any(not v["owned"] and v["market_cargo"] for v in plan["voyages"]))
         for v in plan["voyages"]:
-            if not v["owned"]:
-                self.assertTrue(v["cargo_id"].startswith("CC"), "market vessels only cover committed cargoes")
             self.assertTrue(v["row"]["feasible"], v["vessel_id"])
             cargo = cargoes[v["cargo_id"]]
             self.assertLessEqual(float(cargo["minimum_quantity_tonnes"]), v["lift"])
@@ -77,8 +76,8 @@ class OverviewTests(unittest.TestCase):
         self.assertFalse(app.exception)
         labels = [e.label for e in app.expander]
         self.assertEqual([label.split()[0] for label in labels if label.startswith("MC-")],
-                         ["MC-03", "MC-04", "MC-06", "MC-08"])
-        self.assertTrue(any("MC-04" in label and "$93,075" in label for label in labels))
+                         ["MC-04", "MC-06"])
+        self.assertTrue(any("MC-04" in label and "$153,423" in label for label in labels))
         self.assertTrue(any("discharge at Mangalore allows 16.20 m" in c.value for c in app.caption))
 
     def test_partial_plan_explains_and_verifies_a_laycan_recovery(self):
@@ -202,6 +201,33 @@ class OverviewTests(unittest.TestCase):
         body = html(app)
         self.assertIn("Next availability", body)
         self.assertIn("Chartered redelivery", body)
+
+    def test_charter_policies_lead_alternatives_and_respect_market_pins(self):
+        from voyage.plan import DEFAULT_CONTROLS, pin_assignment, set_charter_policy
+
+        app = AppTest.from_file(APP).run()
+        period = app.session_state.price_period
+        baseline = build_plan(period)
+        restricted = build_plan(period, controls=set_charter_policy(period, DEFAULT_CONTROLS, "committed"))
+        app.segmented_control(key="plan_view").set_value("Alternatives").run()
+        body = html(app)
+        self.assertLess(body.index("Charter policy</h4>"), body.index("Cost of dropping each pairing"))
+        self.assertIn("Any cargo <small>(active)</small>", body)
+        self.assertIn(f'${restricted["contribution"]:,.0f} after hire.', body)
+        covered = restricted["committed"] - len(restricted["uncovered"])
+        self.assertIn(f'{covered} of {restricted["committed"]} commitments covered', body)
+
+        market = next(row for row in baseline["voyages"] if not row["owned"] and row["market_cargo"])
+        vessel, cargo = market["vessel_id"], market["cargo_id"]
+        app.session_state.fleet_controls = pin_assignment(period, DEFAULT_CONTROLS, vessel, cargo)
+        app.run()
+        app.button(key=f"alt_pick_{vessel}").click().run()
+        body = html(app)
+        self.assertFalse(app.exception)
+        self.assertLess(body.index("Charter policy</h4>"), body.index(f"Other uses of {vessel}"))
+        self.assertLess(body.index("Any cargo <small>(active)</small>"), body.index("Committed only"))
+        self.assertIn(f"{vessel} cannot carry {cargo}. Charter policy allows committed cargoes only.", body)
+        self.assertEqual(app.session_state.fleet_controls.pins, ((vessel, cargo),))
 
     def test_selection_survives_pages_without_selectors(self):
         app = AppTest.from_file(APP).run()

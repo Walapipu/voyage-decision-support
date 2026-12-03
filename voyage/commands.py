@@ -110,7 +110,8 @@ def _compare_vessels(found, state):
     lift = found["lift"] or _nominal(cargo)
     period = found["period"] or state.get("price_period")
     subset = found["vessels"] if len(found["vessels"]) > 1 else None
-    result = compare_vessels(cargo, lift, period, vessel_ids=subset)
+    result = compare_vessels(cargo, lift, period, vessel_ids=subset,
+                             include_market=any(v.startswith("MV-") for v in found["vessels"]))
     if subset:
         result["scope"] = f'{", ".join(found["vessels"])} for one cargo at one lift. Feasible voyages first, then contribution.'
     rows = result["rows"]

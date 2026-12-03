@@ -175,7 +175,7 @@ def laycan_track(case):
 
 
 def requirements_notice():
-    st.html('<div class="gap-note"><b>Analysis coverage</b> · managed vessels for any cargo, plus chartered-in market vessels for committed cargoes. Market hire and freight are stated assumptions. Stress rankings use the stated scenario. Fleet allocation is on the Overview.</div>')
+    st.html('<div class="gap-note"><b>Analysis coverage</b> · managed and chartered-in market vessels for any cargo. Market hire and freight are stated assumptions. Stress rankings use the stated scenario. Fleet allocation is on the Overview.</div>')
 
 
 def result_frame(case):

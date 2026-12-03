@@ -36,15 +36,21 @@ def tool_definitions():
     period = {"type": "string", "enum": sorted({r["period"] for r in tables["bunker_forward_curve"]}),
               "description": "Optional alternate pricing month. The default is the cargo laycan opening month."}
     return [
+        definition("edit_fleet_plan", "Request an explicit edit to the current Overview plan. "
+                   "Pin a vessel to a cargo, swap two vessels' current assignments, release a vessel pin, "
+                   "set a vessel rule, set the global charter policy (any or committed), or reset all edits.",
+                   {"action": {"type": "string", "enum": list(EDIT_FIELDS)}, "vessel_id": vessel,
+                    "other_vessel": vessel, "cargo_id": cargo,
+                    "rule": {"type": "string", "enum": ["any", "committed", "market", "idle"]}}, ["action"]),
         definition("get_dataset_catalog", "List actual dataset vessels, cargoes, quantities and missing inputs.", {}, []),
         definition("calculate_voyage", "Calculate one vessel/cargo voyage in Python, including feasibility, TCE and contribution.",
                    {"vessel_id": vessel, "cargo_id": cargo, "lift_tonnes": LIFT, "period": period},
                    ["vessel_id", "cargo_id", "lift_tonnes"]),
-        definition("compare_vessels", "Rank vessels for one cargo. Managed vessels always; set include_market_vessels to add "
-                   "chartered-in market vessels for a committed cargo. Omit lift only when the user wants to optimise within cargo tolerance.",
+        definition("compare_vessels", "Rank vessels for one cargo. Managed vessels are always included. Set include_market_vessels "
+                   "to add chartered-in market vessels for either cargo type. Omit lift only when the user wants to optimise within cargo tolerance.",
                    {"cargo_id": cargo, "lift_tonnes": LIFT, "period": period,
                     "objective": {"type": "string", "enum": list(OBJECTIVES)},
-                    "include_market_vessels": {"type": "boolean", "description": "Add chartered-in market vessels (committed cargoes only)."}},
+                    "include_market_vessels": {"type": "boolean", "description": "Add chartered-in market vessels to the comparison."}},
                    ["cargo_id"]),
     ]
 
@@ -53,7 +59,19 @@ def _compare(include_market_vessels=False, **args):
     return compare_vessels(include_market=include_market_vessels, **args)
 
 
-HANDLERS = {"get_dataset_catalog": catalog, "calculate_voyage": evaluate_voyage, "compare_vessels": _compare}
+EDIT_FIELDS = {"pin": {"vessel_id", "cargo_id"}, "swap": {"vessel_id", "other_vessel"},
+               "unpin": {"vessel_id"}, "rule": {"vessel_id", "rule"}, "charter_rule": {"rule"}, "reset": set()}
+
+
+def _propose_edit(action, **values):
+    if set(values) != EDIT_FIELDS[action]:
+        raise ValueError(f"Check the vessels, cargo or rule specified for {action}.")
+    if action == "charter_rule" and values["rule"] not in {"committed", "any"}:
+        raise ValueError("The charter policy supports any cargo or committed cargo only.")
+    return {"plan_edit": {"action": action, **values}}
+
+
+HANDLERS = {"edit_fleet_plan": _propose_edit, "get_dataset_catalog": catalog, "calculate_voyage": evaluate_voyage, "compare_vessels": _compare}
 
 
 def execute_tool(name, arguments):

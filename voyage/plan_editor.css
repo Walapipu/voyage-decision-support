@@ -1,0 +1,200 @@
+.st-key-plan_scroll .plan-edit-row {
+  grid-template-columns: 52px 44px minmax(65px, 1fr) 66px 86px minmax(85px, max-content) 27px;
+  gap: 8px;
+}
+.st-key-plan_scroll [class*="st-key-plan_row_"] { isolation: isolate; }
+.plan-edit-control { color: var(--muted); font-size: 11px; line-height: 1.3; }
+.plan-row-actions {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  inline-size: 27px;
+  block-size: 30px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 19px/1 sans-serif;
+  cursor: pointer;
+}
+.st-key-plan_scroll .plan-row-actions:disabled { visibility: hidden; }
+.plan-row-actions:hover { background: var(--raised); color: var(--text); }
+.plan-row-actions:focus-visible, .plan-editor-ui button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.plan-editor-ui button {
+  appearance: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.plan-action-menu, .plan-impose-menu, .plan-edit-dialog {
+  box-sizing: border-box;
+  border: 1px solid var(--linestrong);
+  border-radius: var(--r-md, 8px);
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .23);
+}
+.plan-action-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  inline-size: min(180px, calc(100dvw - 16px));
+  padding: 4px;
+  overflow: visible;
+}
+.plan-impose { position: relative; }
+.plan-impose-menu {
+  position: absolute;
+  inset-inline-start: 100%;
+  inset-block-start: 0;
+  inline-size: min(196px, calc(100dvw - 16px));
+  max-block-size: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 4px;
+}
+.plan-impose-menu.plan-impose-left { inset-inline-start: auto; inset-inline-end: 100%; }
+.plan-action-menu button {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 32px;
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.plan-action-menu button[hidden] { display: none; }
+.plan-action-menu button:hover, .plan-action-menu button[aria-expanded="true"] { background: var(--raised); }
+.plan-action-menu button[aria-current="true"]::after { content: "✓"; color: var(--blue); }
+.plan-action-menu strong {
+  display: block;
+  margin-block-start: 4px;
+  padding: 8px 8px 2px;
+  border-block-start: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+.plan-extra-actions:not(:empty) { margin-block-start: 3px; padding-block-start: 3px; border-block-start: 1px solid var(--line); }
+.plan-edit-dialog {
+  inline-size: min(590px, calc(100dvw - 24px));
+  max-block-size: calc(100dvh - 24px);
+  padding: 18px;
+  overflow: auto;
+}
+.plan-edit-dialog::backdrop { background: rgb(6 15 26 / .55); }
+.plan-edit-dialog header, .plan-edit-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-edit-dialog h2 {
+  margin: 0;
+  padding: 0;
+  font-size: 19px;
+  line-height: 1.25;
+  color: var(--text);
+}
+.plan-edit-dialog p { margin: 5px 0 12px; color: var(--text2); font-size: 13px; line-height: 1.4; }
+.plan-edit-dialog [data-close] {
+  flex: 0 0 auto;
+  inline-size: 30px;
+  block-size: 30px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 23px;
+  line-height: 1;
+}
+.plan-edit-dialog [data-close]:hover { background: var(--raised); }
+.plan-diagram-head, .plan-diagram {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: clamp(34px, 12vw, 90px);
+}
+.plan-diagram-head {
+  padding: 5px 6px;
+  border-block-end: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.plan-diagram-scroll {
+  max-block-size: min(49dvh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block-end: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+.plan-diagram { position: relative; padding: 6px; }
+.plan-diagram canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
+.plan-diagram-vessels, .plan-diagram-cargoes {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-inline-size: 0;
+}
+.plan-diagram button {
+  min-block-size: 42px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.2;
+}
+.plan-diagram button:hover { border-color: var(--linestrong); background: var(--raised); }
+.plan-diagram-cargoes button { cursor: grab; }
+.plan-diagram button[aria-pressed="true"], .plan-diagram button.plan-drop-target {
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.plan-diagram button.plan-blocked-cargo { border-style: dashed; color: var(--muted); }
+.plan-diagram button small {
+  display: block;
+  margin-block-start: 2px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-family: sans-serif;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.plan-edit-dialog footer { padding-block-start: 8px; }
+.plan-edit-dialog .plan-edit-preview { margin: 0 0 9px; overflow-wrap: anywhere; }
+.plan-edit-footer-actions { flex-wrap: wrap; }
+.plan-edit-footer-actions button {
+  padding: 6px 10px;
+  border: 1px solid var(--linestrong);
+  border-radius: 6px;
+  background: var(--field);
+  font-size: 13px;
+}
+.plan-edit-footer-actions button:hover { background: var(--raised); }
+.plan-edit-footer-actions [data-apply]:enabled {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--onblue);
+}
+.plan-edit-footer-actions [data-apply]:disabled { opacity: .55; cursor: default; }
+@media (max-width: 410px) {
+  .plan-impose-menu, .plan-impose-menu.plan-impose-left {
+    position: static;
+    inline-size: auto;
+    max-block-size: 45dvh;
+    margin: 2px 0;
+    box-shadow: none;
+  }
+}

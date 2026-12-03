@@ -1,8 +1,10 @@
 """Overview page: plan, route map, fleet timeline, next availability and the Shippy drawer.
 
 Every figure comes from voyage.plan, which is built from the voyage engine."""
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from html import escape
+from pathlib import Path
 
 import streamlit as st
 from voyage import laycan_display
@@ -10,9 +12,23 @@ from voyage import laycan_display
 from voyage.map_view import _coordinates, _draw, locations
 from voyage.analytics_charts import CHECKS
 from voyage.data import load_tables
-from voyage.plan import TIGHT_SLACK_DAYS, alternatives, plan_voyage, unassigned_cargo, what_if
+from voyage.plan import (TIGHT_SLACK_DAYS, alternatives, build_plan, plan_voyage,
+                         set_charter_policy, unassigned_cargo, what_if, why_not)
+from voyage.plan_session import active_controls, apply_plan_action
 
 STAGE_NAMES = {"ballast": "Ballast", "wait": "Wait", "load": "Load", "laden": "Laden", "discharge": "Discharge"}
+RULE_LABELS = {
+    "any": "Any cargo",
+    "committed": "Committed cargo only",
+    "market": "Market cargo only",
+    "idle": "Keep idle",
+}
+_EDITOR = st.components.v2.component(
+    "overview_plan_editor",
+    js=Path(__file__).with_name("plan_editor.js").read_text(encoding="utf8"),
+    isolate_styles=False,
+)
+_EDITOR_CSS = Path(__file__).with_name("plan_editor.css")
 
 
 def e(value):
@@ -103,7 +119,8 @@ def kpis(plan):
     covered = plan["committed"] - len(plan["uncovered"])
     month = datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "Laycan month"
     count = len(plan["voyages"])
-    coverage = (f'{covered - len(plan["chartered"])} owned\n{len(plan["chartered"])} chartered in' if not plan["uncovered"]
+    chartered_committed = sum(not v["owned"] and not v["market_cargo"] for v in plan["voyages"])
+    coverage = (f'{covered - chartered_committed} owned\n{chartered_committed} chartered in' if not plan["uncovered"]
                 else "Best partial plan\nUncovered: " + ", ".join(plan["uncovered"]))
     slack_value, pairing, slack_tone, slack_tip = "—", "No voyages", "", ""
     if tightest:
@@ -143,6 +160,59 @@ def _status(voyage):
     return "".join(tags)
 
 
+def _plan_action():
+    state = st.session_state
+    payload = state.overview_plan_editor.action
+    if not isinstance(payload, dict):
+        return
+    action = payload.get("action")
+    if action not in {"pin", "swap", "rule", "unpin", "charter_rule", "reset"}:
+        return
+    try:
+        result = apply_plan_action(action, payload.get("vessel_id"), cargo_id=payload.get("cargo_id"),
+                                   other_vessel=payload.get("other_vessel"), rule=payload.get("rule"))
+    except ValueError as exc:
+        state.overview_plan_feedback = (False, str(exc))
+    else:
+        state.overview_plan_feedback = (True, result["message"])
+
+
+def _row_actions(vessel):
+    return (f'<button type="button" class="plan-row-actions" data-plan-actions="{e(vessel)}" '
+            f'aria-label="Actions for {e(vessel)}" aria-expanded="false" disabled>'
+            '<span aria-hidden="true">⋯</span></button>')
+
+
+def _plan_editor(plan, controls, tables):
+    assigned = {row["vessel_id"]: row["cargo_id"] for row in plan["voyages"]}
+    rules = dict(controls.rules)
+    pins = dict(controls.pins)
+    owned = {row["vessel_id"] for row in tables["managed_vessels"]}
+    vessels = list(assigned)
+    vessels.extend(row["vessel_id"] for row in tables["managed_vessels"] + tables["market_vessels"]
+                   if row["vessel_id"] not in assigned)
+    cargoes = list(assigned.values()) + plan["unassigned"]
+    # Replacement supersedes the affected pins, and the current diagram guarantees no
+    # remaining pin conflicts with either leg of a move or swap.
+    rules_only = replace(controls, pins=())
+    blocked = {v: {c: check_names(reasons) for c in cargoes
+                   if (reasons := why_not(v, c, plan["period"], controls=rules_only))}
+               for v in vessels}
+    st.html(_EDITOR_CSS)
+    _EDITOR(
+        key="overview_plan_editor",
+        data={
+            "vessels": [{"id": v, "cargo": assigned.get(v), "owned": v in owned,
+                         "rule": rules.get(v, "any"), "pinned": v in pins} for v in vessels],
+            "unassigned": plan["unassigned"],
+            "rules": RULE_LABELS,
+            "charterRule": controls.charter_rule,
+            "blocked": blocked,
+        },
+        on_action_change=_plan_action,
+    )
+
+
 def plan_table(plan, focus, chosen=None):
     """chosen is the focus the user picked; focus may also be the default first voyage."""
     with st.container(key="plan_panel"):
@@ -158,23 +228,48 @@ def plan_table(plan, focus, chosen=None):
         if view == "Alternatives":
             alternatives_view(plan, chosen, note)
             return
-        note.html('<div class="panel-head plan-note"><small>Select a row to focus the map and timeline</small></div>')
+        controls = active_controls()
+        tables = load_tables()
+        rules, pins = dict(controls.rules), dict(controls.pins)
+        feedback = st.session_state.pop("overview_plan_feedback", None)
+        if feedback:
+            ok, message = feedback
+            note.html(f'<div class="panel-head plan-note" role="{"status" if ok else "alert"}">'
+                      f'<small>{e(message)}</small></div>')
+        else:
+            note.html('<div class="panel-head plan-note"><small>Select a row to focus. Right-click or use ⋯ to edit.</small></div>')
         with st.container(key="plan_scroll"):
-            st.html('<div class="plan-grid plan-head"><span>Vessel</span><span>Cargo</span><span>Route</span>'
-                    '<span class="num">TCE /day</span><span class="num">Contribution</span><span class="num">Status</span></div>')
+            st.html('<div class="plan-grid plan-head plan-edit-row"><span>Vessel</span><span>Cargo</span><span>Route</span>'
+                    '<span class="num">TCE /day</span><span class="num">Contribution</span><span class="num">Status</span>'
+                    '<span aria-hidden="true"></span></div>')
             for v in plan["voyages"]:
+                vessel = v["vessel_id"]
                 picked = focus is not None and focus["vessel_id"] == v["vessel_id"]
-                with st.container(key=f"plan_row_{v['vessel_id']}"):
-                    st.html(f'<div class="plan-grid plan-row{" picked" if picked else ""}">'
+                applied = "Assignment pinned" if vessel in pins else RULE_LABELS.get(rules.get(vessel))
+                control = f'<small class="plan-edit-control">{e(applied)}</small>' if applied else ""
+                with st.container(key=f"plan_row_{vessel}"):
+                    st.html(f'<div class="plan-grid plan-row{" picked" if picked else ""} plan-edit-row" data-plan-vessel="{e(vessel)}">'
                             f'<span class="cell"><b>{e(v["vessel_id"])}</b>{"" if v["owned"] else "<small>Hired</small>"}</span>'
                             f'<span class="cell"><span class="code">{e(v["cargo_id"])}</span>{"<small>Spot</small>" if v["market_cargo"] else ""}</span>'
                             f'<span class="route">{e(v["route"])}<small>{v["lift"]:,.0f} t</small></span>'
                             f'<span class="num">${v["tce"]:,.0f}</span><span class="num">${v["contribution"]:,.0f}</span>'
-                            f'<span class="status">{_status(v)}</span></div>')
+                            f'<span class="status">{_status(v)}{control}</span>{_row_actions(vessel)}</div>')
                     st.button(f'{"Clear" if chosen and chosen is v else "Focus"} {v["vessel_id"]} → {v["cargo_id"]}', key=f"plan_pick_{v['vessel_id']}",
                               on_click=focus_row, args=(v["vessel_id"], v["cargo_id"], v["lift"]))
             if not plan["voyages"]:
                 st.caption("No feasible voyage at this pricing month")
+            assigned = {v["vessel_id"] for v in plan["voyages"]}
+            idle = ((row["vessel_id"], label) for label, rows in
+                    (("Owned", tables["managed_vessels"]), ("Market", tables["market_vessels"]))
+                    for row in rows if row["vessel_id"] not in assigned
+                    and (label == "Owned" or row["vessel_id"] in rules or row["vessel_id"] in pins))
+            for vessel, label in idle:
+                status = "Pinned idle" if vessel in pins else RULE_LABELS.get(rules.get(vessel), "Unassigned")
+                st.html(f'<div class="plan-grid plan-row plan-edit-row" data-plan-vessel="{e(vessel)}">'
+                        f'<span class="cell"><b>{e(vessel)}</b><small>{label}</small></span><span>—</span>'
+                        f'<span class="route">{e(status)}</span><span></span><span></span>'
+                        f'<span class="status"></span>{_row_actions(vessel)}</div>')
+            _plan_editor(plan, controls, tables)
 
 
 def route_map(plan, focus, ports):
@@ -296,7 +391,7 @@ def unassigned_view(plan):
             st.caption("Every cargo has an assigned vessel.")
         for cargo in sorted(plan["unassigned"], key=lambda c: c not in plan["uncovered"]):
             committed = cargo in plan["uncovered"]
-            evidence = unassigned_cargo(plan["period"], cargo)
+            evidence = unassigned_cargo(plan["period"], cargo, controls=active_controls())
             best = evidence["best"]
             label = "Uncovered commitment" if committed else "Market cargo"
             if best:
@@ -309,7 +404,7 @@ def unassigned_view(plan):
                 else:
                     reason = f"Taking it costs the fleet ${-delta:,.0f} at the same coverage"
             else:
-                reason = "No feasible vessel at the minimum lift"
+                reason = "No eligible vessel at the minimum lift"
             with st.expander(f"{cargo} ({label}) — {reason}", expanded=committed):
                 if best:
                     row = best["row"]
@@ -319,8 +414,7 @@ def unassigned_view(plan):
                     if dropped:
                         st.write("Cargoes displaced: " + ", ".join(dropped) + ".")
                 else:
-                    pool = "managed and market vessels" if committed else "managed vessels"
-                    st.write(f"All {len(evidence['rejected'])} {pool} were checked at the contract minimum of "
+                    st.write(f"All {len(evidence['rejected'])} managed and market vessels were checked at the contract minimum of "
                              f"{evidence['minimum']:,.0f} t. No smaller lift is permitted.")
                 if committed:
                     recovery = evidence["recovery"]
@@ -351,20 +445,15 @@ def _option(label, result):
 def _focused_options(plan, focus):
     """Every other use of the focused vessel and every other vessel for its cargo, each re-planned in full."""
     tables, period = load_tables(), plan["period"]
-    committed = {c["cargo_id"] for c in tables["committed_cargoes"]}
+    controls = active_controls()
     cargoes = [c["cargo_id"] for c in tables["committed_cargoes"] + tables["market_cargoes"]]
-    vessels = [v["vessel_id"] for v in tables["managed_vessels"]]
-    if focus["cargo_id"] in committed:
-        vessels += [v["vessel_id"] for v in tables["market_vessels"]]
-    if not focus["owned"]:
-        cargoes = [c for c in cargoes if c in committed]
+    vessels = [v["vessel_id"] for v in tables["managed_vessels"] + tables["market_vessels"]]
 
     def ranked(pairs):
-        results = [(label, what_if(period, v, c)) for label, v, c in pairs]
-        shown = sorted((r for r in results if r[1]["feasible"]), key=lambda r: (-r[1]["covered"], -r[1]["delta"]))[:5]
+        results = [(label, what_if(period, v, c, controls=controls)) for label, v, c in pairs]
+        shown = sorted((r for r in results if r[1]["feasible"]), key=lambda r: (-r[1]["covered"], -r[1]["delta"]))
         failed = [r for r in results if not r[1]["feasible"]]
-        more = f'<li class="off note"><span>{len(failed)} more fail a check</span></li>' if failed else ""
-        return "".join(_option(*r) for r in shown) + more
+        return "".join(_option(*r) for r in shown + failed)
 
     uses = ranked([(f'→ {c}', focus["vessel_id"], c) for c in cargoes if c != focus["cargo_id"]])
     carriers = ranked([(v, v, focus["cargo_id"]) for v in vessels if v != focus["vessel_id"]])
@@ -373,6 +462,9 @@ def _focused_options(plan, focus):
 
 
 def _worth_row(w):
+    if w.get("locked"):
+        return (f'<li><b>{e(w["vessel_id"])} → {e(w["cargo_id"])}</b>'
+                f'<span>Assignment pinned</span><em>—</em></li>')
     if w["given_up"] is None:
         return (f'<li><b>{e(w["vessel_id"])} → {e(w["cargo_id"])}</b>'
                 f'<span>Dropping this pairing reduces commitment coverage</span><em>—</em></li>')
@@ -393,31 +485,59 @@ def _swap_row(s):
 FOOT = '<p class="foot">Changes are measured against the displayed plan. Commitment coverage takes priority over contribution.</p>'
 
 
+def _charter_options(plan, controls):
+    rows = []
+    for rule, label in (("any", "Any cargo"), ("committed", "Committed only")):
+        active = ' <small>(active)</small>' if rule == controls.charter_rule else ""
+        heading = f'<b>{label}{active}</b>'
+        try:
+            scenario_controls = set_charter_policy(plan["period"], controls, rule)
+        except ValueError as exc:
+            rows.append((2, f'<li class="off">{heading}<span>{e(exc)}</span><em>—</em></li>'))
+            continue
+        scenario = build_plan(plan["period"], controls=scenario_controls)
+        covered = scenario["committed"] - len(scenario["uncovered"])
+        total = scenario["contribution"]
+        delta = total - plan["contribution"]
+        coverage = f'{covered} of {scenario["committed"]} commitments covered'
+        if scenario["uncovered"]:
+            coverage += f'. Uncovered {", ".join(scenario["uncovered"])}'
+        detail = f'{coverage}. ${total:,.0f} after hire.'
+        tone = ' class="bad"' if delta < -0.5 else ""
+        rows.append((bool(scenario["uncovered"]), f'<li>{heading}<span>{e(detail)}</span>'
+                     f'<em{tone}>{e(signed(delta))}</em></li>'))
+    return ('<h4 class="first">Charter policy</h4><ol class="alts">'
+            + "".join(row for _, row in sorted(rows, key=lambda pair: pair[0])) + "</ol>")
+
+
 def alternatives_view(plan, focus, note):
-    """The plan's alternatives: what each pairing is worth and owned-vessel swaps, or every
+    """The plan's alternatives: what each pairing is worth and vessel swaps, or every
     other use of a focused vessel and every other vessel for its cargo."""
+    controls = active_controls()
+    charter_options = _charter_options(plan, controls)
     if focus:
         with note:
             st.button("Back to whole plan", key="alt_clear",
                       icon=":material/close:", type="tertiary",
                       on_click=focus_row, args=(focus["vessel_id"], focus["cargo_id"], focus["lift"]))
         with st.container(key="alt_scroll"):
-            st.html(f'<div class="avail alts-view">{_focused_options(plan, focus)}{FOOT}</div>')
+            st.html(f'<div class="avail alts-view">{charter_options}{_focused_options(plan, focus)}{FOOT}</div>')
         return
     note.html('<div class="panel-head plan-note"><small>Select a pairing to see every other option</small></div>')
-    alts = alternatives(plan["period"])
+    alts = alternatives(plan["period"], controls=controls)
     with st.container(key="alt_scroll"):
-        st.html('<div class="avail alts-view"><h4 class="first">Cost of dropping each pairing</h4></div>')
+        st.html(f'<div class="avail alts-view">{charter_options}<h4>Cost of dropping each pairing</h4></div>')
         lifts = {v["vessel_id"]: v["lift"] for v in plan["voyages"]}
         for w in alts["worth"]:
             with st.container(key=f"plan_row_alt_{w['vessel_id']}"):
                 st.html(f'<div class="avail alts-view"><ol class="alts">{_worth_row(w)}</ol></div>')
                 st.button(f'Focus {w["vessel_id"]} → {w["cargo_id"]}', key=f"alt_pick_{w['vessel_id']}",
                           on_click=focus_row, args=(w["vessel_id"], w["cargo_id"], lifts[w["vessel_id"]]))
-        swaps = "".join(_swap_row(s) for s in alts["swaps"]) or \
-            '<li class="off note"><span>Fewer than two owned voyages</span></li>'
+        ranked = sorted(alts["swaps"], key=lambda s: (not s["feasible"], -s.get("delta", 0)))
+        swaps = "".join(_swap_row(s) for s in ranked) or \
+            '<li class="off note"><span>Fewer than two planned voyages</span></li>'
         idle = f'<p>Idle owned vessels: {e(", ".join(alts["idle"]))}</p>' if alts["idle"] else ""
-        st.html(f'<div class="avail alts-view"><h4>Swap two owned vessels</h4><ol class="alts">{swaps}</ol>{idle}{FOOT}</div>')
+        st.html(f'<div class="avail alts-view"><h4>Swap assigned cargoes</h4><ol class="alts">{swaps}</ol>{idle}{FOOT}</div>')
 
 
 def next_availability(plan):
