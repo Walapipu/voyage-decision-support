@@ -49,7 +49,7 @@ def _globe_asset(name):
 
 @lru_cache(maxsize=1)
 def _globe_bundle():
-    # NASA-derived equirectangular raster, downsampled from three-globe's sample map.
+    # NASA-derived equirectangular raster, from three-globe's native 2048 × 1024 sample map.
     # https://github.com/vasturiano/three-globe/blob/master/example/img/earth-topology.png
     # Embed the image so the component also works at a mounted Streamlit base path.
     elevation = b64encode((ROOT / "static/globe_elevation.png").read_bytes()).decode("ascii")
@@ -59,30 +59,57 @@ def _globe_bundle():
     ])
 
 
-def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focus_id=None):
+def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focus_id=None, guide=(),
+                       cargo_ports=(), focus_port=None, on_back=None):
     where = locations()
     points = [{"code": p["port_code"], "name": p["port_name"], "country": p["country"],
-               "position": _coordinates(p["port_code"], where),
+               "position": _coordinates(p["port_code"], where), "hasCargo": p["port_code"] in cargo_ports,
                "detail": ", ".join(details.get(p["port_code"], ())) if details else ""}
               for p in ports if p["port_code"] in where]
+    help_trigger = help_dialog = ""
+    if guide:
+        items = "".join(f"<div><dt>{escape(label)}</dt><dd>{escape(text)}</dd></div>" for label, text in guide)
+        help_trigger = '''<button class="globe-help-trigger" type="button" aria-label="How to use Voyages"
+            title="How to use Voyages" aria-haspopup="dialog" aria-controls="voyage-globe-help">?</button>'''
+        help_dialog = f'''<dialog class="globe-help-dialog" id="voyage-globe-help" aria-labelledby="voyage-globe-help-title">
+            <h2 id="voyage-globe-help-title">How to use Voyages</h2><dl>{items}</dl>
+            <form method="dialog"><button autofocus>Close</button></form>
+          </dialog>'''
     globe = st.components.v2.component(
         "kingfish_port_globe",
-        html='''<section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
+        html=f'''<div class="globe-frame"><section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
+          <div class="globe-toolbar" data-globe-control>
+            <button type="button" data-globe-back aria-label="Back to globe" title="Back to globe" hidden>
+              {_control_icon("M19 12H5m7 7-7-7 7-7")}
+            </button>{help_trigger}
+          </div>
+          <button class="globe-port-step" type="button" data-globe-control data-port-step="-1"
+            aria-label="Previous port" title="Previous port">{_control_icon("m15 18-6-6 6-6")}</button>
+          <button class="globe-port-step" type="button" data-globe-control data-port-step="1"
+            aria-label="Next port" title="Next port">{_control_icon("m9 18 6-6-6-6")}</button>
+          <div class="zoom" data-globe-control>
+            <button type="button" aria-label="Zoom out" title="Zoom out" data-zoom="out">{_control_icon("M5 12h14")}</button>
+            <button type="button" aria-label="Zoom in" title="Zoom in" data-zoom="in">{_control_icon("M5 12h14M12 5v14")}</button>
+          </div>
           <canvas class="clay-fallback" aria-hidden="true"></canvas>
           <canvas class="clay-scene" aria-hidden="true"></canvas>
           <canvas class="routes" aria-hidden="true"></canvas><div class="pins"></div>
           <div class="port-tip" hidden><strong></strong><span class="port-location"></span><span class="port-detail"></span></div>
-          <div class="zoom"><button type="button" aria-label="Zoom out" data-zoom="out">−</button>
-          <button type="button" aria-label="Zoom in" data-zoom="in">+</button></div></section>''',
+        </section>{help_dialog}</div>''',
         css=_globe_asset("port_globe.css"),
         js=_globe_bundle(),
     )
     globe(key="port_globe", data={"ports": points, "selected": selected, "countries": _countries(),
-                                  "legs": legs, "focusVessel": focus_id},
-          on_port_change=on_select, width="stretch")
+                                  "legs": legs, "focusVessel": focus_id, "focusPort": focus_port},
+          on_port_change=on_select, on_back_change=on_back, width="stretch")
 
 
-def render_candidate_map(cargo, rows, focus_id, ports, vessels, on_select):
+def _control_icon(path):
+    return (f'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            f'stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>')
+
+
+def render_candidate_map(cargo, rows, focus_id, ports, vessels, on_select, **globe_options):
     """Draw the ranked candidates' ballast and laden connections on the search globe."""
     where = locations()
     load, discharge = cargo["load_port"], cargo["discharge_port"]
@@ -97,10 +124,11 @@ def render_candidate_map(cargo, rows, focus_id, ports, vessels, on_select):
         kind = "ballast" if vessel_id == focus_id else "other" if row["feasible"] else "late"
         details.setdefault(origin, []).append(f'{vessel_id} at {vessel["economical_ballast_speed_knots"]} kn')
         legs.append({"from": _coordinates(origin, where), "to": load_pos, "kind": kind})
-    render_port_globe(ports.values(), load, on_select, legs=legs, details=details, focus_id=focus_id)
+    render_port_globe(ports.values(), load, on_select, legs=legs, details=details, focus_id=focus_id, **globe_options)
     labels = {"ballast": f"Ballast ({focus_id})", "laden": "Laden", "other": "Other feasible", "late": "Infeasible"}
     present = {leg["kind"] for leg in legs}
     items = "".join(f'<span><i class="{kind}"></i>{escape(label)}</span>'
                     for kind, label in labels.items() if kind in present)
-    st.html(f'<div class="globe-route-legend" aria-label="Map legend">{items}'
+    variant = " port-closeup" if globe_options.get("focus_port") else ""
+    st.html(f'<div class="globe-route-legend{variant}" aria-label="Map legend">{items}'
             '<small>Illustrative routes</small></div>')

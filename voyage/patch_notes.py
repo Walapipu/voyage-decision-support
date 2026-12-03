@@ -16,6 +16,15 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.49", "2026-12-03 18:04", "Port close-ups on the Voyages globe", "", [
+        ("VOYAGES", [("Explore ports", [
+            "Select a port for an angled close-up of the coastline. Nearby terrain gains finer relief as the camera approaches, and the laden route glows pink in the close-up",
+            "The side chevrons move between ports. Back to globe returns to the opening map. Dragging or scrolling near a port gently draws it toward the centre",
+            "Teal beacons mark ports with open loading cargoes. Gray beacons mark the other ports. The sky is navy",
+        ]), ("Map controls", [
+            "Open How to use with the question mark at the upper left. The taller opening map moves Find a voyage lower, and the zoom icons are centred in their buttons",
+        ])]),
+    ]),
     ("1.48", "2026-12-03 17:38", "Edit the fleet plan and explore ports in relief", "", [
         ("OVERVIEW", [("Fleet plan", [
             "Charters can carry both committed and market cargoes by default. The planner covers as many commitments as possible before maximising contribution after hire",

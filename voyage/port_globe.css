@@ -7,7 +7,7 @@
     padding: 0;
     height: var(--route-globe-height, clamp(200px, 32dvh, 340px));
     overflow: hidden;
-    background: radial-gradient(ellipse at 39% 15%, #eee8e2, #dcd5ce 70%, #cfc5bc);
+    background: #071B2B;
     touch-action: none;
     user-select: none;
     cursor: grab;
@@ -19,6 +19,7 @@
 .clay-scene, .has-webgl .clay-fallback { visibility: hidden; }
 .has-webgl .clay-scene { visibility: visible; }
 .pin {
+    --pin-color: #7b8388;
     position: absolute;
     transform: translate(-50%, -50%);
     margin: 0;
@@ -30,12 +31,13 @@
     background: transparent;
     cursor: pointer;
 }
+.pin[data-has-cargo="true"] { --pin-color: #167D8D; }
 .pin::before, .pin::after { content: ""; position: absolute; pointer-events: none; }
 .pin::before {
     inset: 6px;
-    border: 1px solid #77442f;
+    border: 1px solid color-mix(in srgb, var(--pin-color) 76%, black);
     border-radius: 50%;
-    background: #ac7453;
+    background: var(--pin-color);
     box-shadow: 0 0 0 1.5px #f4e9de, 1px 2px 3px #3a27135e;
 }
 .pin::after {
@@ -43,7 +45,7 @@
     top: calc(50% - 1px);
     width: max(2px, calc(8px * var(--beacon-tilt, 0)));
     height: 2px;
-    background: #75442e;
+    background: var(--pin-color);
     border-radius: 2px;
     transform: rotate(calc(-1 * var(--beacon-angle, 0rad)));
     transform-origin: 1px center;
@@ -54,20 +56,20 @@
     animation: clay-idle-pulse 3s ease-in-out var(--idle-delay, 0s) infinite;
 }
 .pin.is-hot, .pin[aria-pressed=true], .pin:focus-visible { z-index: 2; }
-.pin[aria-pressed=true]::before { box-shadow: 0 0 0 2px #f4e9de, 0 0 0 4px #a15c3c; }
+.pin[aria-pressed=true]::before { box-shadow: 0 0 0 2px #f4e9de, 0 0 0 4px var(--pin-color); }
 .pin[aria-pressed=true]:not(.is-hot)::before { animation: clay-selected-pulse 3s ease-in-out infinite; }
 .has-webgl .pin::before, .has-webgl .pin::after { display: none; }
 @keyframes clay-pulse {
-    from { box-shadow: 0 0 0 1px #f4e9de, 0 0 0 3px #a15c3cc9; }
-    to { box-shadow: 0 0 0 1px #f4e9de, 0 0 0 8px #a15c3c00; }
+    from { box-shadow: 0 0 0 1px #f4e9de, 0 0 0 3px color-mix(in srgb, var(--pin-color) 80%, transparent); }
+    to { box-shadow: 0 0 0 1px #f4e9de, 0 0 0 8px transparent; }
 }
 @keyframes clay-idle-pulse {
     0%, 100% { box-shadow: 0 0 0 1.5px #f4e9de, 1px 2px 3px #3a27135e; }
     50% { box-shadow: 0 0 0 2.5px #f4e9debb, 1px 2px 3px #3a27135e; }
 }
 @keyframes clay-selected-pulse {
-    0%, 100% { box-shadow: 0 0 0 2px #f4e9de, 0 0 0 3px #a15c3c; }
-    50% { box-shadow: 0 0 0 2px #f4e9de, 0 0 0 4px #a15c3cbe; }
+    0%, 100% { box-shadow: 0 0 0 2px #f4e9de, 0 0 0 3px var(--pin-color); }
+    50% { box-shadow: 0 0 0 2px #f4e9de, 0 0 0 4px color-mix(in srgb, var(--pin-color) 75%, transparent); }
 }
 .pulse-paused .pin::before { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) { .pin::before { animation: none !important; } }
@@ -92,18 +94,89 @@
 .port-tip strong { font-size: .83rem; }
 .port-location { color: #664c3d; }
 .port-detail { padding-top: 3px; }
-.zoom { position: absolute; right: 8px; bottom: 8px; z-index: 4; display: flex; gap: 4px; }
-.zoom button {
-    width: 32px;
-    height: 32px;
+.globe-toolbar, .zoom {
+    position: absolute;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.globe-toolbar { top: 12px; left: 12px; }
+.zoom { right: 12px; bottom: 12px; }
+.globe-toolbar button, .globe-port-step, .zoom button {
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    min-height: 0;
+    margin: 0;
     padding: 0;
-    border: 1px solid #a48b7b;
-    border-radius: 6px;
-    color: #543b2c;
-    background: #f6efe7;
-    font: 20px/1 system-ui, sans-serif;
+    appearance: none;
+    border: 1px solid #e4e9e86b;
+    border-radius: 7px;
+    color: #f8faf9;
+    background: #071b2bd9;
+    font: 600 17px/1 system-ui, sans-serif;
     cursor: pointer;
 }
+.globe-toolbar svg, .globe-port-step svg, .zoom svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+.globe-toolbar button:hover, .zoom button:hover, .globe-port-step:hover { background: #16435b; }
+.globe-port-step {
+    position: absolute;
+    z-index: 4;
+    top: 50%;
+    transform: translateY(-50%);
+    border-radius: 50%;
+}
+.globe-port-step[data-port-step="-1"] { left: 12px; }
+.globe-port-step[data-port-step="1"] { right: 12px; }
+.globe-port-step:disabled { visibility: hidden; }
+.port-detail { white-space: pre-line; }
 .port-globe:focus-visible { outline: 2px solid #734a33; outline-offset: -3px; }
-.port-globe button:focus-visible { outline: 2px solid #734a33; outline-offset: 1px; }
+.port-globe button:focus-visible { outline: 2px solid white; outline-offset: 2px; box-shadow: 0 0 0 4px #071b2b; }
 .port-globe [hidden] { display: none !important; }
+
+.globe-frame { position: relative; }
+.port-globe .globe-toolbar .globe-help-trigger {
+    font: 600 16px/1 system-ui, sans-serif;
+}
+.globe-help-dialog {
+    box-sizing: border-box;
+    width: min(460px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: 16px;
+    overflow: auto;
+    border: 1px solid var(--linestrong, #a48b7b);
+    border-radius: var(--r-lg, 12px);
+    color: var(--text, #392c25);
+    background: var(--panel, #f6efe7);
+    font: 13px/1.5 system-ui, sans-serif;
+}
+.globe-help-dialog::backdrop { background: rgb(5 7 10 / 55%); }
+.globe-help-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+.globe-help-dialog dl { margin: 0 0 12px; }
+.globe-help-dialog dl > div {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: 8px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--line, #d1c5bb);
+}
+.globe-help-dialog dt { font-weight: 600; }
+.globe-help-dialog dd { margin: 0; color: var(--text2, #543b2c); }
+.globe-help-dialog form { text-align: right; }
+.globe-help-dialog button {
+    padding: 6px 12px;
+    border: 1px solid var(--linestrong, #a48b7b);
+    border-radius: var(--r-md, 6px);
+    color: inherit;
+    background: var(--field, #eee8e2);
+    font: inherit;
+    cursor: pointer;
+}
+.globe-help-dialog button:focus-visible { outline: 2px solid var(--blue, #734a33); outline-offset: 2px; }

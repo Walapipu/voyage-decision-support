@@ -1,4 +1,6 @@
 let clayThree;
+let clayTerrainCache;
+const clayCountryKeys = new WeakMap();
 
 function clayCanvas(width, height) {
     const canvas = document.createElement("canvas");
@@ -7,15 +9,8 @@ function clayCanvas(width, height) {
     return canvas;
 }
 
-function clayTerrain(countries, elevation) {
-    const width = 1024, height = width / 2;
+function clayLandMask(countries, width, height) {
     const mask = clayCanvas(width, height).getContext("2d");
-    const color = clayCanvas(width, height);
-    const bump = clayCanvas(width, height);
-    const colorContext = color.getContext("2d");
-    const bumpContext = bump.getContext("2d");
-    const pigment = colorContext.createImageData(width, height);
-    const relief = bumpContext.createImageData(width, height);
     const scale = width / 360;
     mask.fillStyle = "white";
     for (const {geometry} of countries.features) {
@@ -33,7 +28,53 @@ function clayTerrain(countries, elevation) {
             mask.fill("evenodd");
         }
     }
-    const land = mask.getImageData(0, 0, width, height).data;
+    return mask.getImageData(0, 0, width, height).data;
+}
+
+function clayElevationPixels(image, width, height) {
+    const reader = clayCanvas(width, height).getContext("2d");
+    try {
+        reader.drawImage(image, 0, 0, width, height);
+        return reader.getImageData(0, 0, width, height).data;
+    } catch {
+        // An externally hosted image can load without permission to read its pixels.
+        return null;
+    }
+}
+
+function clayDisplacementSample(values, width, height, u, v) {
+    const x = u * width - .5, y = v * height - .5;
+    const left = Math.floor(x), top = Math.floor(y);
+    const fx = x - left, fy = y - top;
+    const firstRow = Math.max(0, Math.min(height - 1, top)) * width;
+    const secondRow = Math.max(0, Math.min(height - 1, top + 1)) * width;
+    const firstColumn = left & (width - 1), secondColumn = (left + 1) & (width - 1);
+    const a = values[firstRow + firstColumn], b = values[firstRow + secondColumn];
+    const c = values[secondRow + firstColumn], d = values[secondRow + secondColumn];
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+}
+
+function clayTerrain(countries, elevation) {
+    let countryKey = clayCountryKeys.get(countries);
+    if (countryKey === undefined) {
+        countryKey = JSON.stringify(countries.features);
+        clayCountryKeys.set(countries, countryKey);
+    }
+    if (countryKey !== clayTerrainCache?.countryKey) {
+        clayTerrainCache = {countryKey, textures: new Map()};
+    }
+    const elevationKey = elevation?.src ?? "";
+    const cached = clayTerrainCache.textures.get(elevationKey);
+    if (cached) return cached;
+    const width = 1024, height = width / 2;
+    const color = clayCanvas(width, height);
+    const bump = clayCanvas(width, height);
+    const colorContext = color.getContext("2d");
+    const bumpContext = bump.getContext("2d");
+    const pigment = colorContext.createImageData(width, height);
+    const relief = bumpContext.createImageData(width, height);
+    const scale = width / 360;
+    const land = clayLandMask(countries, width, height);
     const raised = new Float32Array(width * height);
     const terrain = new Float32Array(width * height);
     const mountains = [
@@ -42,45 +83,69 @@ function clayTerrain(countries, elevation) {
         [-112, 44, 12, 17], [-132, 58, 17, 10], [-78, -10, 6, 17],
         [-70, -33, 5, 18], [-41, 72, 15, 13], [15, -81, 60, 8],
     ];
-    let heights;
-    if (elevation) {
-        const reader = clayCanvas(width, height).getContext("2d");
-        try {
-            reader.drawImage(elevation, 0, 0, width, height);
-            heights = reader.getImageData(0, 0, width, height).data;
-        } catch {
-            // Cross-origin images can load without permission to read their pixels.
+    const heights = elevation && clayElevationPixels(elevation, width, height);
+    const detailWidth = width * 2, detailHeight = height * 2;
+    let detailedHeights;
+    if (heights && elevation.naturalWidth >= detailWidth && elevation.naturalHeight >= detailHeight) {
+        const detail = clayElevationPixels(elevation, detailWidth, detailHeight);
+        if (detail) {
+            // Preserve sea-level coastal land using the geographic mask, including
+            // where the grayscale DEM has identical values on both sides of the shore.
+            const coast = clayLandMask(countries, detailWidth, detailHeight);
+            const profile = Float32Array.from({length: 256}, (_, value) =>
+                (.007 + .091 * (value / 255) ** .94) * 65535 / 255);
+            detailedHeights = new Uint16Array(detailWidth * detailHeight);
+            for (let i = 0; i < detailedHeights.length; i++) {
+                detailedHeights[i] = profile[detail[i * 4]] * coast[i * 4 + 3];
+            }
         }
     }
+    const longitudes = Array.from({length: width}, (_, x) => ((x + .5) / scale - 180) * Math.PI / 180);
+    const cosLon = longitudes.map(lon => Math.cos(lon));
+    const sinLon = longitudes.map(lon => Math.sin(lon));
     let random = 7919;
     for (let y = 0; y < height; y++) {
-        const lat = 90 - y / scale;
+        const lat = 90 - (y + .5) / scale;
+        const latitude = lat * Math.PI / 180;
+        const horizontal = Math.cos(latitude);
+        const vertical = Math.sin(latitude);
         for (let x = 0; x < width; x++) {
             const pixel = y * width + x, index = pixel * 4;
             const amount = land[index + 3] / 255;
-            const lon = x / scale - 180;
-            const low = (Math.sin(x * .086 + Math.sin(y * .12)) * Math.cos(y * .11) + 1) / 2;
-            let ridge = 0;
+            const lon = (x + .5) / scale - 180;
+            const east = cosLon[x] * horizontal;
+            const west = sinLon[x] * horizontal;
+            const low = clayNoise(east * 34, west * 34, vertical * 34);
+            let mountain = 0;
             if (amount && !heights) {
                 for (const [cx, cy, sx, sy] of mountains) {
                     const dx = (lon - cx) / sx, dy = (lat - cy) / sy;
                     if (Math.abs(dx) < 2 && Math.abs(dy) < 2) {
-                        ridge = Math.max(ridge, Math.exp(-2 * (dx * dx + dy * dy)));
+                        mountain = Math.max(mountain, Math.exp(-2 * (dx * dx + dy * dy)));
                     }
                 }
             }
-            const elevation = heights ? heights[index] / 255 : low * .08 + ridge * (.35 + .65 * low);
-            raised[pixel] = amount * (.013 + .045 * elevation);
+            const elevation = heights ? heights[index] / 255 : low * .07 + mountain * (.3 + .7 * low);
+            let folded = 0, displacement = 0;
+            if (amount) {
+                const warp = clayNoise(east * 13, west * 13, vertical * 13);
+                folded = 1 - Math.abs(2 * clayNoise(east * 105 + warp * 3, west * 105, vertical * 105) - 1);
+                const erosion = clayNoise(east * 208, west * 208 + warp * 4, vertical * 208);
+                const ridges = (folded ** 2.3 * .65 + erosion * .35) * Math.sqrt(elevation);
+                const baseHeight = amount * (.007 + .091 * elevation ** .94);
+                const ridgeHeight = amount * .021 * ridges;
+                displacement = baseHeight + ridgeHeight;
+                raised[pixel] = detailedHeights ? ridgeHeight : displacement;
+            }
             random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
             const grit = random / 4294967296 - .5;
-            const grain = (low - .5) * 2 + grit * 7;
-            const tone = grain + amount * (elevation * 5 - 1);
-            pigment.data[index] = 214 + 18 * amount + tone;
-            pigment.data[index + 1] = 206 + 18 * amount + tone;
-            pigment.data[index + 2] = 198 + 18 * amount + tone;
+            const tone = (low - .5) * 4 + grit * 6 + amount * (elevation * 14 + folded * 3 - 1);
+            pigment.data[index] = 188 + 40 * amount + tone;
+            pigment.data[index + 1] = 180 + 37 * amount + tone;
+            pigment.data[index + 2] = 169 + 31 * amount + tone;
             pigment.data[index + 3] = 255;
-            terrain[pixel] = raised[pixel] + grit * .0015;
-            const depth = 28 + Math.min(1, terrain[pixel] * 14) * 205;
+            terrain[pixel] = displacement + grit * (.00035 + amount * .002);
+            const depth = 53 + Math.min(.68, terrain[pixel] * 5.5) * 178 + (low - .5) * 6 + grit * (3 + amount * 14);
             relief.data[index] = depth;
             relief.data[index + 1] = depth;
             relief.data[index + 2] = depth;
@@ -90,23 +155,71 @@ function clayTerrain(countries, elevation) {
     colorContext.putImageData(pigment, 0, 0);
     bumpContext.putImageData(relief, 0, 0);
 
+    function indexAt(x, y) {
+        return Math.max(0, Math.min(height - 1, y)) * width + (x & (width - 1));
+    }
+
     function pixelAt(u, v) {
-        const x = (Math.floor(u * width) % width + width) % width;
-        const y = Math.max(0, Math.min(height - 1, Math.floor(v * height)));
-        return y * width + x;
+        return indexAt(Math.floor(u * width), Math.floor(v * height));
     }
 
     function radiusAt(u, v) {
-        const x = u * width - .5, y = v * height - .5;
-        const left = Math.floor(x), top = Math.floor(y);
-        const fx = x - left, fy = y - top;
-        const a = raised[pixelAt((left + .5) / width, (top + .5) / height)];
-        const b = raised[pixelAt((left + 1.5) / width, (top + .5) / height)];
-        const c = raised[pixelAt((left + .5) / width, (top + 1.5) / height)];
-        const d = raised[pixelAt((left + 1.5) / width, (top + 1.5) / height)];
-        return 1 + (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+        const procedural = clayDisplacementSample(raised, width, height, u, v);
+        const measured = detailedHeights ? clayDisplacementSample(detailedHeights, detailWidth, detailHeight, u, v) / 65535 : 0;
+        const displacement = procedural + measured;
+        // A single radius at each pole prevents longitude-dependent gaps.
+        const pole = v < .5 ? 0 : .009;
+        const blend = Math.min(1, Math.sin(Math.max(0, Math.min(1, v)) * Math.PI) * 32);
+        return 1 + pole * (1 - blend) + displacement * blend;
     }
-    return {color, bump, pigment: pigment.data, terrain, width, height, pixelAt, radiusAt};
+
+    const samplingWidth = detailedHeights ? detailWidth : width;
+    const maps = {color, bump, pigment: pigment.data, terrain, width, height, samplingWidth, pixelAt, radiusAt};
+    clayTerrainCache.textures.set(elevationKey, maps);
+    return maps;
+}
+
+function clayNoise(x, y, z) {
+    function sample(i, j, k) {
+        let seed = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 1446648777);
+        seed = Math.imul(seed ^ (seed >>> 13), 1274126177);
+        return ((seed ^ (seed >>> 16)) >>> 0) / 4294967295;
+    }
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+    const dx = x - i, dy = y - j, dz = z - k;
+    const u = dx * dx * (3 - 2 * dx), v = dy * dy * (3 - 2 * dy), w = dz * dz * (3 - 2 * dz);
+    const a = sample(i, j, k) * (1 - u) + sample(i + 1, j, k) * u;
+    const b = sample(i, j + 1, k) * (1 - u) + sample(i + 1, j + 1, k) * u;
+    const c = sample(i, j, k + 1) * (1 - u) + sample(i + 1, j, k + 1) * u;
+    const d = sample(i, j + 1, k + 1) * (1 - u) + sample(i + 1, j + 1, k + 1) * u;
+    return (a * (1 - v) + b * v) * (1 - w) + (c * (1 - v) + d * v) * w;
+}
+
+function clayTileGeometry(THREE, terrain, column, row, segments) {
+    const geometry = new THREE.SphereGeometry(1, segments, segments,
+        column * Math.PI / 6, Math.PI / 6, row * Math.PI / 6, Math.PI / 6);
+    const {position, normal, uv} = geometry.attributes;
+    const radial = new THREE.Vector3(), east = new THREE.Vector3(), south = new THREE.Vector3();
+    const du = 1 / terrain.samplingWidth, dv = du * 2;
+    for (let i = 0; i < position.count; i++) {
+        const u = (column + (i % (segments + 1)) / segments) / 12;
+        const v = (row + Math.floor(i / (segments + 1)) / segments) / 6;
+        radial.fromBufferAttribute(position, i);
+        const radius = terrain.radiusAt(u, v);
+        position.setXYZ(i, radial.x * radius, radial.y * radius, radial.z * radius);
+        uv.setXY(i, u, 1 - v);
+        const cosLat = Math.sin(v * Math.PI);
+        if (cosLat < .001) continue;
+        const azimuth = u * 2 * Math.PI, polar = v * Math.PI;
+        east.set(Math.sin(azimuth), 0, Math.cos(azimuth));
+        south.set(-Math.cos(azimuth) * Math.cos(polar), -cosLat, Math.sin(azimuth) * Math.cos(polar));
+        const eastSlope = (terrain.radiusAt(u + du, v) - terrain.radiusAt(u - du, v)) / (4 * Math.PI * du * cosLat);
+        const southSlope = (terrain.radiusAt(u, v + dv) - terrain.radiusAt(u, v - dv)) / (2 * Math.PI * dv);
+        radial.multiplyScalar(radius).addScaledVector(east, -eastSlope).addScaledVector(south, -southSlope).normalize();
+        normal.setXYZ(i, radial.x, radial.y, radial.z);
+    }
+    geometry.computeBoundingSphere();
+    return geometry;
 }
 
 function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
@@ -116,49 +229,35 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog("#dcd5ce", 3.85, 6);
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 12);
-    const segments = 128;
-    const geometry = new THREE.SphereGeometry(1, segments, segments);
-    const position = geometry.attributes.position;
-    const uv = geometry.attributes.uv;
-    for (let i = 0; i < position.count; i++) {
-        const v = 1 - uv.getY(i);
-        const poleRadius = v < .5 ? 1 : 1.013;
-        const blend = Math.min(1, Math.sin(v * Math.PI) * 20);
-        const radius = poleRadius + (terrain.radiusAt(uv.getX(i), v) - poleRadius) * blend;
-        position.setXYZ(i, position.getX(i) * radius, position.getY(i) * radius, position.getZ(i) * radius);
-    }
-    geometry.computeVertexNormals();
-    const normals = geometry.attributes.normal;
-    const seamNormal = new THREE.Vector3();
-    for (let row = 1; row < segments; row++) {
-        const left = row * (segments + 1), right = left + segments;
-        seamNormal.set(
-            normals.getX(left) + normals.getX(right),
-            normals.getY(left) + normals.getY(right),
-            normals.getZ(left) + normals.getZ(right),
-        ).normalize();
-        normals.setXYZ(left, seamNormal.x, seamNormal.y, seamNormal.z);
-        normals.setXYZ(right, seamNormal.x, seamNormal.y, seamNormal.z);
-    }
     const color = new THREE.CanvasTexture(terrain.color);
     color.colorSpace = THREE.SRGBColorSpace;
     const bump = new THREE.CanvasTexture(terrain.bump);
     color.wrapS = bump.wrapS = THREE.RepeatWrapping;
-    const earth = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-        map: color, bumpMap: bump, bumpScale: .008, roughness: .92, metalness: 0,
-    }));
-    earth.castShadow = earth.receiveShadow = true;
-    scene.add(earth);
-    const key = new THREE.DirectionalLight("#fff1e0", 2.0);
+    color.anisotropy = bump.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const material = new THREE.MeshStandardMaterial({
+        map: color, bumpMap: bump, bumpScale: .007, roughness: .94, metalness: 0,
+    });
+    const tiles = [];
+    const tileMeshes = [];
+    for (let row = 0; row < 6; row++) {
+        for (let column = 0; column < 12; column++) {
+            const low = clayTileGeometry(THREE, terrain, column, row, 18);
+            const mesh = new THREE.Mesh(low, material);
+            mesh.castShadow = mesh.receiveShadow = true;
+            scene.add(mesh);
+            tiles.push({column, row, low, mesh, high: null});
+            tileMeshes.push(mesh);
+        }
+    }
+    const key = new THREE.DirectionalLight("#fff0dc", 2.25);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
-    Object.assign(key.shadow.camera, {left: -1.3, right: 1.3, top: 1.3, bottom: -1.3, near: .3, far: 8});
-    key.shadow.normalBias = .011;
-    key.shadow.bias = -.0002;
-    const fill = new THREE.DirectionalLight("#dce5fa", .65);
-    scene.add(key, fill, new THREE.HemisphereLight("#fff9f1", "#a29b9d", 1.55));
+    Object.assign(key.shadow.camera, {left: -1.25, right: 1.25, top: 1.25, bottom: -1.25, near: .3, far: 8});
+    key.shadow.normalBias = .003;
+    key.shadow.bias = -.00015;
+    const fill = new THREE.DirectionalLight("#e1eaff", .32);
+    scene.add(key, fill, new THREE.HemisphereLight("#fff8eb", "#887c71", .9));
 
     const base = new THREE.SphereGeometry(1, 14, 8);
     const post = new THREE.CylinderGeometry(.15, .19, 1, 10);
@@ -166,32 +265,33 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
     ring.rotateX(-Math.PI / 2);
     const hitGeometry = new THREE.SphereGeometry(1, 10, 6);
     const invisible = new THREE.MeshBasicMaterial({visible: false});
-    const finish = new THREE.MeshStandardMaterial({color: "#a56844", roughness: .91, metalness: 0});
-    const accent = new THREE.MeshStandardMaterial({color: "#713a24", roughness: .9, metalness: 0});
+    const pinColors = {cargo: "#167D8D", context: "#788087"};
+    const pinMaterials = Object.fromEntries(Object.entries(pinColors).map(([kind, color]) => [
+        kind, new THREE.MeshStandardMaterial({color, roughness: .87, metalness: 0}),
+    ]));
     const raycaster = new THREE.Raycaster();
     const upright = new THREE.Vector3(0, 1, 0);
     const beacons = ports.map(port => {
         const [x, y, z] = port.vector;
         const radial = new THREE.Vector3(x, z, -y);
-        raycaster.set(radial.clone().multiplyScalar(2), radial.clone().negate());
-        const landing = raycaster.intersectObject(earth, false)[0];
-        const anchor = landing?.point ?? radial;
-        const normal = landing?.normal?.normalize() ?? radial;
+        const u = .5 + Math.atan2(y, x) / (2 * Math.PI), v = .5 - Math.asin(z) / Math.PI;
+        const anchor = new THREE.Vector3();
+        const kind = port.hasCargo ? "cargo" : "context";
+        const finish = pinMaterials[kind];
         const group = new THREE.Group();
-        group.position.copy(anchor);
-        group.quaternion.setFromUnitVectors(upright, normal);
+        group.quaternion.setFromUnitVectors(upright, radial);
         const foot = new THREE.Mesh(base, finish);
-        const shaft = new THREE.Mesh(post, accent);
+        const shaft = new THREE.Mesh(post, finish);
         const head = new THREE.Mesh(base, finish);
         const glow = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({
-            color: "#9a4f31", transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide,
+            color: pinColors[kind], transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide,
         }));
         glow.position.y = .008;
         group.add(foot, shaft, head, glow);
         const hit = new THREE.Mesh(hitGeometry, invisible);
         hit.userData.port = port;
         scene.add(group, hit);
-        return {port, group, foot, shaft, head, glow, hit, anchor, normal, radial};
+        return {port, group, foot, shaft, head, glow, hit, anchor, radial, u, v};
     });
     const hitTargets = beacons.map(beacon => beacon.hit);
     const pointer = new THREE.Vector2();
@@ -199,12 +299,49 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
     const forward = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
     let width = 0, height = 0, radius = 0;
     let lastView = [];
+    let detailed = false;
+
+    function updateTiles() {
+        // Use a shared density across visible tiles so adjoining edges share vertices.
+        // Hysteresis avoids rebuilding tile state repeatedly near the zoom threshold.
+        const detailThreshold = Math.min(900, width * 1.85);
+        detailed = radius >= detailThreshold * (detailed ? .84 : 1);
+        for (const tile of tiles) {
+            const {low, mesh, row, column} = tile;
+            const bounds = low.boundingSphere;
+            const isNearSide = bounds.center.dot(forward) + bounds.radius >= 0;
+            mesh.visible = isNearSide;
+            // Expand the bound by the unsampled terrain height to keep the denser
+            // mesh in use throughout the viewport, including at its edge.
+            const padding = bounds.radius + .08;
+            const x = bounds.center.dot(right), y = bounds.center.dot(up);
+            const nearby = detailed && isNearSide &&
+                x + padding >= camera.left && x - padding <= camera.right &&
+                y + padding >= camera.bottom && y - padding <= camera.top;
+            if (nearby) tile.high ??= clayTileGeometry(THREE, terrain, column, row, 54);
+            mesh.geometry = nearby ? tile.high : low;
+        }
+        for (const beacon of beacons) {
+            const {u, v, group, anchor, radial} = beacon;
+            if (radial.dot(forward) <= .05) continue;
+            const column = Math.min(11, Math.floor(u * 12)), row = Math.min(5, Math.floor(v * 6));
+            const tile = tiles[row * 12 + column].mesh;
+            if (beacon.surface === tile.geometry) continue;
+            beacon.surface = tile.geometry;
+            raycaster.ray.origin.copy(radial).multiplyScalar(2);
+            raycaster.ray.direction.copy(radial).negate();
+            const hit = raycaster.intersectObject(tile, false)[0];
+            anchor.copy(hit?.point ?? radial);
+            if (!hit) anchor.multiplyScalar(terrain.radiusAt(u, v));
+            group.position.copy(anchor);
+        }
+    }
 
     function updateBeacons(hot, selected, pulse, idlePulse) {
-        for (const [index, {port, group, foot, shaft, head, glow, hit, anchor, normal, radial}] of beacons.entries()) {
+        for (const [index, {port, group, foot, shaft, head, glow, hit, anchor, radial}] of beacons.entries()) {
             const active = port === hot || port.code === selected;
             const size = ((routeMode && !port.detail ? 3 : 4.5) + (active ? 1.5 : 0)) / radius;
-            const length = .009 + ((active ? 18 : 10) / radius);
+            const length = Math.min(.018, 4 / radius) + ((active ? 22 : 13) / radius);
             foot.scale.set(size, size * .36, size);
             shaft.position.y = length / 2;
             shaft.scale.set(size, length, size);
@@ -214,10 +351,10 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
             const glowSize = port === hot ? 1.65 + pulse : (active ? 1.65 : 1.36) + drift * .14;
             glow.scale.setScalar(size * glowSize);
             glow.material.opacity = port === hot ? .78 * (1 - pulse * .8) : (active ? .6 : .28) + drift * .08;
-            hit.position.copy(anchor).addScaledVector(normal, length * .6);
+            hit.position.copy(anchor).addScaledVector(radial, length * .6);
             const hitSize = (routeMode && !port.detail ? 8 : 12) / radius;
             hit.scale.setScalar(hitSize);
-            screen.copy(anchor).addScaledVector(normal, length).project(camera);
+            screen.copy(anchor).addScaledVector(radial, length).project(camera);
             port.x = (screen.x + 1) * width / 2;
             port.y = (1 - screen.y) * height / 2;
             port.visible = radial.dot(forward) > .05 &&
@@ -245,7 +382,8 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
         });
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld();
-        key.position.copy(forward).multiplyScalar(3.5).addScaledVector(right, -2.5).addScaledVector(up, 3.3);
+        updateTiles();
+        key.position.copy(forward).multiplyScalar(2.2).addScaledVector(right, -3.8).addScaledVector(up, 3.3);
         fill.position.copy(forward).multiplyScalar(2).addScaledVector(right, 3).addScaledVector(up, .7);
         renderer.shadowMap.needsUpdate = true;
     }
@@ -272,7 +410,7 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
             }
             const matches = raycaster.intersectObjects(candidates, false);
             if (!matches.length) return null;
-            const surface = raycaster.intersectObject(earth, false)[0];
+            const surface = raycaster.intersectObjects(tileMeshes.filter(mesh => mesh.visible), false)[0];
             const visible = matches.filter(hit => !surface || hit.distance <= surface.distance + .008);
             visible.sort((a, b) => {
                 const pa = a.object.userData.port, pb = b.object.userData.port;
@@ -281,7 +419,11 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode) {
             return visible[0]?.object.userData.port ?? null;
         },
         destroy() {
-            for (const resource of [geometry, color, bump, earth.material, base, post, ring, hitGeometry, invisible, finish, accent]) {
+            for (const {low, high} of tiles) {
+                low.dispose();
+                high?.dispose();
+            }
+            for (const resource of [color, bump, material, base, post, ring, hitGeometry, invisible, ...Object.values(pinMaterials)]) {
                 resource.dispose();
             }
             for (const {glow} of beacons) glow.material.dispose();
@@ -296,7 +438,7 @@ function createClayFallback(canvas, terrain) {
     const context = canvas.getContext("2d");
     const image = clayCanvas(1, 1);
     const raster = image.getContext("2d");
-    const fogColor = [220, 213, 206];
+    const fogColor = [146, 133, 116];
     let frame, previous = [];
     return {
         draw({width, height, radius, longitude, latitude, offset}) {
@@ -331,8 +473,8 @@ function createClayFallback(canvas, terrain) {
                     const east = terrain.pixelAt(u + 2 / terrain.width, v);
                     const north = terrain.pixelAt(u, v - 2 / terrain.height);
                     const slope = terrain.terrain[north] - terrain.terrain[east];
-                    const light = .83 + .17 * Math.max(0, -.42 * x + .52 * y + .72 * z) + slope * 4.5;
-                    const fog = .24 * (1 - z) ** 1.7;
+                    const light = .78 + .24 * Math.max(0, -.56 * x + .52 * y + .64 * z) + slope * 5;
+                    const fog = .10 * (1 - z) ** 1.7;
                     const output = 4 * (row * columns + col);
                     for (let channel = 0; channel < 3; channel++) {
                         frame.data[output + channel] = terrain.pigment[cell * 4 + channel] * light * (1 - fog) +

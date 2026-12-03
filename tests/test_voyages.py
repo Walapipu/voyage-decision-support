@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
-from voyage import voyages_view
+from voyage import map_view, voyages_view
 from voyage.dashboard_data import candidates_case, suggested_lift, _reference_period
 from voyage.decision import compare_vessels
 
@@ -166,6 +166,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual((state.selected_cargo, state.selected_lift), ("CC-03", 167800))
         self.assertIsNone(state.voyage_port)
         self.assertIsNone(state.voyage_query)
+        self.assertEqual(state.voyage_globe_focus, "BRIGI")
 
     def test_globe_port_opens_port_browsing_with_multiple_or_no_load_cargoes(self):
         ports = (
@@ -185,11 +186,10 @@ class SearchTests(unittest.TestCase):
                 self.assertFalse(app.exception)
                 if cargo_buttons:
                     self.assertIn(f"Open cargoes at {name}", html(app))
-                    self.assertNotIn("<h3>How to use</h3>", html(app))
                 else:
                     self.assertTrue(any(c.value == f"No open cargoes load at {name}." for c in app.caption))
                     self.assertNotIn(f"Open cargoes at {name}", html(app))
-                    self.assertIn("<h3>How to use</h3>", html(app))
+                self.assertNotIn("<h3>How to use</h3>", html(app))
                 self.assertEqual(len(app.get("bidi_component")), 1)
                 self.assertEqual(sorted(b.key for b in app.button if b.key and b.key.startswith("open_cargo_")),
                                  cargo_buttons)
@@ -221,16 +221,21 @@ class SearchTests(unittest.TestCase):
         self.assertIn("CC-01", ids("qingdoa"))  # transposed letters
         self.assertEqual(ids("principal-02"), ["CC-02"])  # a literal hit still wins over looser ones
 
-    def test_empty_voyages_page_explains_each_control(self):
-        app = open_voyages()
-        body = html(app)
-        self.assertIn("<h3>How to use</h3>", body)
-        for name in ("Cargo", "Rank by", "Lift", "Vessel", "Date", "Search"):
-            self.assertIn(f"<dt>{name}</dt>", body)
-        app.selectbox(key="selected_cargo").set_value("CC-01").run()
-        self.assertFalse(app.exception)
-        self.assertIn("<dt>Rank by</dt>", html(app))  # the same guide sits behind the results popover
-        self.assertNotIn("<h3>How to use</h3>", html(app))
+    def test_voyages_guide_is_inside_the_globe_component(self):
+        with patch.object(map_view.st.components.v2, "component", wraps=map_view.st.components.v2.component) as register:
+            app = open_voyages()
+            for cargo_id in (None, "CC-01"):
+                if cargo_id:
+                    app.selectbox(key="selected_cargo").set_value(cargo_id).run()
+                self.assertFalse(app.exception)
+                globe = next(call.kwargs["html"] for call in reversed(register.call_args_list)
+                             if call.args[0] == "kingfish_port_globe")
+                self.assertIn('aria-haspopup="dialog"', globe)
+                self.assertIn('<dialog class="globe-help-dialog"', globe)
+                self.assertIn('<form method="dialog">', globe)
+                for name in ("Cargo", "Rank by", "Lift", "Vessel", "Date", "Map", "Search"):
+                    self.assertIn(f"<dt>{name}</dt>", globe)
+                self.assertNotIn("<h3>How to use</h3>", html(app))
 
     def test_empty_voyages_page_titles_the_search_before_the_widget(self):
         app = open_voyages()
@@ -248,6 +253,25 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(app.session_state.selected_cargo, "CC-03")
         self.assertEqual(app.session_state.selected_lift, 167800)
         self.assertEqual(app.selectbox(key="voyage_search").value, "port:BRIGI")
+        payload = json.loads(app.get("bidi_component")[0].proto.json)
+        self.assertEqual(payload["focusPort"], "BRIGI")
+        self.assertTrue(next(p["hasCargo"] for p in payload["ports"] if p["code"] == "BRIGI"))
+
+    def test_globe_back_clears_voyage_choices_and_keeps_pricing_period(self):
+        class State(dict):
+            __getattr__, __setattr__ = dict.get, dict.__setitem__
+
+        for focus in ("BRIGI", None):
+            with self.subTest(globe_focus=focus):
+                state = State(voyage_globe_focus=focus, selected_cargo="CC-03",
+                              selected_lift=167800, selected_vessel="MF-01", price_period="2026-03")
+                with patch.object(voyages_view.st, "session_state", state):
+                    voyages_view._on_globe_back()
+                for key in ("voyage_globe_focus", "voyage_port", "voyage_query", "voyage_search",
+                            "selected_cargo", "selected_lift"):
+                    self.assertIsNone(state[key])
+                self.assertEqual(state.selected_vessel, "MF-01")
+                self.assertEqual(state.price_period, "2026-03")
 
     def test_free_text_search_lists_results_and_opens_one(self):
         app = open_voyages()

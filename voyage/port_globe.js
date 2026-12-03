@@ -71,7 +71,7 @@ function globeRouteView(routes, width, height) {
     return {longitude, latitude, zoom: radius / (width / 2)};
 }
 
-function drawGlobeRoutes(canvas, context, routes, project, width, height, radius, centerY) {
+function drawGlobeRoutes(canvas, context, routes, project, width, height, radius, centerY, closeUp) {
     const ratio = window.devicePixelRatio || 1;
     const bufferWidth = Math.round(width * ratio), bufferHeight = Math.round(height * ratio);
     if (canvas.width !== bufferWidth || canvas.height !== bufferHeight) {
@@ -110,6 +110,19 @@ function drawGlobeRoutes(canvas, context, routes, project, width, height, radius
             }
         }
         context.setLineDash(style.dash);
+        if (closeUp && kind === "laden") {
+            context.save();
+            context.shadowBlur = 8;
+            context.shadowColor = "#ff76bd";
+            context.strokeStyle = "#b44378";
+            context.lineWidth = style.width + 1.6;
+            context.stroke();
+            context.restore();
+            context.strokeStyle = "#ffbcdf";
+            context.lineWidth = style.width;
+            context.stroke();
+            continue;
+        }
         context.lineWidth = style.width + 2;
         context.strokeStyle = "#f6efe1";
         context.stroke();
@@ -146,9 +159,15 @@ export default function render({parentElement, data, setTriggerValue}) {
     let width, height, radius, hot, gesture, animation, pulseFrame, pulseStart;
     let onScreen = true, lastPulse = 0;
     let interacted = false;
-    let selected = data.selected;
+    let selected = data.focusPort || data.selected;
+    let closePort = data.focusPort || null;
+    let magnetTimer, pendingSelection;
+    const back = root.querySelector("[data-globe-back]");
+    const helpButton = root.querySelector(".globe-help-trigger");
+    const help = parentElement.querySelector(".globe-help-dialog");
+    const isControl = target => Boolean(target.closest("[data-globe-control], .globe-toolbar, [data-globe-back], [data-port-step], .zoom, .globe-help-trigger, dialog"));
     let infoPort;
-    if (previous?.layout === layout && previous.selected === selected && previous.interacted) {
+    if (previous?.layout === layout && previous.selected === selected && previous.closePort === closePort && previous.interacted) {
         ({longitude, latitude, zoom, offsetRatio, interacted} = previous);
     }
     const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -156,9 +175,10 @@ export default function render({parentElement, data, setTriggerValue}) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = routeMode && !port.detail ? "pin context-port" : "pin";
+        button.dataset.hasCargo = String(port.hasCargo);
         button.style.setProperty("--idle-delay", -index * .43 + "s");
         const name = port.name + ", " + port.country + " (" + port.code + ")";
-        button.setAttribute("aria-label", port.detail ? name + " — " + port.detail : name);
+        button.setAttribute("aria-label", name + (port.hasCargo ? ", open loading cargo" : ", no open loading cargo") + (port.detail ? " — " + port.detail : ""));
         const lon = port.position[0] * globeRadians, lat = port.position[1] * globeRadians;
         const dot = {...port, lon, lat, vector: globeVector(lon, lat), button};
         listen(button, "focus", () => highlight(dot));
@@ -167,7 +187,12 @@ export default function render({parentElement, data, setTriggerValue}) {
         return dot;
     });
     pins.replaceChildren(...ports.map(port => port.button));
-    infoPort = ports.find(port => port.code === previous?.info && port.code === selected);
+    const orderedPorts = [...ports].sort((a, b) => a.lon - b.lon || a.lat - b.lat || a.code.localeCompare(b.code));
+    infoPort = ports.find(port => port.code === closePort && (!interacted || previous?.info));
+    if (helpButton && help) {
+        listen(helpButton, "click", () => { if (!help.open) help.showModal(); });
+        listen(help, "close", () => helpButton.focus({preventScroll: true}));
+    }
     const tipName = tip.querySelector("strong");
     const tipLocation = tip.querySelector(".port-location");
     const tipDetails = tip.querySelector(".port-detail");
@@ -191,8 +216,8 @@ export default function render({parentElement, data, setTriggerValue}) {
             tipPort = port;
             tipName.textContent = port.name;
             tipLocation.textContent = port.country + " · " + port.code;
-            tipDetails.textContent = port.detail;
-            tipDetails.hidden = !port.detail;
+            tipDetails.textContent = [port.hasCargo ? "Open loading cargo available" : "No open cargoes load here", port.detail].filter(Boolean).join("\n");
+            tipDetails.hidden = false;
         }
         tip.style.left = clamp(port.x - tip.offsetWidth / 2, 4, width - tip.offsetWidth - 4) + "px";
         const top = port.y > tip.offsetHeight + 20 ? port.y - tip.offsetHeight - 14 : port.y + 14;
@@ -250,7 +275,9 @@ export default function render({parentElement, data, setTriggerValue}) {
         if (!interacted && (width !== nextWidth || height !== nextHeight)) {
             width = nextWidth;
             height = nextHeight;
-            if (routeMode) ({longitude, latitude, zoom} = globeRouteView(routes, width, height));
+            const focused = ports.find(port => port.code === closePort);
+            if (focused) ({longitude, latitude, zoom, offsetRatio} = closeView(focused));
+            else if (routeMode) ({longitude, latitude, zoom} = globeRouteView(routes, width, height));
             else ({longitude, latitude, offsetRatio} = portView(ports.find(port => port.code === selected)));
         }
         width = nextWidth;
@@ -259,10 +286,11 @@ export default function render({parentElement, data, setTriggerValue}) {
         const offset = radius * offsetRatio;
         const project = globeProjection(longitude, latitude);
         const centerY = height / 2 + offset;
-        if (routeMode && routeContext) drawGlobeRoutes(routeCanvas, routeContext, routes, project, width, height, radius, centerY);
+        if (routeMode && routeContext) drawGlobeRoutes(routeCanvas, routeContext, routes, project, width, height, radius, centerY, Boolean(closePort));
         drawPorts();
         syncPulse();
-        root.clayView = {layout, selected, longitude, latitude, zoom, offsetRatio, interacted, info: infoPort?.code};
+        if (back) back.hidden = !closePort && !routeMode;
+        root.clayView = {layout, selected, closePort, longitude, latitude, zoom, offsetRatio, interacted, info: infoPort?.code};
     }
 
     function drawPorts(now) {
@@ -303,44 +331,132 @@ export default function render({parentElement, data, setTriggerValue}) {
         return best;
     }
 
-    function stop() {
+    function sendSelection() {
+        if (!pendingSelection) return;
+        const [kind, value] = pendingSelection;
+        pendingSelection = undefined;
+        setTriggerValue(kind, value);
+    }
+
+    function stop(commitSelection = false) {
+        clearTimeout(magnetTimer);
         cancelAnimationFrame(animation);
         animation = undefined;
+        if (commitSelection) sendSelection();
     }
-    function choose(port) {
+
+    function portRadius(port) {
+        return terrain.radiusAt(port.lon / (2 * Math.PI) + .5, .5 - port.lat / Math.PI);
+    }
+
+    function closeView(port) {
+        // Look across the terrain so ridgelines have a visible profile. Frame the selected
+        // surface point at the centre even when a coastline rises above the base sphere.
+        const tilt = Math.min(55 * globeRadians, port.lat + Math.PI / 2 - .015);
+        return {longitude: port.lon, latitude: port.lat - tilt, offsetRatio: portRadius(port) * Math.sin(tilt),
+                zoom: width * 2.85 / baseRadius()};
+    }
+
+    function fly(target, milliseconds, bounce, finished) {
         stop();
-        interacted = true;
-        selected = port.code;
-        infoPort = port;
-        highlight(port);
-        const startLon = longitude, startLat = latitude, start = performance.now();
-        const startOffset = offsetRatio;
-        const startZoom = zoom, endZoom = Math.max(zoom, Math.min(14, zoom * 1.08));
-        const target = portView(port);
-        const arc = Math.atan2(Math.sin(port.lon - startLon), Math.cos(port.lon - startLon));
-        const deltaLat = target.latitude - startLat;
-        const duration = reducedMotion.matches ? 0 : 420;
-        function step(now) {
-            const t = duration ? clamp((now - start) / duration, 0, 1) : 1;
-            const fraction = 1 - (1 - t) ** 3;
-            longitude = startLon + arc * fraction;
-            latitude = startLat + deltaLat * fraction;
-            offsetRatio = startOffset + (target.offsetRatio - startOffset) * fraction;
-            zoom = startZoom + (endZoom - startZoom) * fraction;
+        const fromLon = longitude, fromLat = latitude, fromOffset = offsetRatio, fromZoom = zoom;
+        const arc = Math.atan2(Math.sin(target.longitude - fromLon), Math.cos(target.longitude - fromLon));
+        const start = performance.now();
+        function frame(now) {
+            const t = reducedMotion.matches ? 1 : clamp((now - start) / milliseconds, 0, 1);
+            const f = t * t * (3 - 2 * t);
+            longitude = fromLon + arc * f;
+            latitude = fromLat + (target.latitude - fromLat) * f;
+            offsetRatio = fromOffset + (target.offsetRatio - fromOffset) * f;
+            // Pull back on the journey, then settle softly into the destination.
+            const dip = bounce ? 1 - .27 * Math.sin(Math.PI * t) ** 2 + .025 * Math.sin(2 * Math.PI * t) ** 2 * t : 1;
+            zoom = (fromZoom + (target.zoom - fromZoom) * f) * dip;
             draw();
-            if (t < 1) animation = requestAnimationFrame(step);
-            else { animation = undefined; setTriggerValue("port", port.code); }
+            if (t < 1) animation = requestAnimationFrame(frame);
+            else { animation = undefined; finished?.(); }
         }
-        step(start);
+        frame(start);
     }
+
+    function choose(port, bounce = false) {
+        if (!port) return;
+        interacted = true;
+        selected = closePort = port.code;
+        infoPort = port;
+        highlight(null);
+        pendingSelection = ["port", port.code];
+        fly(closeView(port), bounce ? 620 : 520, bounce, sendSelection);
+    }
+
+    function closestToCenter(projection) {
+        let port, distance = Infinity;
+        for (const candidate of ports) {
+            let d;
+            if (projection) {
+                const [x, y, depth] = projection(candidate.vector);
+                if (depth <= .05) continue;
+                const elevation = portRadius(candidate);
+                d = radius * Math.hypot(elevation * x, elevation * y - offsetRatio);
+            } else {
+                if (!candidate.visible) continue;
+                d = Math.hypot(candidate.x - width / 2, candidate.y - height / 2);
+            }
+            if (d < distance) { port = candidate; distance = d; }
+        }
+        return {port, distance};
+    }
+
+    function scheduleMagnet() {
+        clearTimeout(magnetTimer);
+        magnetTimer = setTimeout(() => {
+            const {port, distance} = closestToCenter();
+            const reach = Math.min(140, Math.min(width, height) * .27);
+            if (!port || distance < 2 || distance >= reach || gesture || animation) return;
+            const pull = distance < reach * .22 ? 1 : .62 * (1 - distance / reach);
+            const bearing = Math.atan2(Math.sin(port.lon - longitude), Math.cos(port.lon - longitude));
+            const centeredLat = port.lat - Math.asin(clamp(offsetRatio / portRadius(port), -.98, .98));
+            fly({longitude: longitude + bearing * pull,
+                 latitude: clamp(latitude + (centeredLat - latitude) * pull, -Math.PI / 2, Math.PI / 2),
+                 offsetRatio, zoom}, 190, false);
+        }, 110);
+    }
+
+    for (const button of root.querySelectorAll("[data-port-step]")) {
+        button.disabled = orderedPorts.length < 2;
+        listen(button, "click", () => {
+            const anchor = orderedPorts.find(port => port.code === closePort) || closestToCenter().port;
+            const direction = Number(button.dataset.portStep);
+            const index = anchor ? orderedPorts.indexOf(anchor) : (direction > 0 ? -1 : 0);
+            choose(orderedPorts[(index + direction + orderedPorts.length) % orderedPorts.length], true);
+        });
+    }
+    if (back) listen(back, "click", () => {
+        stop();
+        infoPort = null;
+        selected = closePort = null;
+        highlight(null);
+        const wide = {...portView(null), zoom: zoomOutStep};
+        pendingSelection = ["back", true];
+        fly(wide, 340, false, sendSelection);
+    });
+
     function magnify(factor) {
+        stop(true);
         interacted = true;
         zoom = clamp(zoom * factor, Math.min(.35, zoom), 14);
         draw();
+        scheduleMagnet();
     }
     listen(root, "wheel", e => {
+        if (isControl(e.target)) return;
         e.preventDefault();
-        magnify(Math.exp(-clamp(e.deltaY, -180, 180) * .002));
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.ctrlKey) {
+            stop(true);
+            interacted = true;
+            longitude += clamp(e.deltaX, -180, 180) / radius;
+            draw();
+            scheduleMagnet();
+        } else magnify(Math.exp(-clamp(e.deltaY, -180, 180) * .002));
     }, {passive: false});
     for (const button of root.querySelectorAll("[data-zoom]")) {
         listen(button, "click", () => magnify(button.dataset.zoom === "out" ? zoomOutStep : 1 / zoomOutStep));
@@ -350,30 +466,41 @@ export default function render({parentElement, data, setTriggerValue}) {
         const delta = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[e.key];
         if (!delta) return;
         e.preventDefault();
-        stop();
+        stop(true);
         interacted = true;
         longitude += delta[0] * 8 * globeRadians;
         latitude = clamp(latitude + delta[1] * 8 * globeRadians, -Math.PI / 2, Math.PI / 2);
         draw();
+        scheduleMagnet();
     });
     listen(root, "pointerdown", e => {
-        if (!e.isPrimary || e.button !== 0 || e.target.closest("[data-zoom]")) return;
+        if (!e.isPrimary || e.button !== 0 || isControl(e.target)) return;
+        clearTimeout(magnetTimer);
         gesture = {id: e.pointerId, x: e.clientX, y: e.clientY, lon: longitude, lat: latitude, dragged: false};
         root.setPointerCapture(e.pointerId);
     });
     listen(root, "pointermove", e => {
         if (!e.isPrimary) return;
-        if (!gesture) { highlight(e.target.closest("[data-zoom]") ? null : nearest(e)); return; }
+        if (!gesture) { highlight(isControl(e.target) ? null : nearest(e)); return; }
         if (e.pointerId !== gesture.id) return;
         const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
         if (!gesture.dragged && Math.hypot(dx, dy) < 4) return;
-        stop();
+        stop(true);
         interacted = true;
         gesture.dragged = true;
         root.classList.add("dragging");
         highlight(null);
         longitude = gesture.lon - dx / radius;
         latitude = clamp(gesture.lat + dy / radius, -Math.PI / 2, Math.PI / 2);
+        // Compute from the unsnapped pointer position so the globe stays easy to drag away.
+        const reach = Math.min(100, Math.min(width, height) * .17);
+        const {port, distance} = closestToCenter(globeProjection(longitude, latitude));
+        if (port && distance < reach) {
+            const pull = .20 * (1 - distance / reach) ** 2;
+            longitude += Math.atan2(Math.sin(port.lon - longitude), Math.cos(port.lon - longitude)) * pull;
+            const centered = port.lat - Math.asin(clamp(offsetRatio / portRadius(port), -.98, .98));
+            latitude = clamp(latitude + (centered - latitude) * pull, -Math.PI / 2, Math.PI / 2);
+        }
         draw();
     });
     function endGesture(e) {
@@ -384,6 +511,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         if (root.hasPointerCapture(e.pointerId)) root.releasePointerCapture(e.pointerId);
         const port = clicked && nearest(e);
         if (port) choose(port);
+        else if (!clicked && e.type === "pointerup") scheduleMagnet();
     }
     listen(root, "pointerup", endGesture);
     listen(root, "pointercancel", endGesture);
@@ -412,7 +540,10 @@ export default function render({parentElement, data, setTriggerValue}) {
         clearTimeout(elevationTimer);
         if (cancelled) return;
         if (image) {
+            const framed = ports.find(port => port.code === closePort && !animation && !gesture &&
+                Math.abs(Math.sin((longitude - port.lon) / 2)) < .0001 && Math.abs(latitude - closeView(port).latitude) < .0001);
             terrain = clayTerrain(data.countries, image);
+            if (framed) offsetRatio = closeView(framed).offsetRatio;
             fallback.destroy();
             fallback = createClayFallback(fallbackCanvas, terrain);
             surface = fallback;

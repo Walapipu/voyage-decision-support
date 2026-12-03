@@ -136,23 +136,14 @@ def ranking_basis_changed():
 
 
 GUIDE = [
-    ("Search", "Drag to rotate, zoom to separate nearby ports and click a dot to centre it and see its loading cargoes, or search by port, country or commodity."),
+    ("Map", "Teal dots mark ports with open loading cargoes. Gray dots mark other ports. Drag to rotate, use the side arrows to move between ports, or select a dot to zoom in. The back arrow returns to the opening globe."),
+    ("Search", "Find voyages by port, country, cargo ID or commodity."),
     ("Cargo", "The only pick you need. Every ship that could carry it is priced and ranked."),
     ("Rank by", "What counts as best: profit after hire, daily earnings before hire, or profit if costs rise"),
     ("Lift", "Filled with each ship's most profitable cargo size. Type tonnes to compare every ship at one size."),
     ("Vessel", "Optional. Adds one ship's economics, fuel and draft checks and schedule below the ranking."),
     ("Date", "Choose a year and month for bunker prices, or use each cargo’s laycan month."),
 ]
-
-
-def guide_html():
-    return ('<dl class="vguide">' + "".join(f'<div><dt>{e(name)}</dt><dd>{e(text)}</dd></div>' for name, text in GUIDE)
-            + '</dl>')
-
-
-def guide_popover():
-    with st.popover("How to use", icon=":material/help:", type="tertiary", key="voyage_help"):
-        st.html(guide_html())
 
 
 def rank_method_picker():
@@ -351,8 +342,11 @@ def _open(key):
     """Act on a search result key: 'cargo:<id>' or 'port:<code>'."""
     kind, _, ident = key.partition(":")
     if kind == "cargo":
+        if not st.session_state.get("voyage_port"):
+            st.session_state.voyage_globe_focus = None
         _choose_cargo(ident)
         return
+    st.session_state.voyage_globe_focus = ident
     cargoes = open_cargoes(ident)
     if len(cargoes) == 1:
         _choose_cargo(cargoes[0]["cargo_id"])
@@ -366,10 +360,18 @@ def _on_globe_port():
         _open(f"port:{code}")
 
 
+def _on_globe_back():
+    state = st.session_state
+    state.voyage_globe_focus = state.voyage_port = state.voyage_query = state.voyage_search = None
+    state.selected_cargo = state.selected_lift = None
+    state.lift_is_suggested = False
+
+
 def _on_search():
     value = st.session_state.voyage_search
     browsing = st.session_state.get("voyage_port") or st.session_state.get("voyage_query")
     st.session_state.voyage_port = st.session_state.voyage_query = None
+    st.session_state.voyage_globe_focus = None
     if value is None:
         if not browsing:  # clearing while viewing a cargo clears that cargo
             st.session_state.selected_cargo = st.session_state.selected_lift = None
@@ -411,6 +413,9 @@ def result_list(title, results):
 
 def voyages_page(cc):
     tables = load_tables()
+    cargo_ports = {p["port_code"] for p in tables["ports"] if open_cargoes(p["port_code"], tables)}
+    globe_options = {"guide": GUIDE, "cargo_ports": cargo_ports, "on_back": _on_globe_back,
+                     "focus_port": st.session_state.get("voyage_globe_focus")}
     port = st.session_state.get("voyage_port")
     query = st.session_state.get("voyage_query")
     browsing = bool(port or query)
@@ -429,7 +434,7 @@ def voyages_page(cc):
     landing = (cc is None or browsing) and not results
     if landing:
         with st.container(key="voyage_globe_landing"):
-            render_port_globe(tables["ports"], port, _on_globe_port)
+            render_port_globe(tables["ports"], port, _on_globe_port, **globe_options)
     else:
         st.empty()  # Keep the search widgets mounted in the same grid slot during the move.
     with st.container(key="voyages_grid"):
@@ -445,22 +450,17 @@ def voyages_page(cc):
             if landing:
                 if not browsing and st.session_state.get("selected_cargo"):
                     st.info("Enter a lift in the top bar to evaluate this cargo.")
-                with right, st.container(key="voyage_guide"):
-                    heading("How to use")
-                    st.html(guide_html())
                 return
             if browsing:
-                guide_popover()
                 result_list(title, results)
                 with right, st.container(key="voyage_port_preview"):
-                    render_port_globe(tables["ports"], port, _on_globe_port)
+                    render_port_globe(tables["ports"], port, _on_globe_port, **globe_options)
                 return
             rows = cc["rows"]
             ranks = _ranks(rows)
             selected = st.session_state.get("selected_vessel")
             focus = next((r for r in rows if r["vessel_id"] == selected), cc["best"] or rows[0])
             drawn = rows[:MAP_LIMIT] + [r for r in rows[MAP_LIMIT:] if r["vessel_id"] == focus["vessel_id"]]
-            guide_popover()
             stem_card(cc)
             if cc["lift"] != cc["suggested_lift"]:
                 st.button(f'Use suggested lift ({cc["suggested_lift"]:,.0f} t)', key="use_suggested_lift",
@@ -482,7 +482,8 @@ def voyages_page(cc):
                 if len(drawn) < len(rows):
                     note += f' · top {MAP_LIMIT} of {len(rows)} on map'
                 heading("Ballast and laden legs", note)
-                render_candidate_map(cc["cargo"], drawn, focus["vessel_id"], cc["ports"], cc["vessels"], _on_globe_port)
+                render_candidate_map(cc["cargo"], drawn, focus["vessel_id"], cc["ports"], cc["vessels"],
+                                     _on_globe_port, **globe_options)
                 st.html(ticker(ticker_items(cc, focus, ranks.get(focus["vessel_id"]))))
             with st.container(border=True, key="matrix_panel"):
                 title, action = st.columns([1, .28], vertical_alignment="center")
