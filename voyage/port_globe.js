@@ -184,24 +184,20 @@ function centeredRouteView(routes, ports, width, height) {
 }
 
 function neighborStep(ports, anchor, trail, direction) {
+    // The east component of the bearing has the same sign as screen X on
+    // this north-up globe, including across the international date line.
+    const east = [-anchor.vector[1], anchor.vector[0], 0];
+    const onSide = port => direction * globeDot(east, port.vector) > 1e-12;
     let path = trail.includes(anchor.code) ? trail : [anchor.code];
-    const index = path.indexOf(anchor.code) + direction;
-    const known = ports.find(port => port.code === path[index]);
+    const nextCode = path[path.indexOf(anchor.code) + direction];
+    const known = ports.find(port => port.code === nextCode && onSide(port));
     if (known) return {port: known, path};
-
-    // Extend either end toward the nearest port still to visit. Reversing direction
-    // follows the same hops back. Start a fresh walk once the entire set was visited.
-    if (path.length >= ports.length) path = [anchor.code];
-    const visited = new Set(path);
-    let nearest, score = -Infinity;
-    for (const port of ports) {
-        if (visited.has(port.code)) continue;
-        const alignment = globeDot(anchor.vector, port.vector);
-        if (!nearest || alignment > score || (alignment === score && port.code < nearest.code)) {
-            nearest = port;
-            score = alignment;
-        }
-    }
+    // A restored trail from an older map can contain a hop on the wrong side.
+    if (nextCode) path = [anchor.code];
+    const candidates = ports.filter(onSide).sort((a, b) =>
+        globeDot(anchor.vector, b.vector) - globeDot(anchor.vector, a.vector) || a.code.localeCompare(b.code));
+    const nearest = candidates.find(port => !path.includes(port.code)) || candidates[0];
+    if (nearest && path.includes(nearest.code)) path = [anchor.code];
     return nearest ? {port: nearest, path: direction > 0 ? [...path, nearest.code] : [nearest.code, ...path]} : null;
 }
 
@@ -332,6 +328,9 @@ export default function render({parentElement, data, setTriggerValue}) {
     const lonReadout = root.querySelector("[data-globe-lon]");
     const zoomReadout = root.querySelector("[data-globe-zoom]");
     const back = root.querySelector("[data-globe-back]");
+    const stepButtons = root.querySelectorAll("[data-port-step]");
+    let stepAnchor, stepTrail;
+    const portSteps = new Map();
     const helpButton = root.querySelector(".globe-help-trigger");
     const toolbar = root.querySelector(".globe-toolbar");
     const help = root.querySelector(".globe-help-tooltip");
@@ -523,6 +522,16 @@ export default function render({parentElement, data, setTriggerValue}) {
             }
         }
         radius = baseRadius() * zoom;
+        const anchor = byCode(centered) || nearestGeographicPort();
+        if (anchor !== stepAnchor || neighborTrail !== stepTrail) {
+            stepAnchor = anchor;
+            stepTrail = neighborTrail;
+            for (const button of stepButtons) {
+                const step = anchor && neighborStep(ports, anchor, neighborTrail, Number(button.dataset.portStep));
+                portSteps.set(button, step);
+                button.disabled = !step;
+            }
+        }
         const offset = radius * offsetRatio;
         const project = globeProjection(longitude, latitude);
         const centerY = height / 2 + offset;
@@ -852,11 +861,9 @@ export default function render({parentElement, data, setTriggerValue}) {
         }, 75);
     }
 
-    for (const button of root.querySelectorAll("[data-port-step]")) {
-        button.disabled = ports.length < 2;
+    for (const button of stepButtons) {
         listen(button, "click", () => {
-            const anchor = byCode(centered) || nearestGeographicPort();
-            const step = anchor && neighborStep(ports, anchor, neighborTrail, Number(button.dataset.portStep));
+            const step = portSteps.get(button);
             if (step) preview(step.port, true, step.path);
         });
     }

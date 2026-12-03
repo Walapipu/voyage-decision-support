@@ -16,6 +16,11 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.53", "2026-12-03 19:52", "Match port arrows to map direction", "", [
+        ("VOYAGES", [("Port globe", [
+            "The left arrow visits the nearest unvisited port to the west and the right arrow visits the nearest unvisited port to the east. The opposite arrow takes you back one hop",
+        ])]),
+    ]),
     ("1.52", "2026-12-03 19:38", "Explore neighboring ports and voyage routes", "", [
         ("VOYAGES", [("Port globe", [
             "Voyages opens at the Krishnapatnam coast. Scroll out for the wider globe",

@@ -89,9 +89,9 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
         html=f'''<div class="globe-frame"><section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
           {help_markup}
           <button class="globe-port-step" type="button" data-globe-control data-port-step="-1"
-            aria-label="Previous port" title="Previous port">{_port_step_icon("M21 46 3 24 21 2")}</button>
+            aria-label="Port to the west" title="Port to the west">{_port_step_icon("M21 46 3 24 21 2")}</button>
           <button class="globe-port-step" type="button" data-globe-control data-port-step="1"
-            aria-label="Next port" title="Next port">{_port_step_icon("M3 46 21 24 3 2")}</button>
+            aria-label="Port to the east" title="Port to the east">{_port_step_icon("M3 46 21 24 3 2")}</button>
           <div class="globe-navigation" role="group" aria-label="Globe navigation" data-globe-control>
             <button type="button" data-globe-back aria-label="Back to full globe" title="Back to full globe">
               {_control_icon("M19 12H5m7 7-7-7 7-7")}

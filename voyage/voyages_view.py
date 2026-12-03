@@ -137,7 +137,7 @@ def ranking_basis_changed():
 
 
 GUIDE = [
-    ("Map", "Scroll to zoom out from the port preview. Select a loading port and choose View cargoes to open its results. The arrows visit nearby ports, and reversing direction retraces your steps. In results you can pan and zoom freely. Match the cylinders to the route legend. Escape or Back restores your previous view."),
+    ("Map", "Scroll to zoom out from the port preview. Select a loading port and choose View cargoes to open its results. The left arrow visits ports to the west and the right arrow visits ports to the east. Reverse the arrow to retrace your last hop. In results you can pan and zoom freely. Match the cylinders to the route legend. Escape or Back restores your previous view."),
     ("Search", "Find voyages by port, country, cargo ID or commodity."),
     ("Cargo", "The only pick you need. Every ship that could carry it is priced and ranked."),
     ("Rank by", "What counts as best: profit after hire, daily earnings before hire, or profit if costs rise"),
