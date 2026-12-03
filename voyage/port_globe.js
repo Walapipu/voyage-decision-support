@@ -108,7 +108,8 @@ function globeVesselView({openWater, reliefWater}, project, {width, height, radi
         const [dx, dy] = project(tangent);
         visible.push({x, y, dx, dy, px, py, phase, speed, halfLength, halfWidth});
     }
-    return visible;
+    const vesselCount = visible.length ? Math.max(1, Math.round(visible.length / 5)) : 0;
+    return Array.from({length: vesselCount}, (_, index) => visible[index * 5]);
 }
 
 function countryLandSpans(polygon, latitude) {
@@ -717,19 +718,14 @@ export default function render({parentElement, data, setTriggerValue}) {
                 else if (fits(left, y, half, 8)) label(port.name, left, y, half, 8);
             }
         }
-        const countryFontSize = 36;
-        const countryHalfHeight = countryFontSize / 2 + 4;
-        ctx.font = `500 ${countryFontSize}px system-ui, sans-serif`;
-        ctx.fillStyle = "#fff";
-        ctx.globalAlpha = .76;
-        function fitsCountry(x, y, half) {
-            return fits(x, y, half, countryHalfHeight) &&
-                Math.hypot(Math.abs(x - width / 2) + half, Math.abs(y - centerY) + countryHalfHeight) <= radius - 2 &&
+        function fitsCountry({left, right, top, bottom}) {
+            const x = (left + right) / 2, y = (top + bottom) / 2;
+            const half = (right - left) / 2 + 2, halfHeight = (bottom - top) / 2 + 2;
+            return fits(x, y, half, halfHeight) &&
                 !routeSegments.some(segment => {
-                    const paddingX = half + segment.padding, paddingY = countryHalfHeight + segment.padding;
+                    const paddingX = half + segment.padding, paddingY = halfHeight + segment.padding;
                     if (x + paddingX < segment.left || x - paddingX > segment.right ||
                         y + paddingY < segment.top || y - paddingY > segment.bottom) return false;
-                    // The line normal also separates a diagonal segment from a rectangle.
                     const distance = Math.abs((x - segment.x) * segment.dy - (y - segment.y) * segment.dx);
                     return distance <= paddingX * Math.abs(segment.dy) + paddingY * Math.abs(segment.dx);
                 });
@@ -749,76 +745,65 @@ export default function render({parentElement, data, setTriggerValue}) {
                 r *= 1 + elevation.rise * relief;
             }
             const x = width / 2 + dx * r, y = centerY - dy * r;
-            return x >= 0 && x <= width && y >= 0 && y <= height ? {x, y, depth} : null;
+            return x >= 0 && x <= width && y >= 0 && y <= height ? {x, y, depth, anchor} : null;
         }
-        function landCenter(components, half) {
+        function landCenter(components, layoutAt) {
             let best, bestArea = 0;
             for (const points of components) {
                 const visible = points.map(locate).filter(Boolean);
                 if (visible.length < 3) continue;
-                let area = 0, x = 0, y = 0;
-                for (const point of visible) {
-                    area += point.depth;
-                    x += point.x * point.depth;
-                    y += point.y * point.depth;
-                }
-                // The view may crop the national center out of a port close-up.
-                // Keep the replacement over a substantial visible land area.
+                const area = visible.reduce((sum, p) => sum + p.depth, 0);
                 if (area <= bestArea || area < 1.2) continue;
-                x /= area;
-                y /= area;
-                let nearest, distance = Infinity;
-                for (const candidate of visible) {
-                    if (!fitsCountry(candidate.x, candidate.y, half)) continue;
-                    const d = (candidate.x - x) ** 2 + (candidate.y - y) ** 2;
-                    if (d >= distance || d > (Math.min(width, height) / 4) ** 2) continue;
-                    nearest = candidate;
-                    distance = d;
-                }
-                if (nearest) {
-                    best = nearest;
+                const x = visible.reduce((sum, p) => sum + p.x * p.depth, 0) / area;
+                const y = visible.reduce((sum, p) => sum + p.y * p.depth, 0) / area;
+                for (const p of visible) p.distance = (p.x - x) ** 2 + (p.y - y) ** 2;
+                visible.sort((a, b) => a.distance - b.distance);
+                for (const p of visible) {
+                    if (p.distance > (Math.min(width, height) / 4) ** 2) break;
+                    const layout = layoutAt(p);
+                    if (!layout) continue;
+                    best = layout;
                     bestArea = area;
+                    break;
                 }
             }
             return best;
         }
-        const closeUp = relief > .35;
         const areaScale = (radius * globeRadians) ** 2;
-        let hasCountryLabel = false;
-        for (const {name, primary, regional, visibleLand} of countries) {
-            const half = ctx.measureText(name).width / 2 + 4;
-            function findAnchor(anchor) {
-                const point = locate(anchor);
-                return point && anchor.area * areaScale * point.depth >= Math.max(18, half * 1.5) &&
-                    fitsCountry(point.x, point.y, half) ? point : null;
+        function drawCountry({name, primary, regional, visibleLand}, visibleLandOnly) {
+            const word = countryWord(name);
+            if (!word) return false;
+            // Keep the full inscription readable on small screens. The cap height is in CSS pixels.
+            const size = Math.min(32, Math.max(12, radius * .12), width * .63 * 1000 / word.width);
+            const half = word.width * size / 2000;
+            function layoutAt(point) {
+                if (!point || point.anchor.area * areaScale * point.depth < Math.max(18, half * 1.5)) return null;
+                const layout = projectCountryWord(word, point.anchor, project, radius, width / 2, centerY, size, terrain, relief);
+                return layout && fitsCountry(layout) ? layout : null;
             }
-            let position = findAnchor(primary);
-            if (!position) {
-                let distance = Infinity;
-                for (const candidate of regional) {
-                    const next = findAnchor(candidate);
-                    if (!next) continue;
-                    const nextDistance = (next.x - width / 2) ** 2 + (next.y - height / 2) ** 2;
-                    if (nextDistance >= distance) continue;
-                    position = next;
-                    distance = nextDistance;
+            let layout;
+            if (!visibleLandOnly) {
+                layout = layoutAt(locate(primary));
+                if (!layout && regional.length) {
+                    const candidates = regional.map(locate).filter(Boolean);
+                    const distance = p => (p.x - width / 2) ** 2 + (p.y - height / 2) ** 2;
+                    candidates.sort((a, b) => distance(a) - distance(b));
+                    for (const point of candidates) {
+                        layout = layoutAt(point);
+                        if (layout) break;
+                    }
                 }
             }
-            if (!position && closeUp) position = landCenter(visibleLand, half);
-            if (!position) continue;
-            label(name, position.x, position.y, half, countryHalfHeight);
-            hasCountryLabel = true;
+            if (!layout && (visibleLandOnly || relief > .35)) layout = landCenter(visibleLand, layoutAt);
+            if (!layout) return false;
+            paintCountryWord(ctx, layout);
+            occupied.push([layout.left - 2, layout.right + 2, layout.top - 2, layout.bottom + 2]);
+            return true;
         }
-        // A narrow overview can crop every named land center out of the card.
-        if (!closeUp && !hasCountryLabel) {
-            for (const {name, visibleLand} of countries) {
-                const half = ctx.measureText(name).width / 2 + 4;
-                const position = landCenter(visibleLand, half);
-                if (!position) continue;
-                label(name, position.x, position.y, half, countryHalfHeight);
-                break;
-            }
-        }
+        let drawn = false;
+        for (const country of countries) if (drawCountry(country, false)) drawn = true;
+        // A tightly cropped overview may only contain the edge of a country.
+        if (!drawn && relief <= .35) countries.some(country => drawCountry(country, true));
         ctx.restore();
     }
 

@@ -60,7 +60,8 @@ def _globe_bundle():
     return "\n".join([
         f'const clayCoastSource = "data:image/png;base64,{coast}";',
         f'const clayElevationSource = "data:image/png;base64,{elevation}";',
-        *(_globe_asset(name) for name in ("three_globe.vendor.js", "globe_surface.js", "port_globe.js")),
+        *(_globe_asset(name) for name in ("three_globe.vendor.js", "globe_surface.js",
+                                          "country_glyphs.js", "country_labels.js", "port_globe.js")),
     ])
 
 

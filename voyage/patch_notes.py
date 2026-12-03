@@ -16,6 +16,12 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.58", "2026-12-04 00:00", "Raised country lettering and fewer ships", "", [
+        ("VOYAGES", [("Globe", [
+            "Country names hover above the terrain in curved, extruded lettering that follows the globe as you rotate and zoom",
+            "The globe shows about one fifth as many illustrative vessels. Each ship still follows a clear offshore track",
+        ])]),
+    ]),
     ("1.57", "2026-12-03 22:46", "Navigate voyage details and long Shippy conversations", "", [
         ("VOYAGES", [("Voyage details", [
             "The fuel plan, opening-fuel ledger and port draft checks follow the app theme. Sorting and data downloads remain available",
