@@ -96,21 +96,21 @@ def voyage_summary(case, compact=False):
         st.info("Replenishment plan required. " + shortage_message(r))
     for warning in r['warnings']:
         st.info(warning)
-    with st.expander("Fuel diagnostic and port draft checks"):
+    with st.expander("Fuel diagnostic and port draft checks", key="voyage_fuel_checks"):
         plan = r["bunker_plan"]
         st.caption(f'Planned fuel at {plan["current_port"]} before ballast and {plan["load_port"]} on arrival at loading (tonnes).')
-        st.dataframe(pd.DataFrame(plan["by_grade"]).T)
+        st.dataframe(pd.DataFrame.from_dict(plan["by_grade"], orient="index").rename_axis("Fuel grade"), width="stretch")
         st.caption("The opening-fuel diagnostic below shows balances before any planned replenishment.")
         st.dataframe(pd.DataFrame(r["fuel_ledger"]), hide_index=True, width="stretch")
         st.caption('Port comparisons use the same laden-departure draft. Current-port and stage-specific drafts are not modelled.')
-        st.dataframe(pd.DataFrame(r['port_draft_checks']), hide_index=True, width='stretch')
+        st.dataframe(pd.DataFrame(r["port_draft_checks"]), hide_index=True, width="stretch")
     cards = [("TCE before hire", usd(r["tce_usd_per_day"]),"USD/day"), ("Contribution",usd(r["voyage_contribution_usd"]),"after voyage hire"), ("Voyage duration",f'{r["voyage_days"]:.2f}',"days, including ballast"), ("Laycan slack",f'{laycan_display.amount(r["laycan_slack_days"]):.2f}',f"{laycan_display.unit()} to closing date")]
     values = [r["tce_usd_per_day"], r["voyage_contribution_usd"], None, r["laycan_slack_days"]]
     minis = []
     for (label, value, note), numeric in zip(cards, values):
         style = profit_style(100 * r["voyage_contribution_usd"] / r["freight_revenue_usd"] if r["freight_revenue_usd"] else None) if label == "Contribution" else profit_style(1 if numeric is not None and numeric > 0 else -1 if numeric is not None and numeric < 0 else 0)
         minis.append(f'<div class="mini {"signed-metric" if numeric is not None else ""}" style="{style}"><small>{e(label)}</small><strong>{e(value)}</strong><em>{e(note)}</em></div>')
-    st.html('<div class="metrics-mini">'+''.join(minis)+'</div>')
+    st.html('<div class="metrics-mini st-key-voyage-metrics">'+''.join(minis)+'</div>')
     detail = [("Route", case["ports"][c["load_port"]]["port_name"] + " → " + case["ports"][c["discharge_port"]]["port_name"]),
               ("Discharge ETA (UTC)",stamp(case["discharge_eta"])),
               ("Ballast / laden",f'{r["ballast_distance_nm"]:,.0f} / {r["laden_distance_nm"]:,.0f} nm'),

@@ -4,6 +4,7 @@ from html import escape
 
 import streamlit as st
 
+from voyage.jump_nav import jump_anchor, jump_rail
 from voyage.month_picker import unavailable_message
 from voyage.plan import controls_summary
 from voyage.plan_session import active_controls
@@ -141,6 +142,14 @@ def shortcut(text):
     return True
 
 
+def _question_label(text, number):
+    """Make a short, single-line navigation label for a user question."""
+    snippet = " ".join(text.split())
+    if len(snippet) > 72:
+        snippet = snippet[:71].rstrip() + "…"
+    return f"{number}. {snippet}" if snippet else f"Question {number}"
+
+
 def render_chat(controls=None, suggestions=(), compact=False, missing_month=False):
     from voyage.chat import chat_reply
 
@@ -148,14 +157,25 @@ def render_chat(controls=None, suggestions=(), compact=False, missing_month=Fals
         if key not in st.session_state:
             st.session_state[key] = value
     generation = st.session_state.get('chat_generation', 0)
+    messages = st.session_state.messages
+    pending = st.session_state.pending
+    rail_key = f"shippy-{'drawer' if compact else 'full'}-{generation}"
+    questions = [(index, message["content"]) for index, message in enumerate(messages)
+                 if message["role"] == "user"]
+    if pending:
+        questions.append((len(messages), pending))
+    entries = {index: (f"{rail_key}-{index}", _question_label(text, number))
+               for number, (index, text) in enumerate(questions, start=1)} if len(questions) >= 4 else {}
     # Remount the scrolling panel as well as the composer on New chat.
     # Streamlit's stick-to-bottom autoscroll fights the first upward scroll (a rubber-band), so it is
     # off; the page script scrolls to the newest message only when a message is added.
     with st.container(height=400, border=False, key=f"chat_scroll_{generation}", autoscroll=False):
-        if not st.session_state.messages and not st.session_state.pending:
+        if not messages and not pending:
             name = escape(st.session_state.get('profile_name', 'Yi Heng'))
             st.html(f'<div class="chat-welcome"><h2>Hello, {name}.</h2><p>Ask about a voyage, cargo or fuel plan</p></div>')
-        for message_index, message in enumerate(st.session_state.messages):
+        for message_index, message in enumerate(messages):
+            if message_index in entries:
+                jump_anchor(entries[message_index][0])
             with st.chat_message(message["role"]):
                 st.markdown(message["content"])
                 if message.get("notice"):
@@ -164,9 +184,11 @@ def render_chat(controls=None, suggestions=(), compact=False, missing_month=Fals
                     st.warning("The answer reached its response limit and may be incomplete.")
                 render_evidence(message.get("evidence", []), key_prefix=f"reply_{message_index}", compact=compact)
         retry = False
-        if st.session_state.pending:
+        if pending:
+            if len(messages) in entries:
+                jump_anchor(entries[len(messages)][0])
             with st.chat_message("user"):
-                st.markdown(st.session_state.pending)
+                st.markdown(pending)
             if st.session_state.chat_error:
                 st.error(st.session_state.chat_error)
                 retry = st.button("Retry question")
@@ -175,6 +197,8 @@ def render_chat(controls=None, suggestions=(), compact=False, missing_month=Fals
                     st.session_state.chat_error = None
                     st.rerun()
             progress = st.empty()
+    if entries:
+        jump_rail(list(entries.values()), label="Jump to a question", key=rail_key)
     with st.container(key="composer"):
         if missing_month:
             unavailable_message()

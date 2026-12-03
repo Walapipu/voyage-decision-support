@@ -168,7 +168,10 @@ st.html("""<script>(() => {
     if (menuOpen() && event.key === 'Tab' && chatBox(event.target)) {
       event.preventDefault(); fill(event.target, menu.firstChild.dataset.cmd + ' '); return;
     }
-    if (event.key === 'Escape') { if (menuOpen()) { hideMenu(); return; } closeShippy(); }
+    if (event.key === 'Escape' && !event.target.closest?.('.kf-jump-open')) {
+      if (menuOpen()) { hideMenu(); return; }
+      closeShippy();
+    }
   }, true);
   const syncDrawer = () => {
     const panel = drawer();
@@ -189,7 +192,7 @@ st.html("""<script>(() => {
   const followChat = () => document.querySelectorAll('[class*="st-key-chat_scroll_"]').forEach(box => {
     const count = box.querySelectorAll('[data-testid="stChatMessage"]').length;
     if (count === seen.get(box)) return;
-    if (!seen.has(box)) ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(type =>
+    if (!seen.has(box)) ['wheel', 'touchstart', 'pointerdown', 'keydown', 'kf-jump'].forEach(type =>
       box.addEventListener(type, () => touched.set(box, performance.now()), {passive: true}));
     seen.set(box, count);
     if (!count) return;

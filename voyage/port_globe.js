@@ -49,6 +49,68 @@ function globeProjection(longitude, latitude) {
     return point => [globeDot(point, east), globeDot(point, north), globeDot(point, forward)];
 }
 
+const vesselHalfLength = 3.5;
+const vesselHalfWidth = 1.5;
+const vesselTravel = .47 * globeRadians;
+const vesselTracksByWater = new WeakMap();
+
+function globeVesselTracks(openWater) {
+    const cached = vesselTracksByWater.get(openWater);
+    if (cached) return cached;
+    const tracks = [];
+    let state = 9271;
+    const random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
+    for (let latitude = -72; latitude <= 72; latitude += 2) {
+        const columns = Math.round(180 * Math.cos(latitude * globeRadians));
+        for (let column = 0; column < columns; column++) {
+            const lon = (2 * (column + random()) / columns - 1) * Math.PI;
+            const lat = (latitude + (random() - .5) * 1.6) * globeRadians;
+            if (!openWater(lon, lat, vesselTravel)) continue;
+            const bearing = random() * 2 * Math.PI;
+            const east = [-Math.sin(lon), Math.cos(lon), 0];
+            const north = [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)];
+            const tangent = east.map((value, index) => value * Math.cos(bearing) + north[index] * Math.sin(bearing));
+            tracks.push({lon, lat, tangent, anchor: globeVector(lon, lat), phase: random() * 2 * Math.PI,
+                         speed: .00013 + random() * .0001, order: random()});
+        }
+    }
+    tracks.sort((a, b) => a.order - b.order);
+    vesselTracksByWater.set(openWater, tracks);
+    return tracks;
+}
+
+function globeVesselView({openWater, reliefWater}, project, {width, height, radius, offset, relief}) {
+    if (!openWater) return [];
+    const centerX = width / 2, centerY = height / 2 + offset;
+    const travel = 2 * Math.sin(vesselTravel / 2);
+    const halfLength = Math.min(vesselHalfLength, radius * .065);
+    const halfWidth = halfLength * vesselHalfWidth / vesselHalfLength;
+    const footprint = (Math.hypot(halfLength, halfWidth) + 1) / radius;
+    const viewportMargin = radius * (travel + footprint);
+    const terrainTiers = relief > .015 && reliefWater.length ? reliefWater : [{height: .0016, clear: null}];
+    const visible = [];
+    for (const {lon, lat, anchor, tangent, phase, speed} of globeVesselTracks(openWater)) {
+        const [x, y, depth] = project(anchor);
+        const px = centerX + x * radius, py = centerY - y * radius;
+        if (depth <= travel || px < -viewportMargin || px > width + viewportMargin ||
+            py < -viewportMargin || py > height + viewportMargin) continue;
+        if (visible.some(vessel => Math.hypot(vessel.px - px, vessel.py - py) < 46 + 2 * radius * travel)) continue;
+        const rho = Math.hypot(x, y);
+        // Include the entire track, rectangle, and any terrain columns that could project over them.
+        const surfaceSpan = travel + footprint;
+        const hasClearance = terrainTiers.every(({height, clear}) => {
+            const terrainSpan = relief > .015 ? height * relief * (rho + surfaceSpan) + 2 * clayFootprint : 0;
+            const span = surfaceSpan + terrainSpan;
+            if (rho + span >= 1) return false;
+            return (clear || openWater)(lon, lat, span / Math.sqrt(1 - (rho + span) ** 2));
+        });
+        if (!hasClearance) continue;
+        const [dx, dy] = project(tangent);
+        visible.push({x, y, dx, dy, px, py, phase, speed, halfLength, halfWidth});
+    }
+    return visible;
+}
+
 function countryLandSpans(polygon, latitude) {
     const cuts = [];
     for (const ring of polygon) {
@@ -267,16 +329,20 @@ export default function render({parentElement, data, setTriggerValue}) {
     let webgl;
     const routeCanvas = root.querySelector(".routes");
     const routeContext = routeCanvas?.getContext("2d");
+    const vesselCanvas = root.querySelector(".decorative-vessels");
+    const vesselContext = vesselCanvas?.getContext("2d");
     let routeSegments = [];
     const labelCanvas = root.querySelector(".map-labels");
     const labelContext = labelCanvas?.getContext("2d");
-    const labelObstacles = root.querySelectorAll("[data-globe-control], .globe-readout, .globe-help-tooltip, .port-tip");
+    const labelObstacles = root.querySelectorAll("[data-globe-control], .globe-readout, .globe-help-tooltip, .port-tip, .globe-vessel-note");
     const routes = (data.legs || []).map(({from, to, kind}) => ({kind, points: sampleGlobeArc(from, to)}));
     const routeMode = routes.length > 0;
     const resultsMode = routeMode || Boolean(data.showingResults);
     const zoomOutStep = .8;
     let longitude = 82 * globeRadians, latitude = 12 * globeRadians, zoom = routeMode ? 1 : zoomOutStep, offsetRatio = 0;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    let vesselView, visibleVessels = [], vesselFrame, vesselTime = 0, vesselTick, vesselOnScreen = false;
+    let cancelled = false;
     const layout = JSON.stringify([data.focusVessel, data.legs]);
     const serverPort = data.focusPort || null;
     // The map is remounted in a different Streamlit panel when a cargo is opened.
@@ -441,6 +507,62 @@ export default function render({parentElement, data, setTriggerValue}) {
                 centered, relief: reliefAt(radius)};
     }
 
+    function paintVessels() {
+        const {width, height, radius, offset} = vesselView;
+        const ratio = Math.min(2, window.devicePixelRatio || 1);
+        const physicalWidth = Math.round(width * ratio), physicalHeight = Math.round(height * ratio);
+        if (vesselCanvas.width !== physicalWidth || vesselCanvas.height !== physicalHeight) {
+            vesselCanvas.width = physicalWidth;
+            vesselCanvas.height = physicalHeight;
+        }
+        vesselContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+        vesselContext.clearRect(0, 0, width, height);
+        vesselContext.fillStyle = "#f68939";
+        for (const {x, y, dx, dy, phase, speed, halfLength, halfWidth} of visibleVessels) {
+            const distance = vesselTravel * Math.sin(phase + vesselTime * speed);
+            const along = Math.sin(distance), across = Math.cos(distance);
+            const px = width / 2 + radius * (x * across + dx * along);
+            const py = height / 2 + offset - radius * (y * across + dy * along);
+            const heading = Math.atan2(y * along - dy * across, dx * across - x * along);
+            vesselContext.save();
+            vesselContext.translate(px, py);
+            vesselContext.rotate(heading);
+            vesselContext.fillRect(-halfLength, -halfWidth, 2 * halfLength, 2 * halfWidth);
+            vesselContext.restore();
+        }
+    }
+
+    function syncVesselMotion() {
+        if (!vesselContext || cancelled || reducedMotion.matches || document.hidden || !vesselOnScreen || !visibleVessels.length) {
+            cancelAnimationFrame(vesselFrame);
+            vesselFrame = vesselTick = undefined;
+        } else if (vesselFrame === undefined) vesselFrame = requestAnimationFrame(moveVessels);
+    }
+
+    function moveVessels(now) {
+        vesselFrame = undefined;
+        vesselTick ??= now;
+        const elapsed = now - vesselTick;
+        if (elapsed >= 32) {
+            vesselTime += Math.min(elapsed, 64);
+            vesselTick = now;
+            paintVessels();
+        }
+        syncVesselMotion();
+    }
+
+    function updateVessels(project) {
+        if (!vesselContext) return;
+        const view = surfaceView();
+        const key = [terrain, width, height, radius, longitude, latitude, view.offset, view.relief];
+        if (!key.every((value, index) => vesselView?.key[index] === value)) {
+            vesselView = {...view, key};
+            visibleVessels = globeVesselView(terrain, project, view);
+        }
+        paintVessels();
+        syncVesselMotion();
+    }
+
     function readCamera() {
         const pose = destination || {longitude, latitude, zoom, offsetRatio};
         return {longitude: pose.longitude, latitude: pose.latitude, offsetRatio: pose.offsetRatio,
@@ -530,6 +652,7 @@ export default function render({parentElement, data, setTriggerValue}) {
             readout.hidden = false;
         }
         drawPorts();
+        updateVessels(project);
         parentElement.clayView = root.clayView = {layout, serverPort, serverSelected: data.selected, resumeKey,
             selected, closePort, centered, longitude, latitude, zoom, offsetRatio, interacted, view: readCamera(), history};
         if (data.stage) {
@@ -1023,7 +1146,6 @@ export default function render({parentElement, data, setTriggerValue}) {
             image.src = src;
         });
     }
-    let cancelled = false;
     Promise.all([loadImage(clayElevationSource), typeof clayCoastSource === "string" ? loadImage(clayCoastSource) : null])
     .then(([image, coast]) => {
         if (cancelled) return;
@@ -1064,11 +1186,22 @@ export default function render({parentElement, data, setTriggerValue}) {
     });
     const observer = new ResizeObserver(draw);
     observer.observe(root);
-    listen(reducedMotion, "change", draw);
+    const vesselObserver = new IntersectionObserver(([entry]) => {
+        vesselOnScreen = entry.isIntersecting;
+        syncVesselMotion();
+    });
+    vesselObserver.observe(root);
+    listen(document, "visibilitychange", syncVesselMotion);
+    listen(reducedMotion, "change", () => {
+        draw();
+        syncVesselMotion();
+    });
     return () => {
         cancelled = true;
         stop();
         observer.disconnect();
+        vesselObserver.disconnect();
+        syncVesselMotion();
         controller.abort();
         webgl?.destroy();
         fallback.destroy();

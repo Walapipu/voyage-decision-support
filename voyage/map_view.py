@@ -86,7 +86,7 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
           </div>'''
     globe = st.components.v2.component(
         "kingfish_port_globe",
-        html=f'''<div class="globe-frame"><section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
+        html=f'''<div class="globe-frame"><section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes." aria-describedby="voyage-vessel-note">
           {help_markup}
           <button class="globe-port-step" type="button" data-globe-control data-port-step="-1"
             aria-label="Port to the west" title="Port to the west">{_port_step_icon("M21 46 3 24 21 2")}</button>
@@ -115,8 +115,10 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
           </div>
           <canvas class="clay-fallback" aria-hidden="true"></canvas>
           <canvas class="clay-scene" aria-hidden="true"></canvas>
+          <canvas class="decorative-vessels" aria-hidden="true"></canvas>
           <canvas class="routes" aria-hidden="true"></canvas>
           <canvas class="map-labels" aria-hidden="true"></canvas><div class="pins"></div>
+          <span class="globe-vessel-note" id="voyage-vessel-note">Illustrative vessels</span>
           <div class="port-tip" hidden>
             <strong></strong><span class="port-location"></span><span class="port-detail"></span>
             {cargo_action}

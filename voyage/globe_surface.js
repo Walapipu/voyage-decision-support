@@ -68,6 +68,64 @@ function clayImagePixels(image, width, height) {
     }
 }
 
+function clayClearRaster(width, height, occupied) {
+    const stride = width + 1;
+    const land = new Uint32Array(stride * (height + 1));
+    for (let y = 0; y < height; y++) {
+        let row = 0;
+        for (let x = 0; x < width; x++) {
+            row += Number(occupied(x, y));
+            land[(y + 1) * stride + x + 1] = row + land[y * stride + x + 1];
+        }
+    }
+    const area = (left, top, right, bottom) =>
+        land[bottom * stride + right] - land[top * stride + right] -
+        land[bottom * stride + left] + land[top * stride + left];
+    return (longitude, latitude, margin) => {
+        if (Math.abs(latitude) + margin >= Math.PI / 2) return false;
+        // Enclose the spherical cap in a raster rectangle, padded for bilinear sampling.
+        const longitudeMargin = Math.asin(Math.sin(margin) / Math.cos(latitude));
+        const u = ((longitude / (2 * Math.PI) + .5) % 1 + 1) % 1;
+        const v = .5 - latitude / Math.PI;
+        const left = Math.floor((u - longitudeMargin / (2 * Math.PI)) * width) - 1;
+        const right = Math.ceil((u + longitudeMargin / (2 * Math.PI)) * width) + 1;
+        const top = Math.max(0, Math.floor((v - margin / Math.PI) * height) - 1);
+        const bottom = Math.min(height, Math.ceil((v + margin / Math.PI) * height) + 1);
+        if (right - left >= width) return area(0, top, width, bottom) === 0;
+        if (left < 0) return area(width + left, top, width, bottom) + area(0, top, right, bottom) === 0;
+        if (right > width) return area(left, top, width, bottom) + area(0, top, right - width, bottom) === 0;
+        return area(left, top, right, bottom) === 0;
+    };
+}
+
+function clayReliefWater(land, width, height, measurements, elevationWidth, elevationHeight, heightProfile) {
+    if (!measurements) return [];
+    const columns = 512, rows = 256;
+    const peaks = new Float32Array(columns * rows);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            if (land[y * width + x] < 128) continue;
+            const cell = Math.floor(y * rows / height) * columns + Math.floor(x * columns / width);
+            // A terrain column may start anywhere in this coast pixel. Include every DEM
+            // pixel that the renderer could interpolate there.
+            const left = Math.floor(x * elevationWidth / width - .5);
+            const right = Math.floor((x + 1) * elevationWidth / width - .5) + 1;
+            const top = Math.max(0, Math.floor(y * elevationHeight / height - .5));
+            const bottom = Math.min(elevationHeight - 1, Math.floor((y + 1) * elevationHeight / height - .5) + 1);
+            for (let row = top; row <= bottom; row++) {
+                for (let column = left; column <= right; column++) {
+                    const pixel = row * elevationWidth + (column & (elevationWidth - 1));
+                    peaks[cell] = Math.max(peaks[cell], heightProfile[measurements[pixel * 4]]);
+                }
+            }
+        }
+    }
+    return [.008, .018, .034, .061].map((height, tier, bounds) => ({
+        height,
+        clear: tier === 0 ? null : clayClearRaster(columns, rows, (x, y) => peaks[y * columns + x] > bounds[tier - 1]),
+    }));
+}
+
 function clayTerrain(countries, elevation, coast) {
     let countryKey = clayCountryKeys.get(countries);
     if (countryKey === undefined) {
@@ -111,12 +169,16 @@ function clayTerrain(countries, elevation, coast) {
         }
         overviewContext.putImageData(slate, 0, 0);
         clayTerrainCache.coast = coastKey;
-        clayTerrainCache.geography = {overview, slate: slate.data, land};
+        const openWater = detailedMask && clayClearRaster(width, height, (x, y) => {
+            const pixel = (y * width + x) * 4;
+            return detailedMask[pixel] > 0 || mask[pixel + 3] > 0;
+        });
+        clayTerrainCache.geography = {overview, slate: slate.data, land, openWater};
         clayTerrainCache.textures.clear();
     }
     const cached = clayTerrainCache.textures.get(textureKey);
     if (cached) return cached;
-    const {overview, slate, land} = clayTerrainCache.geography;
+    const {overview, slate, land, openWater} = clayTerrainCache.geography;
     const measurements = clayImagePixels(elevation, elevationWidth, elevationHeight);
     const heightProfile = Float32Array.from({length: 256}, (_, value) => .0016 + .058 * (value / 255) ** 1.06);
 
@@ -160,7 +222,8 @@ function clayTerrain(countries, elevation, coast) {
         return 1 + peak * relief;
     }
 
-    const maps = {overview, slate, width, height, columnHeight, radiusAt};
+    const reliefWater = openWater ? clayReliefWater(land, width, height, measurements, elevationWidth, elevationHeight, heightProfile) : [];
+    const maps = {overview, slate, width, height, columnHeight, radiusAt, openWater, reliefWater};
     clayTerrainCache.textures.set(textureKey, maps);
     if (elevation && coast) clayTerrainCache.detailed = maps;
     return maps;

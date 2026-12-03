@@ -22,6 +22,7 @@ from voyage.dashboard_data import suggested_lift, voyage_details
 from voyage.decision import OBJECTIVES
 from voyage.data import index, load_tables
 from voyage.map_view import render_candidate_map, render_port_globe
+from voyage.jump_nav import jump_anchor, jump_rail
 from voyage.search import open_cargoes, search
 
 MAP_LIMIT = 3  # vessels drawn on the map; the cards and table still list every candidate
@@ -531,12 +532,20 @@ def voyages_page(cc):
                         file_name=f'{cc["cargo"]["cargo_id"]}_{cc["period"]}_vessels.csv', mime="text/csv",
                         icon=":material/download:", key="voyages_export", on_click="ignore")
                 st.html(matrix(shown, cc, ranks, focus["vessel_id"]))
+    jump_anchor("voyage-market")
     market_strip(cc)
     details = voyage_details(focus, cc["vessels"][focus["vessel_id"]], cc["cargo"], cc["ports"])
     voyage_summary(details)
-    with st.container(border=True):
+    with st.container(border=True, key="voyage_economics"):
         economics(details)
     with st.container(border=True, key="timeline_panel"):
         timeline(details)
-    with st.expander("Full engine output and methodology"):
+    with st.expander("Full engine output and methodology", key="voyage_engine_output"):
         st.json({"result": focus, "conventions": cc["conventions"]})
+    jump_rail([
+        ("voyages_grid", "Search and candidates"), ("voyage_map_panel", "Ballast and laden legs"),
+        ("matrix_panel", "Specifications and feasibility"), ("voyage-market", "Market context"),
+        ("voyage_fuel_checks", "Fuel diagnostic and port draft checks"), ("voyage-metrics", "Voyage details"),
+        ("voyage_economics", "Voyage economics"), ("timeline_panel", "Voyage timeline"),
+        ("voyage_engine_output", "Engine output and methodology"),
+    ], label="Jump to a voyage section", key="voyage-sections")

@@ -66,8 +66,12 @@ Managed-vessel hire and committed-cargo freight use the supplied terms. Chartere
 
 The globe opens over the first loading port in the search list. The first click on a loading port previews it. Click the beacon again or choose **View cargoes** to open results. The left and right chevrons visit nearby ports to the west and east. Escape or Back restores the previous view.
 
+The small orange rectangles moving offshore are illustrative vessels. They show simulated movement and carry no vessel IDs, cargo assignments or live positions. The orange cylinder marks the selected port.
+
 In results, ballast connects the focused vessel's current port to the loading port. Laden connects loading to discharge. Other feasible routes show alternative vessel origins. The selected cylinder is orange. Other route cylinders share their route colors, including pink for the laden destination. Unselected ports serving multiple roles show color bands. Nearby route ports can attract the map. The crosshair returns to the last selected port at the current zoom, initially the cargo's loading port for a direct cargo selection. The lines illustrate the legs. Use the voyage calculation for distances and transit times.
 
 ## Chat shortcuts
+
+On a Voyages result, use the right-hand rail to jump to specifications, fuel and port draft checks, economics, the timeline or methodology. A conversation with four or more questions also has a question rail when the history overflows. Hover, use the keyboard, or tap the list button to see the labels. Selecting a question scrolls back to that turn.
 
 `/help` lists the shortcuts. `/voyages MC-01` and `/analytics CC-03 Apr 2026` open those pages with the named inputs. `/compare CC-02` compares managed vessels on the named cargo at contract quantity. Add an explicit lift, for example `/compare CC-02 164,000 t`, to test the same tonnes across ships. `/compare MF-01` compares one vessel across committed cargoes. These shortcuts run locally. For an optimised lift or a stressed ranking, ask Shippy for that objective in words.

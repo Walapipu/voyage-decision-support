@@ -32,6 +32,26 @@
 .port-globe canvas { pointer-events: none; }
 .clay-scene, .has-webgl .clay-fallback { visibility: hidden; }
 .has-webgl .clay-scene { visibility: visible; }
+.globe-vessel-note {
+    position: absolute;
+    z-index: 3;
+    top: 12px;
+    right: 12px;
+    padding: 4px 7px;
+    border-radius: 4px;
+    color: #f8faf9;
+    background: #071b2bd9;
+    font: 500 10px/1.25 system-ui, sans-serif;
+    pointer-events: none;
+}
+.globe-vessel-note::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 3px;
+    margin: 0 4px 2px 0;
+    background: #f68939;
+}
 .pin {
     --pin-paint: var(--beacon-paint, #9ca8b3);
     position: absolute;

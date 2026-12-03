@@ -635,6 +635,34 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .globe-route-legend .selected-port{height:11px;width:5px;border:0;background:linear-gradient(to top,#ffa24b 15%,transparent);}
 .globe-route-legend .late{background:repeating-linear-gradient(90deg,var(--route-color) 0 5px,#f6efe1 5px 8px);}
 .globe-route-legend small{font-size:inherit;margin-left:auto;}
+
+/* Section and conversation rails sit in the gutter of their own scroll panel. */
+.kf-jump-host{position:relative;}
+.kf-jump-mount{position:absolute!important;height:0!important;min-height:0!important;overflow:hidden!important;pointer-events:none;}
+[data-testid="stElementContainer"]:has(.kf-jump-anchor){display:none!important;}
+.st-key-page_content.kf-jump-scroll{padding-right:44px!important;}
+.st-key-shippy .kf-jump-scroll{padding-right:32px!important;}
+.st-key-assistant_full [class*="st-key-chat_scroll_"].kf-jump-scroll{padding-right:max(36px,calc((100% - 760px) / 2))!important;}
+.kf-jump-nav{position:absolute;right:3px;top:50%;transform:translateY(-50%);z-index:8;
+ display:flex;flex-direction:column;align-items:stretch;max-height:80%;width:34px;max-width:calc(100% - 12px);
+ box-sizing:border-box;padding:3px;color:var(--text);border:1px solid transparent;border-radius:8px;}
+.kf-jump-nav[hidden],.kf-jump-item[hidden]{display:none;}
+.kf-jump-nav.kf-jump-open{width:max-content;max-width:min(300px,calc(100% - 12px));background:var(--panel);
+ border-color:var(--linestrong);box-shadow:0 4px 16px rgb(0 0 0/.2);}
+.kf-jump-list{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;min-height:0;}
+.kf-jump-nav button{display:flex;align-items:center;justify-content:flex-end;width:100%;box-sizing:border-box;
+ color:var(--text2);background:transparent;border:0;border-radius:4px;padding:3px 5px;font:inherit;cursor:pointer;}
+.kf-jump-nav .kf-jump-toggle{height:26px;min-height:26px;}
+.kf-jump-toggle::after{content:"";width:13px;height:2px;background:currentColor;box-shadow:0 -4px currentColor,0 4px currentColor;border-radius:1px;}
+.kf-jump-item{min-height:20px;gap:7px;}
+.kf-jump-item::after{content:"";flex:0 0 10px;height:2px;border-radius:2px;background:var(--muted);}
+.kf-jump-item[aria-current]::after{flex-basis:16px;background:var(--blue);}
+.kf-jump-item span{display:none;}
+.kf-jump-open .kf-jump-item span{display:block;flex:1;text-align:left;font-size:12px;line-height:1.4;overflow-wrap:anywhere;}
+.kf-jump-open .kf-jump-item[aria-current]{color:var(--blue);}
+.kf-jump-nav button:hover{background:var(--raised);color:var(--text);}
+.kf-jump-nav button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;}
+@media(pointer:coarse){.kf-jump-item{min-height:32px;}.kf-jump-nav .kf-jump-toggle{height:34px;min-height:34px;}}
 /* Ticker board under the map: one mono line scrolling right to left, paused on hover.
    Transform-only and on its own layer, so it runs on the compositor; the edge fades are overlays,
    not a mask, so the moving text never forces a repaint of the strip. */
@@ -824,7 +852,7 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-an_report button p{margin:0!important;padding:0!important;line-height:16px!important;}
 .st-key-selection [data-testid="stColumn"]:has(.st-key-an_report){flex:1 0 max-content!important;margin-inline-start:auto;}
 .st-key-selection .st-key-an_report{justify-content:flex-end!important;}
-.st-key-an_data [data-testid="stDataFrame"]{filter:var(--pairings-grid-filter);}
+:is(.st-key-an_data,.st-key-voyage_fuel_checks) [data-testid="stDataFrame"]{filter:var(--pairings-grid-filter);}
 .st-key-an_report button:disabled,.st-key-an_report button:disabled:hover{background:var(--panel)!important;border-color:var(--line)!important;color:var(--muted)!important;cursor:not-allowed;opacity:.7;}
 .st-key-an_report button:disabled p,.st-key-an_report button:disabled svg{color:var(--muted)!important;}
 

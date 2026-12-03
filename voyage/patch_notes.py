@@ -16,6 +16,16 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.57", "2026-12-03 22:46", "Navigate voyage details and long Shippy conversations", "", [
+        ("VOYAGES", [("Voyage details", [
+            "The fuel plan, opening-fuel ledger and port draft checks follow the app theme. Sorting and data downloads remain available",
+            "Use the right-hand rail to reach the map, specifications, diagnostics, economics, timeline or methodology. Choosing a collapsed diagnostic opens it",
+            "Small orange rectangles move offshore on the globe. These illustrative vessels stay clear of mapped land and stop moving when reduced motion is enabled",
+        ])]),
+        ("ASK SHIPPY", [("Conversation navigation", [
+            "Long conversations have a right-hand rail for returning to earlier questions in the drawer and the full assistant view",
+        ])]),
+    ]),
     ("1.56", "2026-12-03 22:22", "Keep the Voyages globe in perspective", "", [
         ("VOYAGES", [("Globe", [
             "The globe opens at the first loading port in the search list, currently Dampier, Australia. Country names are three times larger",

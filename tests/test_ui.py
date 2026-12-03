@@ -112,6 +112,41 @@ class UITests(unittest.TestCase):
                 self.assertIsNone(app.session_state.pending)
                 self.assertTrue(any('Hello, Yi Heng.' in h.proto.body for h in app.get('html')))
 
+    def test_question_navigation_tracks_pending_question_and_resets_with_chat(self):
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        app.session_state.messages = [
+            {"role": role, "content": content}
+            for number in range(1, 4)
+            for role, content in [("user", f"Question {number}"), ("assistant", f"Answer {number}")]
+        ]
+        with patch("voyage.chat_view.jump_anchor") as anchor, patch("voyage.chat_view.jump_rail") as rail:
+            app.run()
+            anchor.assert_not_called()
+            rail.assert_not_called()
+            app.session_state.pending = "A question\nwith <markup> " + "remaining words " * 10
+            app.session_state.chat_error = "Test error"
+            for page in ("Overview", "AI Assistant"):
+                with self.subTest(page=page):
+                    anchor.reset_mock()
+                    rail.reset_mock()
+                    app.radio(key="page").set_value(page).run()
+                    self.assertFalse(app.exception)
+                    rail.assert_called_once()
+                    entries = rail.call_args.args[0]
+                    self.assertEqual(len(entries), 4)
+                    self.assertEqual([label for _, label in entries[:3]],
+                                     ["1. Question 1", "2. Question 2", "3. Question 3"])
+                    self.assertTrue(entries[3][1].startswith("4. A question with <markup> "))
+                    self.assertTrue(entries[3][1].endswith("…"))
+                    self.assertEqual([call.args[0] for call in anchor.call_args_list],
+                                     [key for key, _ in entries])
+            rail.reset_mock()
+            anchor.reset_mock()
+            app.button(key="new_conversation").click().run()
+            anchor.assert_not_called()
+            rail.assert_not_called()
+            self.assertFalse(app.chat_message)
+
     def test_assistant_new_chat_clears_failed_question_and_replaces_composer(self):
         app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py')).run()
         next(r for r in app.radio if r.label == 'Navigation').set_value('AI Assistant').run()
