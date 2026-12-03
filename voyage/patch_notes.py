@@ -16,6 +16,14 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.51", "2026-12-03 19:09", "Sharper coasts and port-to-port navigation", "", [
+        ("VOYAGES", [("Globe", [
+            "Both zoom levels share the slate land and sea palette. A 4096-pixel Natural Earth coastline mask sharpens the wide view, and closer views show denser pentagonal columns",
+            "After a drag or zoom, the nearest port settles in the center even if all ports started offscreen. The centered cylinder turns orange, and every cylinder fades at the tip and has a larger clickable area",
+            "Escape and Back step through previous views, including from cargo results back to the port preview. Side navigation uses larger bare chevrons",
+            "Hover or focus the question mark for guidance beside the icon, or tap it on a touchscreen",
+        ])]),
+    ]),
     ("1.50", "2026-12-03 18:39", "Preview ports on the orbital globe", "", [
         ("VOYAGES", [("Globe", [
             "The opening map shows a smooth slate globe below a starry navy sky. Zooming in raises five-sided land columns using the elevation map",

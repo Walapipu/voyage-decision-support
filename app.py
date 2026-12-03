@@ -49,6 +49,8 @@ if selection_from_chat:
     if selection_from_chat.get("selected_lift"):
         st.session_state.lift_is_suggested = False
     st.session_state.voyage_port = st.session_state.voyage_query = st.session_state.voyage_globe_focus = None
+    st.session_state.voyage_globe_trail = []
+    st.session_state.voyage_globe_resume = st.session_state.voyage_globe_stage = None
 # A chat shortcut such as /voyages switches page; this must happen before the navigation radio exists.
 if goto_page := st.session_state.pop("goto_page", None):
     st.session_state.page = goto_page
@@ -63,6 +65,8 @@ def reset_lift():
         st.session_state.an_basis = "selected" if st.session_state.selected_lift else "best"
     # A cargo picked in the top bar ends any Voyages search in progress.
     st.session_state.voyage_port = st.session_state.voyage_query = st.session_state.voyage_globe_focus = None
+    st.session_state.voyage_globe_trail = []
+    st.session_state.voyage_globe_resume = st.session_state.voyage_globe_stage = None
 
 with st.sidebar:
     st.html(f'<div class="brand"><img class="brandmark" src="{brand_logo_uri()}" alt="KingFish crown"/><div><b>KingFish</b><small>Voyage planner</small></div></div>')

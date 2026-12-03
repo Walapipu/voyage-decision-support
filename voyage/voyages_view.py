@@ -7,6 +7,7 @@ reference sketch without source data (scrubber fitting, AIS density, weather,
 bunker-hub stops, live market feeds) are deliberately left out.
 """
 from datetime import datetime
+from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
@@ -136,7 +137,7 @@ def ranking_basis_changed():
 
 
 GUIDE = [
-    ("Map", "Teal dots mark ports with open loading cargoes. Gray dots mark other ports. Drag to rotate or use the side arrows to move between ports. Select a teal port twice to open its cargoes, or select it once and choose View cargoes. The bottom controls return to the full globe, recenter, and adjust zoom."),
+    ("Map", "Drag to rotate. The nearest beacon settles at the center and turns orange. Click a port once to preview it, then click it again or choose View cargoes to open available cargo. The side arrows preview adjacent ports. Escape or Back returns to the previous view."),
     ("Search", "Find voyages by port, country, cargo ID or commodity."),
     ("Cargo", "The only pick you need. Every ship that could carry it is priced and ranked."),
     ("Rank by", "What counts as best: profit after hire, daily earnings before hire, or profit if costs rise"),
@@ -354,20 +355,50 @@ def _open(key):
         st.session_state.voyage_port, st.session_state.voyage_query = ident, None
 
 
+_GLOBE_FIELDS = ("voyage_globe_stage", "voyage_globe_focus", "voyage_port", "voyage_query", "selected_cargo",
+                 "selected_lift", "lift_is_suggested", "selected_vessel")
+
+
+def _save_globe_step(camera=None):
+    state = st.session_state
+    trail = state.get("voyage_globe_trail", [])
+    step = {key: state.get(key) for key in _GLOBE_FIELDS}
+    state.voyage_globe_stage = uuid4().hex
+    state.voyage_globe_trail = (trail + [(step, camera)])[-24:]
+    state.voyage_globe_resume = None
+
+
 def _on_globe_port():
-    code = st.session_state.port_globe.port
+    payload = st.session_state.port_globe.port
+    code = payload.get("code") if isinstance(payload, dict) else payload
     if isinstance(code, str) and code in index(load_tables()["ports"], "port_code"):
+        camera = payload.get("camera") if isinstance(payload, dict) else None
+        _save_globe_step(camera)
         _open(f"port:{code}")
+
+
+def _open_result(key):
+    _save_globe_step()
+    _open(key)
 
 
 def _on_globe_back():
     state = st.session_state
+    trail = state.get("voyage_globe_trail", [])
+    if trail:
+        values, camera = trail[-1]
+        state.voyage_globe_trail = trail[:-1]
+        state.update(values)
+        state.voyage_globe_resume = camera
+        return
+    state.voyage_globe_resume = None
     state.voyage_globe_focus = state.voyage_port = state.voyage_query = state.voyage_search = None
     state.selected_cargo = state.selected_lift = None
     state.lift_is_suggested = False
 
 
 def _on_search():
+    _save_globe_step()
     value = st.session_state.voyage_search
     browsing = st.session_state.get("voyage_port") or st.session_state.get("voyage_query")
     st.session_state.voyage_port = st.session_state.voyage_query = None
@@ -407,15 +438,19 @@ def result_list(title, results):
     heading(title, f"{len(results)} found")
     with st.container(key="search_results"):
         for r in results:
-            st.button(r["label"], key=f'open_{r["kind"]}_{r["id"]}', on_click=_open, args=(f'{r["kind"]}:{r["id"]}',),
+            st.button(r["label"], key=f'open_{r["kind"]}_{r["id"]}', on_click=_open_result, args=(f'{r["kind"]}:{r["id"]}',),
                       type="tertiary", icon=":material/anchor:" if r["kind"] == "port" else ":material/inventory_2:")
 
 
 def voyages_page(cc):
     tables = load_tables()
     cargo_ports = {p["port_code"] for p in tables["ports"] if open_cargoes(p["port_code"], tables)}
-    globe_options = {"guide": GUIDE, "cargo_ports": cargo_ports, "on_back": _on_globe_back,
-                     "focus_port": st.session_state.get("voyage_globe_focus")}
+    if not st.session_state.get("voyage_globe_stage"):
+        st.session_state.voyage_globe_stage = uuid4().hex
+    globe_options = {"stage": st.session_state.voyage_globe_stage, "guide": GUIDE, "cargo_ports": cargo_ports, "on_back": _on_globe_back,
+                     "focus_port": st.session_state.get("voyage_globe_focus"),
+                     "resume_camera": st.session_state.get("voyage_globe_resume"),
+                     "can_go_back": bool(st.session_state.get("voyage_globe_trail"))}
     port = st.session_state.get("voyage_port")
     query = st.session_state.get("voyage_query")
     browsing = bool(port or query)

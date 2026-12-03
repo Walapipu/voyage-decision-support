@@ -53,36 +53,38 @@ def _globe_bundle():
     # https://github.com/vasturiano/three-globe/blob/master/example/img/earth-topology.png
     # Embed the image so the component also works at a mounted Streamlit base path.
     elevation = b64encode((ROOT / "static/globe_elevation.png").read_bytes()).decode("ascii")
+    # Natural Earth 1:50m land, rasterized from nvkelso/natural-earth-vector (public domain).
+    coast = b64encode((ROOT / "static/globe_coast.png").read_bytes()).decode("ascii")
     return "\n".join([
+        f'const clayCoastSource = "data:image/png;base64,{coast}";',
         f'const clayElevationSource = "data:image/png;base64,{elevation}";',
         *(_globe_asset(name) for name in ("three_globe.vendor.js", "globe_surface.js", "port_globe.js")),
     ])
 
 
 def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focus_id=None, guide=(),
-                       cargo_ports=(), focus_port=None, on_back=None):
+                       cargo_ports=(), focus_port=None, on_back=None, resume_camera=None, can_go_back=False, stage=None):
     where = locations()
     points = [{"code": p["port_code"], "name": p["port_name"], "country": p["country"],
                "position": _coordinates(p["port_code"], where), "hasCargo": p["port_code"] in cargo_ports,
                "detail": ", ".join(details.get(p["port_code"], ())) if details else ""}
               for p in ports if p["port_code"] in where]
-    help_trigger = help_dialog = ""
+    help_markup = ""
     if guide:
         items = "".join(f"<div><dt>{escape(label)}</dt><dd>{escape(text)}</dd></div>" for label, text in guide)
-        help_trigger = '''<button class="globe-help-trigger" type="button" aria-label="How to use Voyages"
-            title="How to use Voyages" aria-haspopup="dialog" aria-controls="voyage-globe-help">?</button>'''
-        help_dialog = f'''<dialog class="globe-help-dialog" id="voyage-globe-help" aria-labelledby="voyage-globe-help-title">
-            <h2 id="voyage-globe-help-title">How to use Voyages</h2><dl>{items}</dl>
-            <form method="dialog"><button autofocus>Close</button></form>
-          </dialog>'''
+        help_markup = f'''<div class="globe-toolbar" data-globe-control>
+            <button class="filter-help globe-help-trigger" type="button" aria-label="How to use Voyages"
+                aria-describedby="voyage-globe-help">?</button>
+            <div class="globe-help-tooltip" id="voyage-globe-help" role="tooltip"><dl>{items}</dl></div>
+          </div>'''
     globe = st.components.v2.component(
         "kingfish_port_globe",
         html=f'''<div class="globe-frame"><section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
-          <div class="globe-toolbar" data-globe-control>{help_trigger}</div>
+          {help_markup}
           <button class="globe-port-step" type="button" data-globe-control data-port-step="-1"
-            aria-label="Previous port" title="Previous port">{_control_icon("m15 18-6-6 6-6")}</button>
+            aria-label="Previous port" title="Previous port">{_port_step_icon("M21 46 3 24 21 2")}</button>
           <button class="globe-port-step" type="button" data-globe-control data-port-step="1"
-            aria-label="Next port" title="Next port">{_control_icon("m9 18 6-6-6-6")}</button>
+            aria-label="Next port" title="Next port">{_port_step_icon("M3 46 21 24 3 2")}</button>
           <div class="globe-navigation" role="group" aria-label="Globe navigation" data-globe-control>
             <button type="button" data-globe-back aria-label="Back to full globe" title="Back to full globe">
               {_control_icon("M19 12H5m7 7-7-7 7-7")}
@@ -111,17 +113,23 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
             <strong></strong><span class="port-location"></span><span class="port-detail"></span>
             <button type="button" data-open-port data-globe-control hidden>View cargoes</button>
           </div>
-        </section>{help_dialog}</div>''',
+        </section></div>''',
         css=_globe_asset("port_globe.css"),
         js=_globe_bundle(),
     )
     globe(key="port_globe", data={"ports": points, "selected": selected, "countries": _countries(),
-                                  "legs": legs, "focusVessel": focus_id, "focusPort": focus_port},
+                                  "legs": legs, "focusVessel": focus_id, "focusPort": focus_port,
+                                  "stage": stage, "resumeCamera": resume_camera, "canGoBack": can_go_back},
           on_port_change=on_select, on_back_change=on_back, width="stretch")
 
 
 def _control_icon(path):
     return (f'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            f'stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>')
+
+
+def _port_step_icon(path):
+    return (f'<svg aria-hidden="true" viewBox="0 0 24 48" fill="none" stroke="currentColor" stroke-width="3" '
             f'stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>')
 
 

@@ -230,9 +230,9 @@ class SearchTests(unittest.TestCase):
                 self.assertFalse(app.exception)
                 globe = next(call.kwargs["html"] for call in reversed(register.call_args_list)
                              if call.args[0] == "kingfish_port_globe")
-                self.assertIn('aria-haspopup="dialog"', globe)
-                self.assertIn('<dialog class="globe-help-dialog"', globe)
-                self.assertIn('<form method="dialog">', globe)
+                self.assertIn('aria-describedby="voyage-globe-help"', globe)
+                self.assertIn('<div class="globe-help-tooltip" id="voyage-globe-help" role="tooltip">', globe)
+                self.assertNotIn('<dialog', globe)
                 for name in ("Cargo", "Rank by", "Lift", "Vessel", "Date", "Map", "Search"):
                     self.assertIn(f"<dt>{name}</dt>", globe)
                 self.assertNotIn("<h3>How to use</h3>", html(app))
@@ -256,6 +256,22 @@ class SearchTests(unittest.TestCase):
         payload = json.loads(app.get("bidi_component")[0].proto.json)
         self.assertEqual(payload["focusPort"], "BRIGI")
         self.assertTrue(next(p["hasCargo"] for p in payload["ports"] if p["code"] == "BRIGI"))
+
+    def test_back_restores_port_preview_and_previous_search_after_opening_cargo(self):
+        class State(dict):
+            __getattr__, __setattr__ = dict.get, dict.__setitem__
+
+        camera = {"view": {"centered": "BRIGI", "closePort": "BRIGI"}, "history": [{"centered": "AUPHE"}]}
+        state = State(voyage_port="AUPHE", selected_cargo=None, selected_lift=None,
+                      port_globe=State(port={"code": "BRIGI", "camera": camera}))
+        with patch.object(voyages_view.st, "session_state", state):
+            voyages_view._on_globe_port()
+            self.assertEqual(state.selected_cargo, "CC-03")
+            voyages_view._on_globe_back()
+        self.assertEqual(state.voyage_port, "AUPHE")
+        self.assertIsNone(state.selected_cargo)
+        self.assertEqual(state.voyage_globe_resume, camera)
+        self.assertFalse(state.voyage_globe_trail)
 
     def test_globe_back_clears_voyage_choices_and_keeps_pricing_period(self):
         class State(dict):
