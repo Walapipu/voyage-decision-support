@@ -16,6 +16,12 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.59", "2026-12-04 00:30", "Keep ships and country names anchored on the globe", "", [
+        ("VOYAGES", [("Globe", [
+            "Illustrative ships follow persistent offshore tracks when you pan and zoom. Zooming in gradually reveals finer tracks",
+            "Country names stay at fixed geographic centers. Island groups share a single label, and small countries including Singapore and Taiwan have compact regional labels",
+        ])]),
+    ]),
     ("1.58", "2026-12-04 00:00", "Raised country lettering and fewer ships", "", [
         ("VOYAGES", [("Globe", [
             "Country names hover above the terrain in curved, extruded lettering that follows the globe as you rotate and zoom",

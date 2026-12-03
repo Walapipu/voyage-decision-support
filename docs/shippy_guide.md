@@ -68,6 +68,8 @@ The globe opens over the first loading port in the search list. The first click 
 
 The small orange rectangles moving offshore are illustrative vessels. They show simulated movement and carry no vessel IDs, cargo assignments or live positions. The orange cylinder marks the selected port.
 
+Panning and zooming preserve each ship's track. Zoom in to see more local tracks and small-country labels. Country names stay at geographic anchors, so a close-up of a coast can leave its country's name offscreen. Island groups share one label.
+
 In results, ballast connects the focused vessel's current port to the loading port. Laden connects loading to discharge. Other feasible routes show alternative vessel origins. The selected cylinder is orange. Other route cylinders share their route colors, including pink for the laden destination. Unselected ports serving multiple roles show color bands. Nearby route ports can attract the map. The crosshair returns to the last selected port at the current zoom, initially the cargo's loading port for a direct cargo selection. The lines illustrate the legs. Use the voyage calculation for distances and transit times.
 
 ## Chat shortcuts

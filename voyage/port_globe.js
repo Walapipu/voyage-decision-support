@@ -9,7 +9,7 @@ const globeRouteStyles = {
 };
 
 function globeDot(a, b) {
-    return a.reduce((sum, coordinate, index) => sum + coordinate * b[index], 0);
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
 function globeUnit(vector) {
@@ -52,12 +52,22 @@ function globeProjection(longitude, latitude) {
 const vesselHalfLength = 3.5;
 const vesselHalfWidth = 1.5;
 const vesselTravel = .47 * globeRadians;
+const vesselTrackLevels = [
+    {spacing: 46, minRadius: 0},
+    {spacing: 30, minRadius: 190},
+    {spacing: 20, minRadius: 310},
+    {spacing: 14, minRadius: 540},
+    {spacing: 10, minRadius: 860},
+    {spacing: 7, minRadius: 1400},
+    {spacing: 5, minRadius: 2150},
+    {spacing: 3.5, minRadius: 3250},
+];
 const vesselTracksByWater = new WeakMap();
 
 function globeVesselTracks(openWater) {
     const cached = vesselTracksByWater.get(openWater);
     if (cached) return cached;
-    const tracks = [];
+    const candidates = [];
     let state = 9271;
     const random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
     for (let latitude = -72; latitude <= 72; latitude += 2) {
@@ -70,11 +80,21 @@ function globeVesselTracks(openWater) {
             const east = [-Math.sin(lon), Math.cos(lon), 0];
             const north = [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)];
             const tangent = east.map((value, index) => value * Math.cos(bearing) + north[index] * Math.sin(bearing));
-            tracks.push({lon, lat, tangent, anchor: globeVector(lon, lat), phase: random() * 2 * Math.PI,
-                         speed: .00013 + random() * .0001, order: random()});
+            candidates.push({lon, lat, tangent, anchor: globeVector(lon, lat), phase: random() * 2 * Math.PI,
+                             speed: .00013 + random() * .0001, order: random()});
         }
     }
-    tracks.sort((a, b) => a.order - b.order);
+    // Add successively closer tracks to one fixed fleet, keeping every track from wider views.
+    candidates.sort((a, b) => a.order - b.order);
+    const tracks = [];
+    for (const {spacing, minRadius} of vesselTrackLevels) {
+        const maxDot = Math.cos(spacing * globeRadians);
+        for (const candidate of candidates) {
+            if (tracks.every(track => globeDot(track.anchor, candidate.anchor) <= maxDot)) {
+                tracks.push({...candidate, minRadius});
+            }
+        }
+    }
     vesselTracksByWater.set(openWater, tracks);
     return tracks;
 }
@@ -89,12 +109,12 @@ function globeVesselView({openWater, reliefWater}, project, {width, height, radi
     const viewportMargin = radius * (travel + footprint);
     const terrainTiers = relief > .015 && reliefWater.length ? reliefWater : [{height: .0016, clear: null}];
     const visible = [];
-    for (const {lon, lat, anchor, tangent, phase, speed} of globeVesselTracks(openWater)) {
+    for (const {lon, lat, anchor, tangent, phase, speed, minRadius} of globeVesselTracks(openWater)) {
+        if (radius <= minRadius) break;
         const [x, y, depth] = project(anchor);
         const px = centerX + x * radius, py = centerY - y * radius;
         if (depth <= travel || px < -viewportMargin || px > width + viewportMargin ||
             py < -viewportMargin || py > height + viewportMargin) continue;
-        if (visible.some(vessel => Math.hypot(vessel.px - px, vessel.py - py) < 46 + 2 * radius * travel)) continue;
         const rho = Math.hypot(x, y);
         // Include the entire track, rectangle, and any terrain columns that could project over them.
         const surfaceSpan = travel + footprint;
@@ -106,83 +126,10 @@ function globeVesselView({openWater, reliefWater}, project, {width, height, radi
         });
         if (!hasClearance) continue;
         const [dx, dy] = project(tangent);
-        visible.push({x, y, dx, dy, px, py, phase, speed, halfLength, halfWidth});
+        const opacity = minRadius ? Math.min(1, (radius / minRadius - 1) / .2) : 1;
+        visible.push({x, y, dx, dy, phase, speed, halfLength, halfWidth, opacity});
     }
-    const vesselCount = visible.length ? Math.max(1, Math.round(visible.length / 5)) : 0;
-    return Array.from({length: vesselCount}, (_, index) => visible[index * 5]);
-}
-
-function countryLandSpans(polygon, latitude) {
-    const cuts = [];
-    for (const ring of polygon) {
-        for (let i = 1; i < ring.length; i++) {
-            const [x1, y1] = ring[i - 1], [x2, y2] = ring[i];
-            if ((y1 > latitude) === (y2 > latitude)) continue;
-            cuts.push(x1 + (x2 - x1) * (latitude - y1) / (y2 - y1));
-        }
-    }
-    cuts.sort((a, b) => a - b);
-    return cuts.filter((_, i) => i % 2 === 0).map((left, i) => [left, cuts[2 * i + 1]]);
-}
-
-function countryLabelAnchors(features) {
-    const anchor = (lon, lat, area) => ({point: globeVector(lon * globeRadians, lat * globeRadians),
-        u: lon / 360 + .5, v: .5 - lat / 180, area});
-    return features.flatMap(({properties, geometry}) => {
-        const {NAME: name, LABEL_X: lon, LABEL_Y: lat} = properties || {};
-        if (!name || !geometry) return [];
-        const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
-        const parts = polygons.map(polygon => {
-            const outline = polygon[0];
-            const latitudes = outline.map(([, y]) => y);
-            const south = Math.min(...latitudes), north = Math.max(...latitudes);
-            const area = Math.abs(outline.slice(1).reduce((sum, [x, y], i) =>
-                sum + outline[i][0] * y - x * outline[i][1], 0)) * .5 * Math.cos((south + north) * .5 * globeRadians);
-            return {polygon, south, north, area};
-        }).sort((a, b) => b.area - a.area);
-        let primary;
-        const regional = [];
-        const main = Number.isFinite(lon) && Number.isFinite(lat) && parts.find(({polygon}) =>
-            countryLandSpans(polygon, lat).some(([left, right]) => lon > left && lon < right));
-        if (main) primary = anchor(lon, lat, main.area);
-        const visibleLand = [];
-        for (const part of parts) {
-            const {polygon, south, north, area} = part;
-            if (area >= 5) {
-                const samples = [];
-                const rows = Math.ceil((north - south) / 2);
-                for (let row = 0; row < rows; row++) {
-                    const y = south + (north - south) * (row + .5) / rows;
-                    for (const [left, right] of countryLandSpans(polygon, y)) {
-                        const columns = Math.ceil((right - left) * Math.cos(y * globeRadians) / 2);
-                        for (let column = 0; column < columns; column++) {
-                            samples.push(anchor(left + (right - left) * (column + .5) / columns, y, area));
-                        }
-                    }
-                }
-                visibleLand.push(samples);
-            }
-            if (part === main) continue;
-            if (area < .2 && primary) continue;
-            // Label other land components at an interior center. A geographic
-            // mean across separate polygons could put the anchor out at sea.
-            let best, bestScore = 0;
-            for (let row = 1; row <= 9; row++) {
-                const y = south + (north - south) * row / 10;
-                for (const [left, right] of countryLandSpans(polygon, y)) {
-                    const score = (right - left) * Math.cos(y * globeRadians) * (1 - Math.abs(row - 5) / 5);
-                    if (score <= bestScore) continue;
-                    best = anchor((left + right) / 2, y, area);
-                    bestScore = score;
-                }
-            }
-            if (!best) continue;
-            if (!primary) primary = best;
-            else regional.push(best);
-        }
-        const area = parts.reduce((sum, part) => sum + part.area, 0);
-        return primary ? [{name, primary, regional, visibleLand, area}] : [];
-    }).sort((a, b) => b.area - a.area);
+    return visible;
 }
 
 function globeRouteView(routes, width, height) {
@@ -342,7 +289,7 @@ export default function render({parentElement, data, setTriggerValue}) {
     const zoomOutStep = .8;
     let longitude = 82 * globeRadians, latitude = 12 * globeRadians, zoom = routeMode ? 1 : zoomOutStep, offsetRatio = 0;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-    let vesselView, visibleVessels = [], vesselFrame, vesselTime = 0, vesselTick, vesselOnScreen = false;
+    let vesselView, visibleVessels = [], vesselFrame, vesselTime = 0, vesselStartedAt, vesselTick, vesselOnScreen = false;
     let cancelled = false;
     const layout = JSON.stringify([data.focusVessel, data.legs]);
     const serverPort = data.focusPort || null;
@@ -393,8 +340,13 @@ export default function render({parentElement, data, setTriggerValue}) {
     });
     pins.replaceChildren(...ports.map(port => port.button));
     let neighborTrail = [];
-    const countries = countryLabelAnchors(data.countries.features);
-    const labelElevations = new WeakMap();
+    const countries = countryLabelAnchors(data.countries);
+    // City-states with a port beacon get one permanent caption beneath the island.
+    const countryPorts = new Map();
+    for (const country of countries) {
+        const port = ports.find(p => p.name === country.name && globeDot(p.vector, country.point) > Math.cos(.5 * globeRadians));
+        if (port) countryPorts.set(country.name, port);
+    }
     const byCode = code => ports.find(port => port.code === code);
     infoPort = byCode(closePort);
     const helpVisible = () => help && getComputedStyle(help).visibility === "visible";
@@ -519,13 +471,15 @@ export default function render({parentElement, data, setTriggerValue}) {
         vesselContext.setTransform(ratio, 0, 0, ratio, 0, 0);
         vesselContext.clearRect(0, 0, width, height);
         vesselContext.fillStyle = "#f68939";
-        for (const {x, y, dx, dy, phase, speed, halfLength, halfWidth} of visibleVessels) {
-            const distance = vesselTravel * Math.sin(phase + vesselTime * speed);
+        const time = vesselTime + (vesselStartedAt === undefined ? 0 : performance.now() - vesselStartedAt);
+        for (const {x, y, dx, dy, phase, speed, halfLength, halfWidth, opacity} of visibleVessels) {
+            const distance = vesselTravel * Math.sin(phase + time * speed);
             const along = Math.sin(distance), across = Math.cos(distance);
             const px = width / 2 + radius * (x * across + dx * along);
             const py = height / 2 + offset - radius * (y * across + dy * along);
             const heading = Math.atan2(y * along - dy * across, dx * across - x * along);
             vesselContext.save();
+            vesselContext.globalAlpha = opacity;
             vesselContext.translate(px, py);
             vesselContext.rotate(heading);
             vesselContext.fillRect(-halfLength, -halfWidth, 2 * halfLength, 2 * halfWidth);
@@ -534,7 +488,13 @@ export default function render({parentElement, data, setTriggerValue}) {
     }
 
     function syncVesselMotion() {
-        if (!vesselContext || cancelled || reducedMotion.matches || document.hidden || !vesselOnScreen || !visibleVessels.length) {
+        const active = vesselContext && !cancelled && !reducedMotion.matches && !document.hidden && vesselOnScreen;
+        if (active) vesselStartedAt ??= performance.now();
+        else if (vesselStartedAt !== undefined) {
+            vesselTime += performance.now() - vesselStartedAt;
+            vesselStartedAt = undefined;
+        }
+        if (!active || !visibleVessels.length) {
             cancelAnimationFrame(vesselFrame);
             vesselFrame = vesselTick = undefined;
         } else if (vesselFrame === undefined) vesselFrame = requestAnimationFrame(moveVessels);
@@ -545,7 +505,6 @@ export default function render({parentElement, data, setTriggerValue}) {
         vesselTick ??= now;
         const elapsed = now - vesselTick;
         if (elapsed >= 32) {
-            vesselTime += Math.min(elapsed, 64);
             vesselTick = now;
             paintVessels();
         }
@@ -560,8 +519,8 @@ export default function render({parentElement, data, setTriggerValue}) {
             vesselView = {...view, key};
             visibleVessels = globeVesselView(terrain, project, view);
         }
-        paintVessels();
         syncVesselMotion();
+        paintVessels();
     }
 
     function readCamera() {
@@ -704,20 +663,6 @@ export default function render({parentElement, data, setTriggerValue}) {
             occupied.push([x - halfWidth, x + halfWidth, y - halfHeight, y + halfHeight]);
         }
 
-        if (!routeMode && relief < .95) {
-            ctx.fillStyle = "#d0d3d5";
-            ctx.globalAlpha = (1 - relief) * .86;
-            for (const port of ports) {
-                if (!port.visible) continue;
-                const half = ctx.measureText(port.name).width / 2 + 4;
-                const gap = half + port.beaconRadius + 7;
-                const y = (port.y + port.baseY) / 2;
-                const right = Math.max(port.x, port.baseX) + gap;
-                const left = Math.min(port.x, port.baseX) - gap;
-                if (fits(right, y, half, 8)) label(port.name, right, y, half, 8);
-                else if (fits(left, y, half, 8)) label(port.name, left, y, half, 8);
-            }
-        }
         function fitsCountry({left, right, top, bottom}) {
             const x = (left + right) / 2, y = (top + bottom) / 2;
             const half = (right - left) / 2 + 2, halfHeight = (bottom - top) / 2 + 2;
@@ -730,80 +675,63 @@ export default function render({parentElement, data, setTriggerValue}) {
                     return distance <= paddingX * Math.abs(segment.dy) + paddingY * Math.abs(segment.dx);
                 });
         }
-        function locate(anchor) {
-            const [dx, dy, depth] = project(anchor.point);
-            const flatY = centerY - dy * radius;
-            if (depth <= .12 || Math.abs(dx * radius) > width / 2 ||
-                (flatY < 0 && dy > 0) || (flatY > height && dy < 0)) return null;
-            let r = radius;
-            if (relief > 0) {
-                let elevation = labelElevations.get(anchor);
-                if (elevation?.terrain !== terrain) {
-                    elevation = {terrain, rise: terrain.radiusAt(anchor.u, anchor.v, 1) - 1};
-                    labelElevations.set(anchor, elevation);
-                }
-                r *= 1 + elevation.rise * relief;
-            }
-            const x = width / 2 + dx * r, y = centerY - dy * r;
-            return x >= 0 && x <= width && y >= 0 && y <= height ? {x, y, depth, anchor} : null;
-        }
-        function landCenter(components, layoutAt) {
-            let best, bestArea = 0;
-            for (const points of components) {
-                const visible = points.map(locate).filter(Boolean);
-                if (visible.length < 3) continue;
-                const area = visible.reduce((sum, p) => sum + p.depth, 0);
-                if (area <= bestArea || area < 1.2) continue;
-                const x = visible.reduce((sum, p) => sum + p.x * p.depth, 0) / area;
-                const y = visible.reduce((sum, p) => sum + p.y * p.depth, 0) / area;
-                for (const p of visible) p.distance = (p.x - x) ** 2 + (p.y - y) ** 2;
-                visible.sort((a, b) => a.distance - b.distance);
-                for (const p of visible) {
-                    if (p.distance > (Math.min(width, height) / 4) ** 2) break;
-                    const layout = layoutAt(p);
-                    if (!layout) continue;
-                    best = layout;
-                    bestArea = area;
-                    break;
-                }
-            }
-            return best;
-        }
-        const areaScale = (radius * globeRadians) ** 2;
-        function drawCountry({name, primary, regional, visibleLand}, visibleLandOnly) {
+        const drawnCountries = new Set();
+        for (const country of countries) {
+            const {name, point, area} = country;
+            const [dx, dy, depth] = project(point);
+            if (depth < .18 || (!area && radius < 380) || (area < 4 && radius < 190)) continue;
+            const groundRadius = radius * terrain.radiusAt(country.u, country.v, relief);
+            const x = width / 2 + groundRadius * dx, y = centerY - groundRadius * dy;
+            if (x < 0 || x > width || y < 0 || y > height) continue;
             const word = countryWord(name);
-            if (!word) return false;
-            // Keep the full inscription readable on small screens. The cap height is in CSS pixels.
-            const size = Math.min(32, Math.max(12, radius * .12), width * .63 * 1000 / word.width);
-            const half = word.width * size / 2000;
-            function layoutAt(point) {
-                if (!point || point.anchor.area * areaScale * point.depth < Math.max(18, half * 1.5)) return null;
-                const layout = projectCountryWord(word, point.anchor, project, radius, width / 2, centerY, size, terrain, relief);
-                return layout && fitsCountry(layout) ? layout : null;
+            if (!word) continue;
+            const extent = Math.sqrt(area) * radius * globeRadians;
+            const size = Math.min(32, Math.max(12, radius * .12), width * .63 * 1000 / word.width,
+                area ? Math.max(13, extent * .6) : 14);
+            // Put the caption directly beneath a coincident city-state beacon. Keep
+            // the same attachment and side as the camera moves or the pin is selected.
+            const port = countryPorts.get(name);
+            const captionTop = port?.visible ? Math.max(y + 15, Math.max(port.baseY, port.y) + port.beaconRadius + 8) : y + 15;
+            let layout, bounds, shiftY;
+            // Use compact lettering at the same geographic anchor when a small
+            // island's full name grazes a neighboring beacon or a route.
+            for (const capHeight of area < 10 && size > 12 ? [size, 12] : [size]) {
+                layout = projectCountryWord(word, country, project, radius, width / 2, centerY, capHeight, terrain, relief);
+                if (!layout) continue;
+                shiftY = port ? captionTop - layout.top : 0;
+                bounds = {...layout, top: layout.top + shiftY, bottom: layout.bottom + shiftY};
+                if (fitsCountry(bounds)) break;
+                bounds = null;
             }
-            let layout;
-            if (!visibleLandOnly) {
-                layout = layoutAt(locate(primary));
-                if (!layout && regional.length) {
-                    const candidates = regional.map(locate).filter(Boolean);
-                    const distance = p => (p.x - width / 2) ** 2 + (p.y - height / 2) ** 2;
-                    candidates.sort((a, b) => distance(a) - distance(b));
-                    for (const point of candidates) {
-                        layout = layoutAt(point);
-                        if (layout) break;
-                    }
-                }
+            if (!bounds) continue;
+            ctx.save();
+            if (shiftY) {
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = "rgba(221, 228, 229, .65)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(x, y + 5); ctx.lineTo(x, bounds.top - 2); ctx.stroke();
+                ctx.translate(0, shiftY);
             }
-            if (!layout && (visibleLandOnly || relief > .35)) layout = landCenter(visibleLand, layoutAt);
-            if (!layout) return false;
             paintCountryWord(ctx, layout);
-            occupied.push([layout.left - 2, layout.right + 2, layout.top - 2, layout.bottom + 2]);
-            return true;
+            ctx.restore();
+            occupied.push([bounds.left - 2, bounds.right + 2, bounds.top - 2, bounds.bottom + 2]);
+            drawnCountries.add(name);
         }
-        let drawn = false;
-        for (const country of countries) if (drawCountry(country, false)) drawn = true;
-        // A tightly cropped overview may only contain the edge of a country.
-        if (!drawn && relief <= .35) countries.some(country => drawCountry(country, true));
+        if (!routeMode && relief < .95) {
+            ctx.fillStyle = "#d0d3d5";
+            ctx.globalAlpha = (1 - relief) * .86;
+            for (const port of ports) {
+                if (!port.visible || drawnCountries.has(port.name)) continue;
+                const half = ctx.measureText(port.name).width / 2 + 4;
+                const gap = half + port.beaconRadius + 7;
+                const y = (port.y + port.baseY) / 2;
+                const right = Math.max(port.x, port.baseX) + gap;
+                const left = Math.min(port.x, port.baseX) - gap;
+                if (fits(right, y, half, 8)) label(port.name, right, y, half, 8);
+                else if (fits(left, y, half, 8)) label(port.name, left, y, half, 8);
+            }
+        }
         ctx.restore();
     }
 

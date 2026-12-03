@@ -41,7 +41,9 @@ def _draw(points, legs, legend=(), height=200, alt="Interactive map of selected 
 
 @lru_cache(maxsize=1)
 def _countries():
-    return json.loads((ROOT / "static/map_boundaries.geojson").read_text(encoding="utf-8"))
+    countries = json.loads((ROOT / "static/map_boundaries.geojson").read_text(encoding="utf-8"))
+    countries["labelPoints"] = json.loads((ROOT / "static/map_label_points.json").read_text(encoding="utf-8"))["labels"]
+    return countries
 
 
 @lru_cache(maxsize=4)

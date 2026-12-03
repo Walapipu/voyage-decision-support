@@ -19,6 +19,16 @@ def html(app):
 
 
 class VoyagesTests(unittest.TestCase):
+    def test_globe_includes_country_labels_for_small_islands(self):
+        countries = map_view._countries()
+        labels = [feature["properties"] for feature in countries["features"]] + countries["labelPoints"]
+        for name, lon, lat in (("Singapore", 103.82, 1.37), ("Taiwan", 120.87, 23.65)):
+            with self.subTest(name=name):
+                matches = [label for label in labels if label["NAME"] == name]
+                self.assertEqual(len(matches), 1)
+                self.assertAlmostEqual(matches[0]["LABEL_X"], lon, places=2)
+                self.assertAlmostEqual(matches[0]["LABEL_Y"], lat, places=2)
+
     def test_candidates_rank_lead_and_market_context(self):
         cc = candidates_case("CC-02", 164000, "2026-03")
         self.assertEqual([r["vessel_id"] for r in cc["rows"]][:2], ["MF-02", "MF-01"])

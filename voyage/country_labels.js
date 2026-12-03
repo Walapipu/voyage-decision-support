@@ -2,6 +2,68 @@
 // share this camera, so one label mesh works with WebGL and the canvas fallback.
 const countryWords = new Map();
 
+// Measure coastline components in an equal-area longitude/sine-latitude projection.
+// Unwrap each ring so an island straddling the date line keeps its local area and center.
+function countryPolygonCenter(rings) {
+    let area = 0, momentX = 0, momentY = 0;
+    const origin = rings[0][0][0];
+    for (const [index, ring] of rings.entries()) {
+        let previous = 0, twiceArea = 0, sumX = 0, sumY = 0;
+        const coordinates = ring.map(([lon, lat]) => {
+            previous += ((lon - origin - previous + 540) % 360) - 180;
+            return [previous, Math.sin(lat * globeRadians) / globeRadians];
+        });
+        for (let i = 1; i < coordinates.length; i++) {
+            const [x1, y1] = coordinates[i - 1], [x2, y2] = coordinates[i];
+            const cross = x1 * y2 - x2 * y1;
+            twiceArea += cross;
+            sumX += (x1 + x2) * cross;
+            sumY += (y1 + y2) * cross;
+        }
+        const weight = (index ? -1 : 1) * Math.abs(twiceArea) / 2;
+        if (!weight) continue;
+        area += weight;
+        momentX += weight * sumX / (3 * twiceArea);
+        momentY += weight * sumY / (3 * twiceArea);
+    }
+    if (area <= 0) return null;
+    const latitude = Math.asin(Math.max(-1, Math.min(1, momentY * globeRadians / area)));
+    return {area, point: globeVector((origin + momentX / area) * globeRadians, latitude)};
+}
+
+function countryLabelAnchors({features, labelPoints = []}) {
+    const anchors = new Map();
+    function add({NAME: name, LABEL_X: lon, LABEL_Y: lat}, polygons = []) {
+        if (!name || anchors.has(name) || !Number.isFinite(lon) || !Number.isFinite(lat)) return;
+        let point = globeVector(lon * globeRadians, lat * globeRadians);
+        const parts = polygons.map(countryPolygonCenter).filter(Boolean);
+        // For archipelagos, center the island group by land area. Excluding remote
+        // territories keeps places like French Guiana from pulling France out to sea.
+        // Follow the island chain from the published anchor. Papua, for instance,
+        // belongs to Indonesia's main group even though it lies far from Sumatra.
+        const neighbors = Math.cos(25 * globeRadians);
+        const group = parts.filter(part => globeDot(part.point, point) >= neighbors);
+        for (const island of group) {
+            for (const part of parts) {
+                if (!group.includes(part) && globeDot(part.point, island.point) >= neighbors) group.push(part);
+            }
+        }
+        const groupArea = group.reduce((sum, part) => sum + part.area, 0);
+        if (group.length > 1 && Math.max(...group.map(part => part.area)) < .9 * groupArea) {
+            point = globeUnit(group.reduce((sum, part) =>
+                sum.map((value, i) => value + part.point[i] * part.area), [0, 0, 0]));
+        }
+        const area = parts.reduce((sum, part) => sum + part.area, 0);
+        anchors.set(name, {name, point, area, u: .5 + Math.atan2(point[1], point[0]) / (2 * Math.PI),
+            v: .5 - Math.asin(point[2]) / Math.PI});
+    }
+    for (const {properties, geometry} of features) {
+        if (geometry) add(properties, geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates);
+    }
+    for (const point of labelPoints) add(point);
+    return [...anchors.values()].sort((a, b) => b.area - a.area || a.name.localeCompare(b.name));
+}
+
 function countryWord(name) {
     if (countryWords.has(name)) return countryWords.get(name);
     const letters = [];
