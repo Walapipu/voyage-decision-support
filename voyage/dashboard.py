@@ -110,7 +110,7 @@ def voyage_summary(case, compact=False):
     for (label, value, note), numeric in zip(cards, values):
         style = profit_style(100 * r["voyage_contribution_usd"] / r["freight_revenue_usd"] if r["freight_revenue_usd"] else None) if label == "Contribution" else profit_style(1 if numeric is not None and numeric > 0 else -1 if numeric is not None and numeric < 0 else 0)
         minis.append(f'<div class="mini {"signed-metric" if numeric is not None else ""}" style="{style}"><small>{e(label)}</small><strong>{e(value)}</strong><em>{e(note)}</em></div>')
-    st.html('<div class="metrics-mini st-key-voyage-metrics">'+''.join(minis)+'</div>')
+    st.html('<div class="metrics-mini">'+''.join(minis)+'</div>')
     detail = [("Route", case["ports"][c["load_port"]]["port_name"] + " → " + case["ports"][c["discharge_port"]]["port_name"]),
               ("Discharge ETA (UTC)",stamp(case["discharge_eta"])),
               ("Ballast / laden",f'{r["ballast_distance_nm"]:,.0f} / {r["laden_distance_nm"]:,.0f} nm'),

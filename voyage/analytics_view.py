@@ -61,9 +61,10 @@ CHART_HELP = {
                "Compare the longest segments to see what ties up each vessel.",
     "an_months": "Follow a vessel’s line across bunker-price months. Its cargo and lift stay fixed. "
                  "A steeper change means fuel prices have a larger effect on the selected objective. "
-                 "Where lines cross, the leading vessel can change.",
+                 "Each shaded band matches the vessel on its upper edge. Where lines cross, the order changes.",
     "an_lift": "Read left to right as tonnes increase for the focused cargo. Look for the highest eligible "
-               "value of the selected objective. Dotted sections flag failed checks. The dot marks the focused lift.",
+               "value of the selected objective. Each shaded band matches the line above it. "
+               "Dotted sections flag failed checks. The dot marks the focused lift.",
     "an_waterfall": "Start at freight revenue and follow each cost deduction to the final contribution after hire. "
                     "The largest downward step is the focused pairing’s largest cost.",
 }

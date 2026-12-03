@@ -241,6 +241,9 @@ class SearchTests(unittest.TestCase):
                 self.assertFalse(app.exception)
                 globe = next(call.kwargs["html"] for call in reversed(register.call_args_list)
                              if call.args[0] == "kingfish_port_globe")
+                self.assertIn('class="globe-atmosphere"', globe)
+                self.assertIn('class="decorative-vessels"', globe)
+                self.assertNotIn("Illustrative vessels", globe)
                 self.assertIn('aria-describedby="voyage-globe-help"', globe)
                 self.assertIn('<div class="globe-help-tooltip" id="voyage-globe-help" role="tooltip">', globe)
                 self.assertNotIn('<dialog', globe)
@@ -366,9 +369,11 @@ class SearchTests(unittest.TestCase):
         maps = [component for component in components if component.proto.component_name.endswith("kingfish_port_globe")]
         self.assertEqual(len(maps), 1)
         rail = next(component for component in components if component.proto.component_name.endswith("kingfish_jump_rail"))
-        entries = dict(json.loads(rail.proto.json)["entries"])
-        self.assertEqual(entries["voyage_fuel_checks"], "Fuel diagnostic and port draft checks")
-        self.assertIn("timeline_panel", entries)
+        self.assertEqual(json.loads(rail.proto.json)["entries"], [
+            ["voyages_grid", "Find a Voyage"],
+            ["matrix_panel", "Specifications and feasibility"],
+            ["voyage_details", "Voyage details"],
+        ])
         payload = json.loads(maps[0].proto.json)
         self.assertEqual(payload["focusVessel"], "MF-03")
         self.assertEqual(len(payload["legs"]), 5)

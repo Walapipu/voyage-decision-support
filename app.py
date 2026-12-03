@@ -287,9 +287,17 @@ st.html("""<script>(() => {
     el.dataset.kfShown = head + fmt.format(start) + tail; el.textContent = el.dataset.kfShown;
     requestAnimationFrame(step);
   };
+  new MutationObserver(() => { relabel(); untitle(); syncDrawer(); followChat(); countKpis(); queueSize(); }).observe(body, {childList: true, subtree: true, characterData: true});
+  new MutationObserver(syncDrawer).observe(body, {attributes: true, attributeFilter: ['class']});
+  untitle(); syncDrawer(); countKpis();
+})();
+(() => {
+  // A rerun can deliver new charts to a tab whose navigation handlers are already mounted.
+  if (document.documentElement.classList.contains('analytics-chart-motion')) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
   const chartLayers = [
-    ':is(.st-key-an_costs,.st-key-an_time) .barlayer',
-    ':is(.st-key-an_months,.st-key-an_lift) .scatterlayer',
+    ':is(.st-key-an_costs,.st-key-an_time) .barlayer2',
+    ':is(.st-key-an_months,.st-key-an_lift) :is(.scatterlayer,.scatterlayer2)',
     '.st-key-an_focus .waterfalllayer'
   ].join(',');
   const watchedLayers = new WeakSet();
@@ -297,8 +305,10 @@ st.html("""<script>(() => {
     for (const {target, isIntersecting} of entries) {
       if (!isIntersecting) continue;
       chartObserver.unobserve(target);
+      const stackedBars = target.matches('.barlayer2');
+      if (stackedBars) target.classList.add('analytics-bars-revealed');
       if (still.matches) continue;
-      if (target.matches('.scatterlayer')) {
+      if (target.matches('.scatterlayer,.scatterlayer2')) {
         target.animate([{clipPath:'inset(0 100% 0 0) fill-box'}, {clipPath:'inset(0 0 0 0) fill-box'}],
                        {duration:750, easing:'ease-out'});
       } else if (target.matches('.waterfalllayer')) {
@@ -310,26 +320,35 @@ st.html("""<script>(() => {
                       {duration:480, delay:(point?.i || 0) * 45, fill:'backwards', easing:'ease-out'});
         }
       } else {
+        const segments = [];
         for (const group of target.querySelectorAll('.trace.bars')) {
           if (!group.__data__?.[0]?.trace?.meta?.grow_on_view) continue;
           for (const bar of group.querySelectorAll('.point path')) {
-            bar.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
-                        {duration:520, easing:'cubic-bezier(.2,.7,.3,1)'});
+            const {x, width} = bar.getBBox();
+            if (width) segments.push({bar, x, width});
           }
+        }
+        if (!segments.length) continue;
+        const first = Math.min(...segments.map(({x}) => x));
+        const last = Math.max(...segments.map(({x, width}) => x + width));
+        const msPerPixel = 740 / (last - first);
+        for (const {bar, x, width} of segments) {
+          bar.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
+                      {delay:(x - first) * msPerPixel, duration:width * msPerPixel, fill:'backwards'});
         }
       }
     }
   });
+  document.documentElement.classList.add('analytics-chart-motion');
   const watchCharts = () => {
     document.querySelectorAll(chartLayers).forEach(layer => {
-      if (watchedLayers.has(layer) || !layer.querySelector('.point path, .js-line')) return;
+      if (watchedLayers.has(layer) || !layer.querySelector('.point path, .js-line, .js-fill')) return;
       watchedLayers.add(layer);
       chartObserver.observe(layer);
     });
   };
-  new MutationObserver(() => { relabel(); untitle(); syncDrawer(); followChat(); countKpis(); queueSize(); watchCharts(); }).observe(body, {childList: true, subtree: true, characterData: true});
-  new MutationObserver(syncDrawer).observe(body, {attributes: true, attributeFilter: ['class']});
-  untitle(); syncDrawer(); countKpis(); watchCharts();
+  new MutationObserver(watchCharts).observe(document.body, {childList: true, subtree: true});
+  watchCharts();
 })();</script>""".replace("__COMMANDS__", json.dumps(COMMANDS)), unsafe_allow_javascript=True)
 
 

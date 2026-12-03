@@ -4,10 +4,11 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
+import plotly.graph_objects as go
 from streamlit.testing.v1 import AppTest
 
 from voyage import analytics_data as data
-from voyage.analytics_charts import _luma
+from voyage.analytics_charts import _add_sensitivity_fills, _luma, cost_share
 from voyage.decision import OBJECTIVES, compare_vessels
 from voyage.plan import best_voyage, build_plan
 
@@ -19,6 +20,30 @@ def html(app):
 
 
 class AnalyticsDataTests(unittest.TestCase):
+    def test_sensitivity_fills_switch_at_crossings_and_respect_gaps(self):
+        fig = go.Figure()
+        _add_sensitivity_fills(fig, [
+            ([0, 2, 4], [-3, 1, 3], "#ff0000"),
+            ([0, 2, 4], [1, -3, None], "hsl(220, 68%, 37%)"),
+        ], baseline=-4)
+        red, blue = fig.data
+        self.assertEqual(red.x, (0, 1, 1, 0, None, 1, 2, 2, 1, None, 2, 4, 4, 2, None))
+        self.assertEqual(red.y, (-3, -1, -4, -4, None, -1, 1, -3, -1, None, 1, 3, -4, -4, None))
+        self.assertEqual(blue.x, (0, 1, 1, 0, None, 1, 2, 2, 1, None))
+        self.assertEqual(blue.y, (1, -1, -1, -3, None, -1, -3, -4, -4, None))
+
+    def test_freight_track_matches_the_full_stack_when_costs_exceed_revenue(self):
+        fixed = dict(cargo_id="CC-01", freight_revenue_usd=100, bunker_cost_usd=30, port_cost_usd=20,
+                     commission_usd=5)
+        profitable = dict(fixed, vessel_id="MF-01", hire_cost_usd=20, voyage_contribution_usd=25)
+        loss = dict(fixed, vessel_id="MF-02", hire_cost_usd=60, voyage_contribution_usd=-15)
+        fig = cost_share([profitable, loss], dark=False)
+        track = fig.data[-1]
+        self.assertEqual(track.x, (115, 100))
+        self.assertEqual(track.base, 0)
+        self.assertEqual(fig.data[-2].text, ("-15.0%", "25.0%"))
+        self.assertGreaterEqual(fig.layout.xaxis.range[1], max(track.x))
+
     def test_grid_covers_every_vessel_and_cargo(self):
         rows = data.grid("2026-03")
         self.assertEqual(len(rows), len(data.vessel_ids()) * len(data.cargo_ids()))
@@ -157,12 +182,18 @@ class AnalyticsPageTests(unittest.TestCase):
                 figures = [json.loads(p.proto.spec)["data"] for p in app.get("plotly_chart")]
                 months = next(traces for traces in figures if traces[0].get("mode") == "lines+markers")
                 lifts = next(traces for traces in figures if traces[0].get("mode") == "lines")
-                colours = {t["name"]: t["line"]["color"] for t in months}
+                colours = {t["name"]: t["line"]["color"] for t in months if t["mode"] == "lines+markers"}
                 self.assertEqual(len(set(colours.values())), len(colours))
                 for t in months:
+                    if t.get("fill") == "toself":
+                        self.assertIn(t["fillcolor"], colours.values())
+                        continue
                     self.assertEqual(t["marker"]["line"]["color"], colours[t["name"]])
                     self.assertLess(t["marker"]["size"], 8)
                 for t in lifts:
+                    if t.get("fill") == "toself":
+                        self.assertIn(t["fillcolor"], colours.values())
+                        continue
                     colour = t["marker"]["color"] if t["mode"] == "markers" else t["line"]["color"]
                     self.assertEqual(colour, colours[t["name"]])
                 return colours
@@ -221,6 +252,9 @@ class AnalyticsPageTests(unittest.TestCase):
         self.assertEqual(animated, {"Hire", "Bunkers", "Ports", "Commission", "Ballast", "Waiting",
                                     "Loading", "Laden", "Discharge"})
         self.assertTrue(any(t["name"] == "Contribution" for t in bars))
+        tracks = [t for t in bars if t.get("zorder") == -1]
+        self.assertEqual(len(tracks), 2)
+        self.assertTrue(all(t["base"] == 0 and not t["showlegend"] and t["hoverinfo"] == "skip" for t in tracks))
 
     def test_empty_fleet_selection_does_not_restore_all_cargoes(self):
         app = self.open()

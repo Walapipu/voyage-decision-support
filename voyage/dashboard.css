@@ -78,6 +78,8 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .st-key-sidebar_foot [data-testid="stColumn"]:last-child{flex:0 0 36px!important;}
 .st-key-sidebar_foot [data-testid="stPopover"] button{background:transparent!important;color:var(--text)!important;border:0!important;justify-content:flex-start;padding:0 8px!important;min-height:36px!important;width:100%!important;}
 .st-key-sidebar_foot [data-testid="stPopover"] button:hover{background:var(--field)!important;}
+.st-key-profile_actions [data-testid="stButton"] button,
+.st-key-profile_actions [data-testid="stButton"] button>div{justify-content:flex-start;text-align:left;}
 [data-testid="stSidebarHeader"]{height:0!important;min-height:0!important;padding:0!important;margin:0!important;}
 [data-testid="stSidebar"]>div{padding:0!important;}
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p{color:var(--text2);}
@@ -624,7 +626,7 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 /* Map and matrix */
 .st-key-voyage_right>[data-testid="stLayoutWrapper"]:has(>.st-key-voyage_map_panel){flex:1 1 0!important;min-height:0!important;}
 .st-key-voyage_right>[data-testid="stLayoutWrapper"]>.st-key-voyage_map_panel{height:100%!important;min-height:0!important;gap:6px!important;overflow:hidden;}
-.st-key-voyage_map_panel{border-radius:0!important;padding-inline:0!important;}
+.st-key-voyage_map_panel{border-radius:var(--r-lg)!important;padding-inline:0!important;}
 .st-key-voyage_map_panel>[data-testid="stElementContainer"]:has([data-testid="stBidiComponentIsolated"]){
  flex:1 1 0!important;min-height:140px!important;height:auto!important;container-type:size;--route-globe-height:100cqh;}
 .st-key-voyage_map_panel>[data-testid="stElementContainer"]:not(:has([data-testid="stBidiComponentIsolated"])){padding-inline:12px;box-sizing:border-box;}
@@ -654,6 +656,8 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
  color:var(--text2);background:transparent;border:0;border-radius:4px;padding:3px 5px;font:inherit;cursor:pointer;}
 .kf-jump-nav .kf-jump-toggle{height:26px;min-height:26px;}
 .kf-jump-toggle::after{content:"";width:13px;height:2px;background:currentColor;box-shadow:0 -4px currentColor,0 4px currentColor;border-radius:1px;}
+.st-key-page_content~.kf-jump-nav:not(.kf-jump-open) .kf-jump-toggle{position:absolute;inset:0;z-index:1;height:100%;width:100%;}
+.st-key-page_content~.kf-jump-nav:not(.kf-jump-open) .kf-jump-toggle::after{display:none;}
 .kf-jump-item{min-height:20px;gap:7px;}
 .kf-jump-item::after{content:"";flex:0 0 10px;height:2px;border-radius:2px;background:var(--muted);}
 .kf-jump-item[aria-current]::after{flex-basis:16px;background:var(--blue);}
@@ -722,16 +726,27 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 
 /* Voyages search: start panel and result list */
 /* The search widgets stay mounted in their results column. Only their visual position changes. */
-.st-key-voyage_globe_landing{--route-globe-height:clamp(390px,69dvh,750px);width:calc(100% + 32px)!important;max-width:none!important;margin-inline:-16px;margin-top:-16px;}
+.st-key-page_content:has(.st-key-voyage_globe_landing){container:voyage-landing / size;gap:0!important;padding-block:0!important;}
+.st-key-voyage_globe_landing{--route-globe-height:clamp(200px,min(69dvh,calc(100cqh - 172px)),750px);
+ position:relative;width:calc(100% + 32px)!important;max-width:none!important;margin-inline:-16px;}
+.st-key-voyage_globe_landing::after{content:"";position:absolute;inset:100% 0 auto;height:32px;pointer-events:none;
+ background:linear-gradient(to bottom,color-mix(in srgb,var(--railaccent) 26%,transparent),transparent);}
+.st-key-voyage_map_panel>[data-testid="stElementContainer"]:has(.globe-route-legend){margin-top:-6px;padding-top:6px;
+ background:linear-gradient(to bottom,color-mix(in srgb,var(--railaccent) 19%,transparent),transparent);}
+.st-key-page_content>[data-testid="stLayoutWrapper"]:has(>.st-key-voyages_grid .st-key-voyage_idle){
+ display:flex;flex-direction:column;flex:1 0 auto!important;justify-content:center;}
 .st-key-voyages_grid{container:voyages / inline-size;}
 .st-key-voyages_grid:has(.st-key-voyage_port_preview){height:auto!important;min-height:0!important;}
+.st-key-voyage_port_preview{border-radius:var(--r-lg);overflow:hidden;}
 .st-key-voyages_grid:has(.st-key-voyage_idle){height:auto!important;min-height:0!important;}
 .st-key-voyages_grid:has(.st-key-voyage_idle) [data-testid="stColumn"]{align-self:start;}
 .st-key-candidates_panel{overflow:visible!important;}
 .st-key-voyages_grid [data-testid="stColumn"]:has(.st-key-voyage_search_card){position:relative;z-index:1;}
 .st-key-voyage_search_card{position:relative;isolation:isolate;transition:transform 420ms var(--ease);}
+.st-key-voyage_search_card .panel-head h3{font-size:36px;line-height:1.15;}
 .st-key-voyage_search_card:has(.st-key-voyage_idle){width:min(100%,320px)!important;transform:translateX(calc(50cqw - 50% - 13px));}
 .st-key-candidates_panel:has(.st-key-voyage_idle){background:transparent!important;border-color:transparent!important;}
+.st-key-voyages_grid:has(.st-key-voyage_idle)>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:nth-child(2){display:none;}
 @media(max-width:1000px){
  .st-key-voyages_grid:has(.st-key-voyage_idle)>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{
   grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);}
@@ -741,7 +756,6 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
   grid-template-columns:minmax(0,1fr);}
  .st-key-voyage_search_card:has(.st-key-voyage_idle){margin-inline:auto;transform:none;}
 }
-@media(max-height:560px){.st-key-voyage_globe_landing{--route-globe-height:clamp(240px,69dvh,390px);}}
 @media(prefers-reduced-motion:reduce){.st-key-voyage_search_card{transition:none;}}
 .st-key-search_results{gap:0!important;}
 .st-key-search_results [data-testid="stButton"] button{width:100%;justify-content:flex-start;text-align:left;min-height:40px;padding:8px 4px!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;color:var(--text)!important;font-size:13px;}
@@ -808,7 +822,10 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
  :is(.st-key-an_row1,.st-key-an_row2,.st-key-an_row3,.st-key-an_focus) [data-testid="stColumn"]{width:100%!important;flex:0 0 auto!important;}
  .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));}
 }
-:is(.st-key-an_costs,.st-key-an_time) .barlayer .point path{transform-box:fill-box;transform-origin:left center;}
+:is(.st-key-an_costs,.st-key-an_time) .barlayer2 .point path{transform-box:fill-box;transform-origin:left center;}
+@media (prefers-reduced-motion:no-preference){
+  .analytics-chart-motion :is(.st-key-an_costs,.st-key-an_time) .barlayer2:not(.analytics-bars-revealed) .point path{transform:scaleX(0);}
+}
 .st-key-an_focus .waterfalllayer .point path{transform-box:fill-box;}
 .st-key-an_filters{--control-height:36px;flex-wrap:wrap!important;gap:8px 16px!important;padding:2px 0 4px;}
 .st-key-an_filters>div{width:auto!important;max-width:100%;flex:0 1 auto!important;min-width:0;}

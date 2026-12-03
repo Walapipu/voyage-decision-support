@@ -16,6 +16,20 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.60", "2026-12-04 01:07", "Refine voyage search, chart fills and tour replay", "", [
+        ("VOYAGES", [("Search and map", [
+            "Find a voyage uses a 36 px heading. The search controls sit midway between the globe and the bottom of the landing page",
+            "A blue gradient fades below the map and a faint white rim follows the horizon. The route card has rounded corners and the illustrative vessels caption has been removed",
+            "The right-hand rail links to Find a Voyage, Specifications and feasibility, and Voyage details",
+        ])]),
+        ("ANALYTICS", [("Charts", [
+            "Bunker-month and lift sensitivity shade the area below each vessel's line. The colors follow the lines through crossings",
+            "Freight revenue and voyage time start with stationary gray tracks. Each colored segment fills from left to right in sequence",
+        ])]),
+        ("GLOBAL", [("Profile", [
+            "Profile actions align their icons and text on the left. Replay page tour closes the menu, resets all page tours and starts the current tour when available",
+        ])]),
+    ]),
     ("1.59", "2026-12-04 00:30", "Keep ships and country names anchored on the globe", "", [
         ("VOYAGES", [("Globe", [
             "Illustrative ships follow persistent offshore tracks when you pan and zoom. Zooming in gradually reveals finer tracks",

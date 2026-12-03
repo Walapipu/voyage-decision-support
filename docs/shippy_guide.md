@@ -74,6 +74,6 @@ In results, ballast connects the focused vessel's current port to the loading po
 
 ## Chat shortcuts
 
-On a Voyages result, use the right-hand rail to jump to specifications, fuel and port draft checks, economics, the timeline or methodology. A conversation with four or more questions also has a question rail when the history overflows. Hover, use the keyboard, or tap the list button to see the labels. Selecting a question scrolls back to that turn.
+On a Voyages result, the right-hand rail jumps to Find a Voyage, Specifications and feasibility, or Voyage details. Voyage details starts with the selected vessel’s diagnostics. A conversation with four or more questions also has a question rail when the history overflows. Hover, use the keyboard, or tap the list button to see the labels. Selecting a question scrolls back to that turn.
 
 `/help` lists the shortcuts. `/voyages MC-01` and `/analytics CC-03 Apr 2026` open those pages with the named inputs. `/compare CC-02` compares managed vessels on the named cargo at contract quantity. Add an explicit lift, for example `/compare CC-02 164,000 t`, to test the same tonnes across ships. `/compare MF-01` compares one vessel across committed cargoes. These shortcuts run locally. For an optimised lift or a stressed ranking, ask Shippy for that objective in words.

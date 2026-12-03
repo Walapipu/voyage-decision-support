@@ -13,6 +13,7 @@ def logout():
 
 
 def replay_tour():
+    st.session_state.profile_menu = False
     st.session_state.tour_replay = True
 
 
@@ -38,12 +39,14 @@ def profile_settings():
 
 
 def profile_menu():
-    with st.popover(st.session_state.get("profile_name", "Yi Heng"), icon=":material/account_circle:", key="profile_menu", width="stretch"):
-        st.write(st.session_state.get("profile_role", "Freight planner"))
-        if st.button("Profile settings", icon=":material/manage_accounts:", width="stretch"):
-            st.session_state.edit_profile = True
-        st.button("Replay page tour", icon=":material/tour:", on_click=replay_tour, width="stretch", key="replay_tour")
-        st.button("Log out", icon=":material/logout:", on_click=logout, width="stretch")
-        st.caption("Ends this session and clears its conversation.")
+    with st.popover(st.session_state.get("profile_name", "Yi Heng"), icon=":material/account_circle:",
+                    key="profile_menu", width="stretch", on_change="rerun"):
+        with st.container(key="profile_actions"):
+            st.write(st.session_state.get("profile_role", "Freight planner"))
+            if st.button("Profile settings", icon=":material/manage_accounts:", width="stretch"):
+                st.session_state.edit_profile = True
+            st.button("Replay page tour", icon=":material/tour:", on_click=replay_tour, width="stretch", key="replay_tour")
+            st.button("Log out", icon=":material/logout:", on_click=logout, width="stretch")
+            st.caption("Ends this session and clears its conversation.")
     if st.session_state.get("edit_profile"):
         profile_settings()

@@ -266,6 +266,7 @@ export default function render({parentElement, data, setTriggerValue}) {
     const root = parentElement.querySelector(".port-globe");
     const fallbackCanvas = root.querySelector(".clay-fallback");
     const sceneCanvas = root.querySelector(".clay-scene");
+    const atmosphere = root.querySelector(".globe-atmosphere");
     const pins = root.querySelector(".pins");
     const tip = root.querySelector(".port-tip");
     const controller = new AbortController();
@@ -282,7 +283,7 @@ export default function render({parentElement, data, setTriggerValue}) {
     let routeSegments = [];
     const labelCanvas = root.querySelector(".map-labels");
     const labelContext = labelCanvas?.getContext("2d");
-    const labelObstacles = root.querySelectorAll("[data-globe-control], .globe-readout, .globe-help-tooltip, .port-tip, .globe-vessel-note");
+    const labelObstacles = root.querySelectorAll("[data-globe-control], .globe-readout, .globe-help-tooltip, .port-tip");
     const routes = (data.legs || []).map(({from, to, kind}) => ({kind, points: sampleGlobeArc(from, to)}));
     const routeMode = routes.length > 0;
     const resultsMode = routeMode || Boolean(data.showingResults);
@@ -600,6 +601,10 @@ export default function render({parentElement, data, setTriggerValue}) {
         const offset = radius * offsetRatio;
         const project = globeProjection(longitude, latitude);
         const centerY = height / 2 + offset;
+        if (atmosphere) {
+            atmosphere.style.setProperty("--horizon-radius", radius + "px");
+            atmosphere.style.setProperty("--horizon-center-y", centerY + "px");
+        }
         if (routeMode && routeContext) {
             routeSegments = drawGlobeRoutes(routeCanvas, routeContext, routes, project, width, height, radius, centerY,
                                             Boolean(closePort), data.routeColors);

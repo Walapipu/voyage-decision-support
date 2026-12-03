@@ -4,7 +4,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from voyage.tour import MAX_COPY, TOURS
+from voyage.tour import MAX_COPY, TOURS, _server_boot
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
@@ -25,28 +25,32 @@ class TourTests(unittest.TestCase):
                 self.assertTrue(selector and title and body)
                 self.assertFalse(body.endswith("!"))
 
-    def test_each_page_starts_its_own_tour_and_replay_forces_it(self):
+    def test_replay_closes_profile_and_resets_every_page_tour(self):
         app = AppTest.from_file(APP).run()
         script = next(h.proto.body for h in app.get("html") if "kfTour.start" in h.proto.body)
         self.assertIn('window.kfTour.start("Overview", ', script)
-        self.assertTrue(script.rstrip().endswith('false);</script>'))
+        self.assertTrue(script.rstrip().endswith(f'{json.dumps(_server_boot())});</script>'))
         self.assertNotIn("innerHTML", script)  # markup inside the script would be stripped by the sanitiser
         next(r for r in app.radio if r.label == "Navigation").set_value("Voyages").run()
         script = next(h.proto.body for h in app.get("html") if "kfTour.start" in h.proto.body)
         self.assertIn('window.kfTour.start("Voyages", ', script)
         self.assertIn(json.dumps(TOURS["Voyages"][0][0]), script)
-        app.button(key="replay_tour").click().run()
-        self.assertFalse(app.exception)
-        script = next(h.proto.body for h in app.get("html") if "kfTour.start" in h.proto.body)
-        self.assertTrue(script.rstrip().endswith('true);</script>'))
+        for page in ("Voyages", "Fleet"):
+            app.radio(key="page").set_value(page).run()
+            app.session_state.profile_menu = True
+            app.button(key="replay_tour").click().run()
+            self.assertFalse(app.exception)
+            self.assertFalse(app.session_state.profile_menu)
+            script = next(h.proto.body for h in app.get("html") if "kfTour.replay(" in h.proto.body)
+            self.assertIn(f'window.kfTour.replay({json.dumps(page)}, ', script)
+            self.assertTrue(script.rstrip().endswith(f'{json.dumps(list(TOURS))});</script>'))
 
     def test_seen_state_is_tied_to_this_server_run(self):
-        from voyage.tour import _server_boot
         boot = _server_boot()
         self.assertEqual(boot, _server_boot())  # stable across reruns and refreshes
         app = AppTest.from_file(APP).run()
         script = next(h.proto.body for h in app.get("html") if "kfTour.start" in h.proto.body)
-        self.assertIn(json.dumps(boot) + ", false);", script)
+        self.assertIn(json.dumps(boot) + ");", script)
         _server_boot.clear()  # what a restart does
         self.assertNotEqual(boot, _server_boot())
 
