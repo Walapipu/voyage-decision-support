@@ -351,11 +351,11 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode, rout
 
     const post = new THREE.CylinderGeometry(1, 1, 1, 16);
     const beaconMaterials = new Map();
-    function beaconMaterial({colors, hasRouteRoles}) {
-        const materialKey = `${hasRouteRoles}:${colors.join(",")}`;
+    function beaconMaterial({colors}) {
+        const materialKey = colors.join(",");
         if (!beaconMaterials.has(materialKey)) {
             const finish = new THREE.MeshBasicMaterial({color: colors[0], side: THREE.DoubleSide, transparent: true, depthWrite: false});
-            finish.customProgramCacheKey = () => `${hasRouteRoles}:${colors.length}`;
+            finish.customProgramCacheKey = () => String(colors.length);
             finish.onBeforeCompile = shader => {
                 const varying = "varying vec2 beaconPosition;\n";
                 shader.vertexShader = varying + shader.vertexShader;
@@ -377,7 +377,7 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode, rout
                     // Continue the bands across the cap so roles remain visible head-on.
                     float beaconBand = beaconPosition.y > .999 ? beaconPosition.x : beaconPosition.y;
                     ${bands.join("\n")}
-                    diffuseColor.a *= ${hasRouteRoles ? ".92 - .18 * beaconPosition.y" : ".95 * (1.0 - smoothstep(.08, 1.0, beaconPosition.y))"};
+                    diffuseColor.a *= .95 * (1.0 - smoothstep(.08, 1.0, beaconPosition.y));
                 `);
             };
             beaconMaterials.set(materialKey, finish);

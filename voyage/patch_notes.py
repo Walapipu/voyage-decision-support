@@ -16,6 +16,13 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.54", "2026-12-03 20:28", "Keep the voyage map focused on relevant ports", "", [
+        ("VOYAGES", [("Ballast and laden legs", [
+            "The crosshair returns to the selected port at the current zoom, even after panning to another route endpoint",
+            "Nearby selected and route ports attract the camera while panning or zooming. Other map pins stay available to inspect",
+            "Colored route cylinders fade to transparent at the tip like the gray pins, including ports with multiple route colors",
+        ])]),
+    ]),
     ("1.53", "2026-12-03 19:52", "Match port arrows to map direction", "", [
         ("VOYAGES", [("Port globe", [
             "The left arrow visits the nearest unvisited port to the west and the right arrow visits the nearest unvisited port to the east. The opposite arrow takes you back one hop",

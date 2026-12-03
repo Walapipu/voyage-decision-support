@@ -96,7 +96,7 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
             <button type="button" data-globe-back aria-label="Back to full globe" title="Back to full globe">
               {_control_icon("M19 12H5m7 7-7-7 7-7")}
             </button>
-            <button type="button" data-globe-recenter aria-label="Recenter globe" title="Recenter globe">
+            <button type="button" data-globe-recenter aria-label="Center on selected port" title="Center on selected port">
               {_control_icon("M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM12 2v5m0 10v5M2 12h5m10 0h5m-10 0h.01")}
             </button>
             <button type="button" aria-label="Zoom out" title="Zoom out" data-zoom="out">{_control_icon("M5 12h14")}</button>

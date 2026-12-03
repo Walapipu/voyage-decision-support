@@ -144,45 +144,6 @@ function globeRouteView(routes, width, height) {
     return {longitude, latitude, zoom: radius / (width / 2)};
 }
 
-function centeredRouteView(routes, ports, width, height) {
-    const fitted = globeRouteView(routes, width, height);
-    const facing = globeVector(fitted.longitude, fitted.latitude);
-    const points = routes.flatMap(r => r.points.filter(p => globeDot(p, facing) >= 0)
-        .map(point => ({point, primary: r.kind === "laden" || r.kind === "ballast"})));
-    // Fit the visible route around an actual beacon. Changing only the bearing after
-    // fitting would move endpoints over the horizon or beyond a short map panel.
-    let best, bestScore = -Infinity;
-    for (const port of ports) {
-        const heading = port.lon;
-        const halfShaft = .35 + clayBeaconStyle(port, {centered: port.code}, true).height / 2;
-        for (let deg = -85; deg <= 85; deg += 5) {
-            const tilt = port.lat - deg * globeRadians;
-            if (Math.abs(tilt) > 80 * globeRadians) continue;
-            const y = Math.sin(tilt), project = globeProjection(heading, deg * globeRadians);
-            let ex = 0, ey = 0, visible = 0, primary = 0;
-            for (const {point, primary: highlighted} of points) {
-                const [x, north, depth] = project(point);
-                if (depth < .001) continue;
-                visible++;
-                if (highlighted) primary++;
-                ex = Math.max(ex, Math.abs(x));
-                ey = Math.max(ey, Math.abs(north - y));
-            }
-            const inset = Math.min(26, width / 8, height / 8);
-            const r = Math.min(width * .85, (width / 2 - inset) / (ex || .001),
-                Math.max(10, height / 2 - inset - Math.abs(halfShaft * y)) / (ey || .001));
-            const score = primary * (points.length + 1) + visible + .6 * r / width +
-                .05 * globeDot(port.vector, facing);
-            if (score > bestScore) {
-                bestScore = score;
-                best = {longitude: heading, latitude: deg * globeRadians, offsetRatio: y * (1 + halfShaft / r),
-                        zoom: r / (width / 2), centered: port.code};
-            }
-        }
-    }
-    return best || {...fitted, offsetRatio: 0, centered: null};
-}
-
 function neighborStep(ports, anchor, trail, direction) {
     // The east component of the bearing has the same sign as screen X on
     // this north-up globe, including across the international date line.
@@ -314,6 +275,7 @@ export default function render({parentElement, data, setTriggerValue}) {
     let width, height, radius, hot, gesture, animation, destination, inFlight = false;
     let interacted = false;
     let selected = serverPort || data.selected, closePort = serverPort, centered;
+    let routeFit, revealRoute = routeMode && Boolean(closePort);
     let magnetTimer, wheelGroup = false, opening = false, infoPort;
     const resume = data.resumeCamera;
     const resumeKey = JSON.stringify(resume ?? null);
@@ -470,7 +432,7 @@ export default function render({parentElement, data, setTriggerValue}) {
     function readCamera() {
         const pose = destination || {longitude, latitude, zoom, offsetRatio};
         return {longitude: pose.longitude, latitude: pose.latitude, offsetRatio: pose.offsetRatio,
-                scale: pose.zoom * baseRadius() / width, selected, closePort, centered, info: infoPort?.code, neighborTrail};
+                scale: pose.zoom * baseRadius() / width, selected, closePort, centered, info: infoPort?.code, neighborTrail, revealRoute};
     }
 
     function remember(wheel = false) {
@@ -486,8 +448,9 @@ export default function render({parentElement, data, setTriggerValue}) {
         latitude = view.latitude;
         offsetRatio = view.offsetRatio;
         zoom = view.scale * width / baseRadius();
-        selected = view.selected;
+        selected = view.selected || serverPort || data.selected;
         closePort = view.closePort;
+        revealRoute = routeMode && (view.revealRoute ?? Boolean(closePort));
         neighborTrail = view.neighborTrail || [];
         centered = view.centered;
         infoPort = byCode(view.info);
@@ -500,28 +463,35 @@ export default function render({parentElement, data, setTriggerValue}) {
         const resized = width !== nextWidth || height !== nextHeight;
         width = nextWidth;
         height = nextHeight;
+        if (resized && routeMode) routeFit = globeRouteView(routes, width, height);
         if (initial) {
             restore(initial);
             initial = null;
         } else if (!interacted && resized) {
             // Start the search at the Krishnapatnam preview shown in the design.
-            const focused = byCode(closePort) || (!routeMode && (byCode("INKRI") || nearestGeographicPort(14.25, 80.13)));
+            const focused = byCode(closePort) || (!routeMode && byCode(selected)) ||
+                (!resultsMode && (byCode("INKRI") || nearestGeographicPort(14.25, 80.13)));
             if (focused) {
                 centered = selected = closePort = focused.code;
                 infoPort = focused;
                 ({longitude, latitude, zoom, offsetRatio} = closeView(focused));
             }
-            else if (routeMode) ({longitude, latitude, zoom, offsetRatio, centered} = centeredRouteView(routes, ports, width, height));
+            else if (routeMode) {
+                ({longitude, latitude, zoom} = routeFit);
+                offsetRatio = 0;
+                centered = null;
+            }
             else ({longitude, latitude, offsetRatio, zoom} = wideView());
         }
         if (resized && !gesture && !animation && (!resultsMode || !interacted)) {
-            const target = byCode(centered || closePort) || nearestGeographicPort();
+            const target = byCode(centered || closePort) || (!resultsMode && nearestGeographicPort());
             if (target) {
                 centered = target.code;
                 ({longitude, latitude, offsetRatio} = centerTarget(target, zoom, offsetRatio));
             }
         }
         radius = baseRadius() * zoom;
+        if (recenter) recenter.disabled = !byCode(selected);
         const anchor = byCode(centered) || nearestGeographicPort();
         if (anchor !== stepAnchor || neighborTrail !== stepTrail) {
             stepAnchor = anchor;
@@ -793,6 +763,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         if (!port || opening) return;
         remember();
         neighborTrail = path;
+        revealRoute = routeMode;
         interacted = true;
         centered = selected = closePort = port.code;
         infoPort = port;
@@ -815,22 +786,20 @@ export default function render({parentElement, data, setTriggerValue}) {
         else preview(port);
     }
     if (openButton) listen(openButton, "click", () => openCargoes(tipPort));
-    function closestToCenter(projection) {
+    function nearbyMagnet(projection) {
         let port, distance = Infinity;
         for (const candidate of ports) {
-            let d;
-            if (projection) {
-                const [x, y, depth] = projection(candidate.vector);
-                if (depth <= .05) continue;
-                const elevation = portRadius(candidate);
-                d = radius * Math.hypot(elevation * x, elevation * y - offsetRatio);
-            } else {
-                if (!candidate.visible) continue;
-                d = Math.hypot(candidate.x - width / 2, candidate.y - height / 2);
-            }
+            if (resultsMode && candidate.code !== selected && candidate.code !== data.selected &&
+                candidate.code !== serverPort && !candidate.routeRoles?.length) continue;
+            const [x, y, depth] = projection(candidate.vector);
+            if (depth <= .05) continue;
+            const style = clayBeaconStyle(candidate, {centered: candidate.code}, routeMode, data.routeColors);
+            const midRadius = radius * portRadius(candidate) + .35 + style.height / 2;
+            const d = Math.hypot(x * midRadius, y * midRadius - radius * offsetRatio);
             if (d < distance) { port = candidate; distance = d; }
         }
-        return {port, distance};
+        const reach = Math.min(160, Math.min(width, height) * .26, resultsMode ? radius * .33 : Infinity);
+        return {port: distance < reach ? port : null, distance, reach};
     }
 
     function nearestGeographicPort(lat, lon) {
@@ -845,17 +814,17 @@ export default function render({parentElement, data, setTriggerValue}) {
         return nearest;
     }
 
-    function scheduleMagnet() {
+    function scheduleMagnet(snap = true) {
         clearTimeout(magnetTimer);
         magnetTimer = setTimeout(() => {
             wheelGroup = false;
-            if (resultsMode || gesture || animation) return;
-            const port = nearestGeographicPort();
+            if (!snap || gesture || animation) return;
+            const port = resultsMode ? nearbyMagnet(globeProjection(longitude, latitude)).port : nearestGeographicPort();
             if (!port) return;
             centered = port.code;
             if (closePort && closePort !== centered) {
                 infoPort = null;
-                closePort = selected = null;
+                closePort = null;
             }
             fly(centerTarget(port, zoom, offsetRatio), 270, false);
         }, 75);
@@ -868,9 +837,16 @@ export default function render({parentElement, data, setTriggerValue}) {
         });
     }
     if (recenter) listen(recenter, "click", () => {
-        const port = byCode(centered) || nearestGeographicPort();
-        if (port) preview(port);
-        else fly(wideView(), 340, false);
+        const port = byCode(selected);
+        if (!port || opening) return;
+        if (!resultsMode) { preview(port); return; }
+        remember();
+        interacted = true;
+        revealRoute = routeMode;
+        centered = port.code;
+        infoPort = port;
+        highlight(null);
+        fly(centerTarget(port, zoom, offsetRatio), 340, false);
     });
     function goBack(explicit = false) {
         const view = history.pop();
@@ -891,11 +867,11 @@ export default function render({parentElement, data, setTriggerValue}) {
     }
     if (back) listen(back, "click", () => goBack(true));
 
-    function releaseRouteCamera() {
+    function releaseRouteCamera(panning = true) {
         if (resultsMode) {
-            // The cargo is already open. Leave the legs in place while the user
-            // pans or zooms instead of reattaching the camera to a terminal.
-            centered = selected = closePort = null;
+            // A gesture releases the camera, but the chosen port remains the recenter target.
+            if (panning) revealRoute = false;
+            centered = closePort = null;
             hot?.button.classList.remove("is-hot");
             hot = infoPort = null;
         }
@@ -906,11 +882,21 @@ export default function render({parentElement, data, setTriggerValue}) {
         if (nextZoom === zoom) return;
         remember(wheel);
         stop();
-        releaseRouteCamera();
+        releaseRouteCamera(false);
         interacted = true;
+        // When backing out of a port close-up, bring distant legs over the
+        // horizon as the route reaches its fitted scale. Panning opts out.
+        const fitting = revealRoute && nextZoom < zoom && nextZoom < routeFit.zoom * 2;
+        if (fitting) {
+            const blend = clamp((zoom - nextZoom) / Math.max(zoom - routeFit.zoom, 1e-8), 0, 1);
+            longitude += Math.atan2(Math.sin(routeFit.longitude - longitude), Math.cos(routeFit.longitude - longitude)) * blend;
+            latitude += (routeFit.latitude - latitude) * blend;
+            offsetRatio *= 1 - blend;
+            if (blend === 1) revealRoute = false;
+        }
         zoom = nextZoom;
         draw();
-        scheduleMagnet();
+        scheduleMagnet(!fitting);
     }
     listen(root, "wheel", e => {
         if (isControl(e.target)) return;
@@ -964,9 +950,8 @@ export default function render({parentElement, data, setTriggerValue}) {
         longitude = gesture.lon - dx / radius;
         latitude = clamp(gesture.lat + dy / radius, -Math.PI / 2, Math.PI / 2);
         // Compute from the unsnapped pointer position so the globe stays easy to drag away.
-        const reach = Math.min(160, Math.min(width, height) * .26);
-        const {port, distance} = resultsMode ? {} : closestToCenter(globeProjection(longitude, latitude));
-        if (port && distance < reach) {
+        const {port, distance, reach} = nearbyMagnet(globeProjection(longitude, latitude));
+        if (port) {
             const pull = .50 * (1 - distance / reach) ** 1.5;
             longitude += Math.atan2(Math.sin(port.lon - longitude), Math.cos(port.lon - longitude)) * pull;
             const centered = port.lat - Math.asin(clamp(offsetRatio / portRadius(port), -.98, .98));
