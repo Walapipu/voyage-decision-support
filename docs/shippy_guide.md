@@ -64,9 +64,9 @@ Managed-vessel hire and committed-cargo freight use the supplied terms. Chartere
 
 ## Voyages map and route legend
 
-The first click on a loading port previews it. Click the beacon again or choose **View cargoes** to open results. The left and right chevrons visit nearby ports to the west and east. Escape or Back restores the previous view.
+The globe opens over the first loading port in the search list. The first click on a loading port previews it. Click the beacon again or choose **View cargoes** to open results. The left and right chevrons visit nearby ports to the west and east. Escape or Back restores the previous view.
 
-In results, ballast connects the focused vessel's current port to the loading port. Laden connects loading to discharge. Other feasible routes show alternative vessel origins. Cylinders share their route colors and a port serving multiple roles shows color bands. Nearby route ports can attract the map. The crosshair returns to the last selected port at the current zoom, initially the cargo's loading port for a direct cargo selection. The lines illustrate the legs. Use the voyage calculation for distances and transit times.
+In results, ballast connects the focused vessel's current port to the loading port. Laden connects loading to discharge. Other feasible routes show alternative vessel origins. The selected cylinder is orange. Other route cylinders share their route colors, including pink for the laden destination. Unselected ports serving multiple roles show color bands. Nearby route ports can attract the map. The crosshair returns to the last selected port at the current zoom, initially the cargo's loading port for a direct cargo selection. The lines illustrate the legs. Use the voyage calculation for distances and transit times.
 
 ## Chat shortcuts
 

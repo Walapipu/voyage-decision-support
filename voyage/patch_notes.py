@@ -16,6 +16,16 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.56", "2026-12-03 22:22", "Keep the Voyages globe in perspective", "", [
+        ("VOYAGES", [("Globe", [
+            "The globe opens at the first loading port in the search list, currently Dampier, Australia. Country names are three times larger",
+            "The selected port is orange. Other route cylinders keep their legend colors, including pink for the laden destination",
+            "Route previews and fitted routes share an angled view through zoom, drag and recenter. Terrain detail stays consistent while dragging",
+        ])]),
+        ("ASK SHIPPY", [("Readability", [
+            "Tables in Shippy answers and operator guide excerpts use the chat theme for readable headers and cells in dark and light mode",
+        ])]),
+    ]),
     ("1.55", "2026-12-03 21:38", "Ask Shippy about fleet rules and voyage results", "", [
         ("ASK SHIPPY", [("Operator guide", [
             "Shippy can explain the four vessel rules, the two All charters policies and what happens when a rule conflicts with an assignment pin",

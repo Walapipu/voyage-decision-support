@@ -66,7 +66,7 @@ def _globe_bundle():
 
 def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focus_id=None, guide=(),
                        route_roles=None, cargo_ports=(), focus_port=None, on_back=None, resume_camera=None,
-                       can_go_back=False, stage=None, showing_results=False):
+                       can_go_back=False, stage=None, showing_results=False, initial_port=None):
     where = locations()
     showing_results = showing_results or bool(legs)
     cargo_action = '' if showing_results else '<button type="button" data-open-port data-globe-control hidden>View cargoes</button>'
@@ -125,7 +125,7 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
         css=_globe_asset("port_globe.css"),
         js=_globe_bundle(),
     )
-    globe(key="port_globe", data={"ports": points, "selected": selected, "countries": _countries(),
+    globe(key="port_globe", data={"ports": points, "selected": selected, "initialPort": initial_port, "countries": _countries(),
                                   "legs": legs, "routeColors": ROUTE_COLORS, "focusVessel": focus_id, "focusPort": focus_port,
                                   "stage": stage, "showingResults": showing_results, "resumeCamera": resume_camera, "canGoBack": can_go_back},
           on_port_change=on_select, on_back_change=on_back, width="stretch")
@@ -165,5 +165,6 @@ def render_candidate_map(cargo, rows, focus_id, ports, vessels, on_select, **glo
     present = {leg["kind"] for leg in legs}
     items = "".join(f'<span><i class="{kind}" style="--route-color:{ROUTE_COLORS[kind]}"></i>{escape(label)}</span>'
                     for kind, label in labels.items() if kind in present)
-    st.html(f'<div class="globe-route-legend" aria-label="Map legend">{items}'
+    st.html('<div class="globe-route-legend" aria-label="Map legend">'
+            f'<span><i class="selected-port"></i>Selected port</span>{items}'
             '<small>Illustrative routes</small></div>')

@@ -137,7 +137,7 @@ def ranking_basis_changed():
 
 
 GUIDE = [
-    ("Map", "Scroll to zoom out. Select a loading port and choose View cargoes to open its results. The left and right arrows visit ports to the west and east. In results, nearby route ports draw the map toward them. Use the crosshair to return to your selected port at the current zoom. Cylinder colors match the route legend. Escape or Back restores your previous view."),
+    ("Map", "Scroll to zoom out. Select a loading port and choose View cargoes to open its results. The left and right arrows visit ports to the west and east. In results, nearby route ports draw the map toward them. Use the crosshair to return to your selected port at the current zoom. The selected port is orange. Other route cylinders match the legend. Escape or Back restores your previous view."),
     ("Search", "Find voyages by port, country, cargo ID or commodity."),
     ("Cargo", "The only pick you need. Every ship that could carry it is priced and ranked."),
     ("Rank by", "What counts as best: profit after hire, daily earnings before hire, or profit if costs rise"),
@@ -418,8 +418,8 @@ def _on_search():
         st.session_state.voyage_query = value
 
 
-def search_bar():
-    labels = {f'{r["kind"]}:{r["id"]}': r["label"] for r in search("")}
+def search_bar(search_options):
+    labels = {f'{r["kind"]}:{r["id"]}': r["label"] for r in search_options}
     port, query, cargo_id = (st.session_state.get(k) for k in ("voyage_port", "voyage_query", "selected_cargo"))
     current = query or (f"port:{port}" if port else None)
     if current is None and cargo_id:
@@ -444,6 +444,7 @@ def result_list(title, results):
 
 def voyages_page(cc):
     tables = load_tables()
+    search_options = search("", tables=tables)
     cargo_ports = {p["port_code"] for p in tables["ports"] if open_cargoes(p["port_code"], tables)}
     if not st.session_state.get("voyage_globe_stage"):
         st.session_state.voyage_globe_stage = uuid4().hex
@@ -458,7 +459,7 @@ def voyages_page(cc):
     if port:
         name = index(tables["ports"], "port_code")[port]["port_name"]
         cargo_ids = {c["cargo_id"] for c in open_cargoes(port, tables)}
-        results = [r for r in search("", tables=tables) if r["kind"] == "cargo" and r["id"] in cargo_ids]
+        results = [r for r in search_options if r["kind"] == "cargo" and r["id"] in cargo_ids]
         title = f"Open cargoes at {name}"
         empty_message = f"No open cargoes load at {name}."
     elif query:
@@ -469,7 +470,8 @@ def voyages_page(cc):
     landing = (cc is None or browsing) and not results
     if landing:
         with st.container(key="voyage_globe_landing"):
-            render_port_globe(tables["ports"], port, _on_globe_port, **globe_options)
+            render_port_globe(tables["ports"], port, _on_globe_port,
+                              initial_port=search_options[0]["port_code"] if search_options else None, **globe_options)
     else:
         st.empty()  # Keep the search widgets mounted in the same grid slot during the move.
     with st.container(key="voyages_grid"):
@@ -478,7 +480,7 @@ def voyages_page(cc):
             with st.container(key="voyage_search_card", gap="small"):
                 with st.container(key="voyage_idle" if landing else "voyage_search_label"):
                     heading("Find a voyage")
-                search_bar()
+                search_bar(search_options)
                 rank_method_picker()
                 if landing and browsing:
                     st.caption(empty_message)

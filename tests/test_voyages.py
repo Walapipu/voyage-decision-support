@@ -247,6 +247,12 @@ class SearchTests(unittest.TestCase):
         search = next(i for i, el in enumerate(elements)
                       if el.type == "selectbox" and el.key == "voyage_search")
         self.assertLess(title, search)
+        payload = json.loads(app.get("bidi_component")[0].proto.json)
+        picker = app.selectbox(key="voyage_search")
+        self.assertIn(f"({payload['initialPort']})", picker.options[0])
+        self.assertEqual(payload["initialPort"], "AUDAM")
+        self.assertIsNone(picker.value)
+        self.assertIsNone(app.session_state.selected_cargo)
 
     def test_pick_port_with_one_cargo_selects_it_at_suggested_lift(self):
         app = open_voyages()

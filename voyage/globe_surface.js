@@ -189,14 +189,14 @@ function clayTileVisible(tile, basis, view) {
         Math.abs(y - view.offset / view.radius) <= view.height / (2 * view.radius) + pad;
 }
 
-function clayVisitTile(terrain, tile, visit, stride = 1) {
+function clayVisitTile(terrain, tile, visit) {
     const rowsPerTile = clayRows / clayTileRows;
-    for (let row = tile.row * rowsPerTile; row < (tile.row + 1) * rowsPerTile; row += stride) {
+    for (let row = tile.row * rowsPerTile; row < (tile.row + 1) * rowsPerTile; row++) {
         const v = (row + .5) / clayRows;
         const across = clayRowWidth(row), shift = clayRowShift(row);
         const start = Math.ceil(tile.column * across / clayTileColumns - shift);
         const end = Math.ceil((tile.column + 1) * across / clayTileColumns - shift);
-        for (let column = Math.ceil(start / stride) * stride; column < end; column += stride) {
+        for (let column = start; column < end; column++) {
             const u = (column + shift) / across;
             const height = terrain.columnHeight(u, v);
             if (height > 0) visit(u, v, height);
@@ -225,8 +225,9 @@ function clayBeaconStyle(port, view, routeMode, routeColors = {}) {
     const active = emphasized || port === view.hot;
     const secondary = routeMode && !port.detail;
     const roles = routeMode ? (port.routeRoles ?? []).filter(kind => routeColors[kind]) : [];
-    const colors = roles.map(kind => routeColors[kind]);
-    if (!colors.length) colors.push(emphasized ? "#ffa24b" : port.hasCargo ? "#27c7cd" : "#9ca8b3");
+    const selected = port.code === view.selected;
+    const colors = selected ? ["#ffa24b"] : roles.map(kind => routeColors[kind]);
+    if (!colors.length) colors.push(port.hasCargo ? "#27c7cd" : "#9ca8b3");
     let paint = colors[0];
     if (colors.length > 1) {
         const bands = colors.map((color, index) =>
@@ -481,7 +482,6 @@ function createClayFallback(canvas, terrain) {
 
     function drawColumns(view, ratio) {
         const {width, height, radius, latitude, longitude, offset, relief} = view;
-        const stride = view.moving ? 3 : 1;
         const sinLat = Math.sin(latitude), cosLat = Math.cos(latitude);
         const sinLon = Math.sin(longitude), cosLon = Math.cos(longitude);
         const basis = ([x, y, z]) => {
@@ -501,10 +501,10 @@ function createClayFallback(canvas, terrain) {
                 if (z < -.005 || Math.min(bx, tx) - pad > view.width || Math.max(bx, tx) + pad < 0 ||
                     Math.min(by, ty) - pad > view.height || Math.max(by, ty) + pad < 0) return;
                 columns.push({bx, by, tx, ty, z: z * raised, u, v, elevation});
-            }, stride);
+            });
         }
         columns.sort((a, b) => a.z - b.z);
-        const footprint = clayFootprint * radius * stride;
+        const footprint = clayFootprint * radius;
         function face(points, tone) {
             context.beginPath();
             context.moveTo(...points[0]);
@@ -541,7 +541,7 @@ function createClayFallback(canvas, terrain) {
     return {
         draw(view) {
             const {width, height, radius, longitude, latitude, offset, relief = 0} = view;
-            const state = [width, height, radius, longitude, latitude, offset, relief, view.moving];
+            const state = [width, height, radius, longitude, latitude, offset, relief];
             if (state.every((value, index) => previous[index] === value)) return;
             previous = state;
             const ratio = Math.min(2, window.devicePixelRatio || 1);

@@ -1,4 +1,6 @@
 const globeRadians = Math.PI / 180;
+const portViewPitchDegrees = 55;
+const portViewOffset = Math.sin(portViewPitchDegrees * globeRadians);
 const globeRouteStyles = {
     other: {color: "#506b5b", width: 1.5, dash: []},
     late: {color: "#a64042", width: 1.7, dash: [5, 4]},
@@ -130,18 +132,28 @@ function globeRouteView(routes, width, height) {
     const facing = candidates.find(center => points.every(point => globeDot(center, point) > 0)) ||
         candidates.find(center => priority.every(point => globeDot(center, point) > 0)) || candidates[0];
     const longitude = Math.atan2(facing[1], facing[0]);
-    const latitude = Math.atan2(facing[2], Math.hypot(facing[0], facing[1]));
-    const project = globeProjection(longitude, latitude);
-    let extentX = 0, extentY = 0;
-    for (const point of points) {
-        const [x, y, depth] = project(point);
-        if (depth < 0) continue;
-        extentX = Math.max(extentX, Math.abs(x));
-        extentY = Math.max(extentY, Math.abs(y));
-    }
+    const middleLat = Math.atan2(facing[2], Math.hypot(facing[0], facing[1]));
+    const visible = points.filter(point => globeDot(point, facing) >= 0);
     const inset = Math.min(28, width / 8, height / 8);
-    const radius = Math.min(width * .85, (width / 2 - inset) / extentX, (height / 2 - inset) / extentY);
-    return {longitude, latitude, zoom: radius / (width / 2)};
+    // Fit the visible legs in the oblique port view. Keep the entire route
+    // on the near hemisphere whenever the original route framing permits it.
+    let best;
+    for (let degrees = 0; degrees <= portViewPitchDegrees; degrees += 5) {
+        const latitude = Math.max(-Math.PI / 2, middleLat - degrees * globeRadians);
+        const project = globeProjection(longitude, latitude);
+        let extentX = 0, extentY = 0, clipped = false;
+        for (const point of visible) {
+            const [x, y, depth] = project(point);
+            if (depth < -1e-8) { clipped = true; break; }
+            extentX = Math.max(extentX, Math.abs(x));
+            extentY = Math.max(extentY, Math.abs(y - portViewOffset));
+        }
+        if (clipped) continue;
+        const radius = Math.min(width * .85, (width / 2 - inset) / extentX, (height / 2 - inset) / extentY);
+        const zoom = radius / (width / 2);
+        if (!best || zoom > best.zoom) best = {longitude, latitude, zoom, offsetRatio: portViewOffset};
+    }
+    return best;
 }
 
 function neighborStep(ports, anchor, trail, direction) {
@@ -272,7 +284,7 @@ export default function render({parentElement, data, setTriggerValue}) {
     const cacheKey = Symbol.for("kingfish.voyages.mapViews");
     const stages = document[cacheKey] ??= new Map();
     const previous = data.stage ? stages.get(data.stage) : parentElement.clayView;
-    let width, height, radius, hot, gesture, animation, destination, inFlight = false;
+    let width, height, radius, hot, gesture, animation, destination;
     let interacted = false;
     let selected = serverPort || data.selected, closePort = serverPort, centered;
     let routeFit, revealRoute = routeMode && Boolean(closePort);
@@ -426,7 +438,7 @@ export default function render({parentElement, data, setTriggerValue}) {
 
     function surfaceView() {
         return {width, height, radius, longitude, latitude, offset: radius * offsetRatio, hot, selected,
-                centered, relief: reliefAt(radius), moving: inFlight || Boolean(gesture?.dragged)};
+                centered, relief: reliefAt(radius)};
     }
 
     function readCamera() {
@@ -468,17 +480,18 @@ export default function render({parentElement, data, setTriggerValue}) {
             restore(initial);
             initial = null;
         } else if (!interacted && resized) {
-            // Start the search at the Krishnapatnam preview shown in the design.
             const focused = byCode(closePort) || (!routeMode && byCode(selected)) ||
-                (!resultsMode && (byCode("INKRI") || nearestGeographicPort(14.25, 80.13)));
+                (!resultsMode && (byCode(data.initialPort) || ports.find(port => port.hasCargo) || ports[0]));
             if (focused) {
-                centered = selected = closePort = focused.code;
+                centered = selected = focused.code;
+                // The opening search suggestion is a camera target. Clicking it
+                // still previews the port before the next click opens its cargo.
+                closePort = serverPort || data.selected ? focused.code : null;
                 infoPort = focused;
                 ({longitude, latitude, zoom, offsetRatio} = closeView(focused));
             }
             else if (routeMode) {
-                ({longitude, latitude, zoom} = routeFit);
-                offsetRatio = 0;
+                ({longitude, latitude, zoom, offsetRatio} = routeFit);
                 centered = null;
             }
             else ({longitude, latitude, offsetRatio, zoom} = wideView());
@@ -556,13 +569,15 @@ export default function render({parentElement, data, setTriggerValue}) {
             occupied.push([bounds.left - frame.left - 4, bounds.right - frame.left + 4,
                            bounds.top - frame.top - 4, bounds.bottom - frame.top + 4]);
         }
-        function fits(x, y, half) {
-            return x - half >= 3 && x + half <= width - 3 && y >= 9 && y <= height - 9 &&
-                !occupied.some(([l, r, t, b]) => x - half < r && x + half > l && y - 8 < b && y + 8 > t);
+        function fits(x, y, halfWidth, halfHeight) {
+            return x - halfWidth >= 3 && x + halfWidth <= width - 3 &&
+                y - halfHeight >= 1 && y + halfHeight <= height - 1 &&
+                !occupied.some(([l, r, t, b]) =>
+                    x - halfWidth < r && x + halfWidth > l && y - halfHeight < b && y + halfHeight > t);
         }
-        function label(name, x, y, half) {
+        function label(name, x, y, halfWidth, halfHeight) {
             ctx.fillText(name, x, y);
-            occupied.push([x - half, x + half, y - 8, y + 8]);
+            occupied.push([x - halfWidth, x + halfWidth, y - halfHeight, y + halfHeight]);
         }
 
         if (!routeMode && relief < .95) {
@@ -575,17 +590,20 @@ export default function render({parentElement, data, setTriggerValue}) {
                 const y = (port.y + port.baseY) / 2;
                 const right = Math.max(port.x, port.baseX) + gap;
                 const left = Math.min(port.x, port.baseX) - gap;
-                if (fits(right, y, half)) label(port.name, right, y, half);
-                else if (fits(left, y, half)) label(port.name, left, y, half);
+                if (fits(right, y, half, 8)) label(port.name, right, y, half, 8);
+                else if (fits(left, y, half, 8)) label(port.name, left, y, half, 8);
             }
         }
+        const countryFontSize = 36;
+        const countryHalfHeight = countryFontSize / 2 + 4;
+        ctx.font = `500 ${countryFontSize}px system-ui, sans-serif`;
         ctx.fillStyle = "#fff";
         ctx.globalAlpha = .76;
         function fitsCountry(x, y, half) {
-            return fits(x, y, half) &&
-                Math.hypot(Math.abs(x - width / 2) + half, Math.abs(y - centerY) + 8) <= radius - 2 &&
+            return fits(x, y, half, countryHalfHeight) &&
+                Math.hypot(Math.abs(x - width / 2) + half, Math.abs(y - centerY) + countryHalfHeight) <= radius - 2 &&
                 !routeSegments.some(segment => {
-                    const paddingX = half + segment.padding, paddingY = 8 + segment.padding;
+                    const paddingX = half + segment.padding, paddingY = countryHalfHeight + segment.padding;
                     if (x + paddingX < segment.left || x - paddingX > segment.right ||
                         y + paddingY < segment.top || y - paddingY > segment.bottom) return false;
                     // The line normal also separates a diagonal segment from a rectangle.
@@ -643,6 +661,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         }
         const closeUp = relief > .35;
         const areaScale = (radius * globeRadians) ** 2;
+        let hasCountryLabel = false;
         for (const {name, primary, regional, visibleLand} of countries) {
             const half = ctx.measureText(name).width / 2 + 4;
             function findAnchor(anchor) {
@@ -663,7 +682,19 @@ export default function render({parentElement, data, setTriggerValue}) {
                 }
             }
             if (!position && closeUp) position = landCenter(visibleLand, half);
-            if (position) label(name, position.x, position.y, half);
+            if (!position) continue;
+            label(name, position.x, position.y, half, countryHalfHeight);
+            hasCountryLabel = true;
+        }
+        // A narrow overview can crop every named land center out of the card.
+        if (!closeUp && !hasCountryLabel) {
+            for (const {name, visibleLand} of countries) {
+                const half = ctx.measureText(name).width / 2 + 4;
+                const position = landCenter(visibleLand, half);
+                if (!position) continue;
+                label(name, position.x, position.y, half, countryHalfHeight);
+                break;
+            }
         }
         ctx.restore();
     }
@@ -716,7 +747,6 @@ export default function render({parentElement, data, setTriggerValue}) {
         clearTimeout(magnetTimer);
         cancelAnimationFrame(animation);
         animation = destination = undefined;
-        inFlight = false;
     }
 
     function portRadius(port, relief = reliefAt(radius)) {
@@ -734,7 +764,7 @@ export default function render({parentElement, data, setTriggerValue}) {
 
     function closeView(port) {
         const atZoom = width * 2.85 / baseRadius();
-        return centerTarget(port, atZoom, portRadius(port, 1) * Math.sin(55 * globeRadians));
+        return centerTarget(port, atZoom, portViewOffset);
     }
     function fly(target, milliseconds, bounce, finished) {
         stop();
@@ -744,7 +774,6 @@ export default function render({parentElement, data, setTriggerValue}) {
         const start = performance.now();
         function frame(now) {
             const t = reducedMotion.matches ? 1 : clamp((now - start) / milliseconds, 0, 1);
-            inFlight = t < 1;
             const f = t * t * (3 - 2 * t);
             longitude = fromLon + arc * f;
             latitude = fromLat + (target.latitude - fromLat) * f;
@@ -846,7 +875,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         centered = port.code;
         infoPort = port;
         highlight(null);
-        fly(centerTarget(port, zoom, offsetRatio), 340, false);
+        fly(centerTarget(port, zoom, portViewOffset), 340, false);
     });
     function goBack(explicit = false) {
         const view = history.pop();
@@ -891,7 +920,7 @@ export default function render({parentElement, data, setTriggerValue}) {
             const blend = clamp((zoom - nextZoom) / Math.max(zoom - routeFit.zoom, 1e-8), 0, 1);
             longitude += Math.atan2(Math.sin(routeFit.longitude - longitude), Math.cos(routeFit.longitude - longitude)) * blend;
             latitude += (routeFit.latitude - latitude) * blend;
-            offsetRatio *= 1 - blend;
+            offsetRatio += (routeFit.offsetRatio - offsetRatio) * blend;
             if (blend === 1) revealRoute = false;
         }
         zoom = nextZoom;
@@ -954,8 +983,8 @@ export default function render({parentElement, data, setTriggerValue}) {
         if (port) {
             const pull = .50 * (1 - distance / reach) ** 1.5;
             longitude += Math.atan2(Math.sin(port.lon - longitude), Math.cos(port.lon - longitude)) * pull;
-            const centered = port.lat - Math.asin(clamp(offsetRatio / portRadius(port), -.98, .98));
-            latitude = clamp(latitude + (centered - latitude) * pull, -Math.PI / 2, Math.PI / 2);
+            const target = centerTarget(port, zoom, offsetRatio);
+            latitude += (target.latitude - latitude) * pull;
         }
         draw();
     });

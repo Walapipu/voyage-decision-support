@@ -436,6 +436,12 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stMarkdownContainer"]{margin-bottom:0!important;}
 [data-testid="stChatMessageContent"]{padding:0!important;margin:0!important;}
 [data-testid="stChatMessageContent"] [data-testid="stMarkdownContainer"] p,[data-testid="stChatMessageContent"] [data-testid="stMarkdownContainer"] li{font-size:14px;line-height:1.65;}
+/* Streamlit's Markdown table inherits its native theme, which can differ from the app theme. */
+[data-testid="stChatMessageContent"] [data-testid="stMarkdownContainer"] table{background:var(--panel);}
+[data-testid="stChatMessageContent"] [data-testid="stMarkdownContainer"] table :is(tr,th,td){border-color:var(--linestrong);}
+[data-testid="stChatMessageContent"] [data-testid="stMarkdownContainer"] table :is(th,td){color:var(--text);}
+[data-testid="stChatMessageContent"] [data-testid="stMarkdownContainer"] table th{background:var(--field);}
+[data-testid="stChatMessageContent"] [data-testid="stMarkdownContainer"] table a{color:var(--blue);}
 /* Full-page assistant: one centred reading column, scrollbar stays at the edge. */
 .st-key-assistant_full [class*="st-key-chat_scroll_"]{padding-inline:max(0px,calc((100% - 760px) / 2))!important;}
 .st-key-assistant_full .st-key-composer{max-width:760px;width:100%;margin-inline:auto;}
@@ -626,6 +632,7 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .globe-route-legend span{display:inline-flex;align-items:center;gap:5px;}
 .globe-route-legend i{display:inline-block;width:17px;border:1px solid #f6efe1;border-radius:2px;height:3px;box-sizing:content-box;background:var(--route-color);}
 .globe-route-legend .laden{border-color:#b44378;}
+.globe-route-legend .selected-port{height:11px;width:5px;border:0;background:linear-gradient(to top,#ffa24b 15%,transparent);}
 .globe-route-legend .late{background:repeating-linear-gradient(90deg,var(--route-color) 0 5px,#f6efe1 5px 8px);}
 .globe-route-legend small{font-size:inherit;margin-left:auto;}
 /* Ticker board under the map: one mono line scrolling right to left, paused on hover.
