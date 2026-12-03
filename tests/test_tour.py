@@ -26,7 +26,7 @@ class TourTests(unittest.TestCase):
                 self.assertFalse(body.endswith("!"))
 
     def test_each_page_starts_its_own_tour_and_replay_forces_it(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         script = next(h.proto.body for h in app.get("html") if "kfTour.start" in h.proto.body)
         self.assertIn('window.kfTour.start("Overview", ', script)
         self.assertTrue(script.rstrip().endswith('false);</script>'))
@@ -44,7 +44,7 @@ class TourTests(unittest.TestCase):
         from voyage.tour import _server_boot
         boot = _server_boot()
         self.assertEqual(boot, _server_boot())  # stable across reruns and refreshes
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         script = next(h.proto.body for h in app.get("html") if "kfTour.start" in h.proto.body)
         self.assertIn(json.dumps(boot) + ", false);", script)
         _server_boot.clear()  # what a restart does

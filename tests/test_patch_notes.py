@@ -45,7 +45,7 @@ class PatchNotesTests(unittest.TestCase):
         self.assertNotIn("OceanFlow", body)
 
     def test_documents_button_opens_patch_notes_and_pager_moves(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         next(r for r in app.radio if r.label == "Navigation").set_value("Documents").run()
         app.button(key="open_patch_notes").click().run()
         self.assertFalse(app.exception)

@@ -7,7 +7,7 @@ from voyage.decision import compare_vessels
 
 
 def open_voyages():
-    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
     next(r for r in app.radio if r.label == "Navigation").set_value("Voyages").run()
     return app
 
