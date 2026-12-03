@@ -93,13 +93,44 @@ def quantity_grid(cargo):
     return sorted(choices)
 
 
-def ranking_evidence(ranked, objective, objective_winners):
+# Runner-up gap split into its causes (Clarifications - Round 2, answer 1). Each entry is the
+# winner's figure minus the runner-up's; positive means the item favours the winner.
+GAP_PARTS = (("freight_net_usd", "Freight after commission", 1), ("hire_cost_usd", "Hire", -1),
+             ("bunker_cost_usd", "Fuel cost", -1), ("port_cost_usd", "Port costs", -1))
+
+
+def gap_breakdown(winner, runner):
+    """Contribution gap between two candidates by cause, plus the distances and days behind it.
+
+    The parts add up to the contribution gap: freight after commission less hire, fuel and port
+    costs (canal cost is zero). Ballast distance and voyage days explain the fuel and hire parts.
+    Returns None for rows that do not carry the cost fields."""
+    needed = ("freight_revenue_usd", "commission_usd", "hire_cost_usd", "bunker_cost_usd", "port_cost_usd",
+              "ballast_distance_nm", "voyage_days", "selected_lift_tonnes", "voyage_contribution_usd")
+    if any(k not in r for r in (winner, runner) for k in needed):
+        return None
+    net = lambda r: r["freight_revenue_usd"] - r["commission_usd"]
+    parts = {"freight_net_usd": net(winner) - net(runner)}
+    for key, _, sign in GAP_PARTS[1:]:
+        parts[key] = sign * (winner[key] - runner[key])
+    return {"parts": parts, "labels": {k: label for k, label, _ in GAP_PARTS},
+            "total_usd": winner["voyage_contribution_usd"] - runner["voyage_contribution_usd"],
+            "ballast_nm": winner["ballast_distance_nm"] - runner["ballast_distance_nm"],
+            "voyage_days": winner["voyage_days"] - runner["voyage_days"],
+            "lift_tonnes": winner["selected_lift_tonnes"] - runner["selected_lift_tonnes"]}
+
+
+def ranking_evidence(ranked, objective, objective_winners, near_tie_pct=1.0):
+    """Winner, runner-up and status. near_tie_pct: a contribution gap at or below this share of
+    the winner's contribution is flagged as too close to call (Round 2, answer 6; configurable
+    in config/modelling.toml)."""
     metric, label, unit = OBJECTIVES[objective]
     if not ranked:
         return {"objective": objective, "label": label, "status": "No feasible recommendation",
                 "draft_limited": False, "status_display": "No feasible recommendation",
                 "winner": None, "runner_up": None, "difference": None, "unit": unit,
-                "dominant_vs_runner_up": False}
+                "dominant_vs_runner_up": False, "near_tie": False, "contribution_gap_pct": None,
+                "gap_breakdown": None, "near_tie_pct": near_tie_pct}
     winner = ranked[0]
     runner = ranked[1] if len(ranked) > 1 else None
     metrics = ("voyage_contribution_usd", "tce_usd_per_day", "laycan_slack_days", "voyage_days")
@@ -119,14 +150,20 @@ def ranking_evidence(ranked, objective, objective_winners):
         status = "Dominant"
     else:
         status = "Trade-off" if runner else "Sole feasible option"
-    display = status + (f' · draft-limited lift ({winner["limiting_draft_margin_m"]:.3f} m limiting margin)'
-                        if draft_limited else "")
+    gap_pct = None
+    if runner and winner["voyage_contribution_usd"]:
+        gap_pct = 100 * (winner["voyage_contribution_usd"] - runner["voyage_contribution_usd"]) / abs(winner["voyage_contribution_usd"])
+    near_tie = gap_pct is not None and abs(gap_pct) <= near_tie_pct
+    display = status + (f' · near tie ({gap_pct:.1f}% contribution gap)' if near_tie else "") + (
+        f' · draft-limited lift ({winner["limiting_draft_margin_m"]:.3f} m limiting margin)' if draft_limited else "")
     return {"objective": objective, "label": label, "status": status,
             "draft_limited": draft_limited, "status_display": display,
             "winner": winner["vessel_id"], "lift_tonnes": winner["selected_lift_tonnes"],
             "speed": winner["speed"], "runner_up": runner["vessel_id"] if runner else None,
             "difference": winner[metric] - runner[metric] if runner else None, "unit": unit,
-            "runner_up_comparison": deltas, "dominant_vs_runner_up": dominant}
+            "runner_up_comparison": deltas, "dominant_vs_runner_up": dominant,
+            "near_tie": near_tie, "near_tie_pct": near_tie_pct, "contribution_gap_pct": gap_pct,
+            "gap_breakdown": gap_breakdown(winner, runner) if runner else None}
 
 
 def compare_vessels(cargo_id, lift_tonnes=None, period=None, policy=None, *,
@@ -135,7 +172,9 @@ def compare_vessels(cargo_id, lift_tonnes=None, period=None, policy=None, *,
     """Rank each vessel's best eligible candidate, keeping exclusions visible.
 
     Managed vessels are always candidates. include_market adds the chartered-in market vessels,
-    at their assumed hire, for a committed cargo (market vessels are not hired for market cargoes)."""
+    at their assumed hire, for any cargo: Clarifications - Round 2, answer 6, compares MF-01 with
+    MV-06 on market cargo MC-02. The fleet plan (voyage.plan) still hires market vessels only to
+    cover committed cargoes; this ranking compares single voyages."""
     if objective not in OBJECTIVES:
         raise ValueError("Choose contribution, tce or stress_contribution.")
     if not speeds:
@@ -149,8 +188,7 @@ def compare_vessels(cargo_id, lift_tonnes=None, period=None, policy=None, *,
     grid = [lift_tonnes] if lift_tonnes is not None else quantity_grid(cargo)
     pool = tables["managed_vessels"] + tables["market_vessels"]
     if vessel_ids is None:
-        hired = include_market and cargo_id in {c["cargo_id"] for c in tables["committed_cargoes"]}
-        pool = tables["managed_vessels"] + (tables["market_vessels"] if hired else [])
+        pool = tables["managed_vessels"] + (tables["market_vessels"] if include_market else [])
     vessels = [v for v in pool if vessel_ids is None or v["vessel_id"] in vessel_ids]
     if not vessels:
         raise ValueError("Select at least one vessel.")
@@ -204,7 +242,7 @@ def compare_vessels(cargo_id, lift_tonnes=None, period=None, policy=None, *,
              "One cargo with a 1,000 t search grid plus contractual endpoints, nominal lift and freight threshold.")
     return {
         "rows": rows, "conventions": dict(conventions(policy), speed=", ".join(dict.fromkeys(speeds))), "scope": scope,
-        "ranking": ranking_evidence(ranked, objective, objective_winners),
+        "ranking": ranking_evidence(ranked, objective, objective_winners, float(policy.near_tie_pct)),
         "objective_winners": objective_winners, "stress_scenario": serializable(asdict(stress)),
         "baseline_feasible_candidates": len(baseline), "evaluated_candidates": len(candidates),
         "excluded_combinations": [
@@ -213,3 +251,65 @@ def compare_vessels(cargo_id, lift_tonnes=None, period=None, policy=None, *,
             for r in rows if not r["ranking_eligible"]
         ],
     }
+
+
+SWITCH_FACTORS = {
+    "bunker_increase": (Decimal("-0.9"), Decimal("1.0")),   # share of base fuel price, e.g. 0.039 = +3.9%
+    "idle_delay_days": (Decimal(0), Decimal(30)),          # waiting at the load port after arrival
+    "working_delay_days": (Decimal(0), Decimal(30)),       # slower loading
+    "discharge_delay_days": (Decimal(0), Decimal(30)),     # waiting at the discharge port
+    "port_cost_increase": (Decimal("-0.9"), Decimal("5.0")),
+}
+
+
+def switch_point(cargo_id, leader, challenger, factor="bunker_increase", period=None, policy=None,
+                 direction=1, tolerance=Decimal("0.0001")):
+    """Smallest stress at which `challenger` matches or beats `leader` on contribution for one cargo.
+
+    Each vessel keeps its best baseline lift (deadweight and draft limits at the base case, to the
+    nearest 100 t), so the result answers "how much would the price or delay have to move before
+    the choice changes?" (Clarifications - Round 2, answer 6). direction=1 searches increases,
+    -1 searches decreases (bunker and port cost only). Returns None when the order holds across
+    the whole range, or when either vessel becomes infeasible before the switch."""
+    if factor not in SWITCH_FACTORS:
+        raise ValueError("Choose one of: " + ", ".join(SWITCH_FACTORS))
+    policy = policy or load_policy()
+    tables = engine.load_tables()
+    cargo = all_cargoes()[cargo_id]
+    low_q, high_q = Decimal(cargo["minimum_quantity_tonnes"]), Decimal(cargo["maximum_quantity_tonnes"])
+
+    def lift_for(vessel_id):
+        fits = lambda q: within_load_limits(calculate_from_tables(tables, vessel_id, cargo_id, q, period, policy,
+                                                                  "economical", BASE))
+        return max_loadable_lift(fits, low_q, high_q)
+
+    lifts = {v: lift_for(v) for v in (leader, challenger)}
+    if None in lifts.values():
+        return None
+
+    def gap(x):
+        scenario = VoyageScenario(**{factor: x})
+        rows = {v: present(calculate_from_tables(tables, v, cargo_id, lifts[v], period, policy, "economical", scenario))
+                for v in lifts}
+        if not all(r["feasible"] for r in rows.values()):
+            return None
+        return rows[leader]["voyage_contribution_usd"] - rows[challenger]["voyage_contribution_usd"]
+
+    lo_bound, hi_bound = SWITCH_FACTORS[factor]
+    if direction < 0 and lo_bound >= 0:
+        raise ValueError(f"{factor} only increases")
+    start, end = Decimal(0), (hi_bound if direction > 0 else lo_bound)
+    g0, g_end = gap(start), gap(end)
+    if g0 is None or g0 <= 0 or g_end is None or g_end > 0:
+        return None
+    for _ in range(60):
+        mid = (start + end) / 2
+        g = gap(mid)
+        if g is None:
+            return None
+        start, end = (mid, end) if g > 0 else (start, mid)
+        if abs(end - start) < tolerance:
+            break
+    return {"cargo_id": cargo_id, "leader": leader, "challenger": challenger, "factor": factor,
+            "switch_at": float(end), "lifts": {v: float(q) for v, q in lifts.items()},
+            "baseline_gap_usd": float(g0)}

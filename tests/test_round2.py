@@ -1,0 +1,142 @@
+"""Checks against Cargill's Clarifications - Round 2 (2 December 2026)."""
+import unittest
+from decimal import Decimal
+
+from voyage.decision import compare_vessels, present, ranking_evidence, switch_point
+from voyage.engine import VoyageScenario, calculate
+from voyage.market import market_rates
+from voyage.plan import build_plan, plan_switch_point, round2_scenarios, runner_up_plan, scenario_table
+from voyage.policy import load_policy
+
+VESSELS = [f"MF-{i:02d}" for i in range(1, 5)] + [f"MV-{i:02d}" for i in range(1, 12)]
+
+
+class CargillFiguresTests(unittest.TestCase):
+    def test_second_validation_case(self):
+        """Answer 7: MF-02 on CC-02 at 164,000 t, economical speed, base prices, no delay."""
+        r = present(calculate("MF-02", "CC-02", 164000))
+        self.assertTrue(r["feasible"])
+        self.assertEqual((r["ballast_distance_nm"], r["laden_distance_nm"]), (2525, 3525))
+        self.assertAlmostEqual(r["voyage_days"], 29.1246, places=4)
+        self.assertAlmostEqual(r["bunker_cost_usd"], 453201.46, places=2)
+        self.assertAlmostEqual(r["tce_usd_per_day"], 21612.05, places=2)
+        self.assertAlmostEqual(r["voyage_contribution_usd"], 186748.50, places=2)
+
+    def test_mc06_rejected_by_mangalore_draft(self):
+        """Answer 7: zero feasible vessels at MC-06's minimum lift, limited by the discharge port."""
+        for vessel in VESSELS:
+            r = present(calculate(vessel, "MC-06", 154800))
+            self.assertFalse(r["feasible"], vessel)
+            self.assertIn("port_draft", r["failed_checks"])
+            discharge = next(c for c in r["port_draft_checks"] if c["port_role"] == "discharge")
+            self.assertFalse(discharge["passes"])
+            self.assertAlmostEqual(discharge["limit_m"] - discharge["required_margin_m"], 16.20, places=2)
+
+    def test_market_hire_is_a_common_march_5tc(self):
+        """Answer 9: common March hire; fuel efficiency is counted once, in bunker cost."""
+        offers = market_rates()["offers"]
+        self.assertEqual({o["hire_usd_per_day"] for o in offers.values()}, {18900})
+
+    def test_fuel_price_switches_mf01_to_mv06_on_mc02(self):
+        """Answer 6: MF-01 leads on MC-02 at the base price; MV-06 overtakes when fuel rises a few
+        percent (Cargill: about 3.9%) and is ahead by about $20k at +10%. Both stay feasible."""
+        switch = switch_point("MC-02", "MF-01", "MV-06", "bunker_increase")
+        self.assertIsNotNone(switch)
+        self.assertGreater(switch["switch_at"], 0.02)
+        self.assertLess(switch["switch_at"], 0.05)
+        policy, plus10 = load_policy(), VoyageScenario(bunker_increase="0.10")
+        rows = {v: present(calculate(v, "MC-02", switch["lifts"][v], None, policy, scenario=plus10)) for v in ("MF-01", "MV-06")}
+        self.assertTrue(all(r["feasible"] for r in rows.values()))
+        lead = rows["MV-06"]["voyage_contribution_usd"] - rows["MF-01"]["voyage_contribution_usd"]
+        self.assertGreater(lead, 15000)
+        self.assertLess(lead, 30000)
+
+    def test_market_vessels_can_be_ranked_for_a_market_cargo(self):
+        rows = compare_vessels("MC-02", include_market=True)["rows"]
+        self.assertIn("MV-06", {r["vessel_id"] for r in rows})
+        managed_only = compare_vessels("MC-02")["rows"]
+        self.assertFalse(any(r["vessel_id"].startswith("MV") for r in managed_only))
+
+
+class ScenarioEngineTests(unittest.TestCase):
+    def test_discharge_delay_adds_time_fuel_hire_and_weight(self):
+        """Answer 5: waiting after arrival adds time, fuel and hire; recheck fuel and draft."""
+        base = present(calculate("MF-02", "CC-02", 164000))
+        late = present(calculate("MF-02", "CC-02", 164000, scenario=VoyageScenario(discharge_delay_days=2)))
+        self.assertAlmostEqual(late["voyage_days"] - base["voyage_days"], 2, places=9)
+        self.assertGreater(late["bunker_cost_usd"], base["bunker_cost_usd"])
+        self.assertGreater(late["hire_cost_usd"], base["hire_cost_usd"])
+        self.assertGreater(late["departure_deadweight_tonnes"], base["departure_deadweight_tonnes"])
+        self.assertGreater(late["estimated_sailing_draft_m"], base["estimated_sailing_draft_m"])
+        self.assertEqual(late["laycan_slack_days"], base["laycan_slack_days"])
+
+    def test_fuel_price_may_fall(self):
+        base = present(calculate("MF-02", "CC-02", 164000))
+        down = present(calculate("MF-02", "CC-02", 164000, scenario=VoyageScenario(bunker_increase="-0.2")))
+        self.assertAlmostEqual(down["bunker_cost_usd"], 0.8 * base["bunker_cost_usd"], places=4)
+        for bad in ("-1", "-1.5", "nan"):
+            with self.assertRaises(ValueError):
+                VoyageScenario(bunker_increase=bad)
+        with self.assertRaises(ValueError):
+            VoyageScenario(discharge_delay_days=-1)
+
+    def test_near_tie_flag_uses_the_configured_one_percent(self):
+        def row(vessel, contribution):
+            return {"vessel_id": vessel, "voyage_contribution_usd": contribution, "tce_usd_per_day": 20000,
+                    "laycan_slack_days": 3, "voyage_days": 30, "required_summer_draft_margin_m": 0.3,
+                    "limiting_draft_margin_m": 1.0, "stress_feasible": True, "stress_contribution_usd": contribution,
+                    "selected_lift_tonnes": 170000, "speed": "economical"}
+        close = ranking_evidence([row("MF-01", 100000), row("MF-04", 99500)], "contribution", {})
+        clear = ranking_evidence([row("MF-01", 100000), row("MF-04", 95000)], "contribution", {})
+        self.assertTrue(close["near_tie"])
+        self.assertIn("near tie", close["status_display"])
+        self.assertFalse(clear["near_tie"])
+        self.assertAlmostEqual(clear["contribution_gap_pct"], 5.0)
+        self.assertEqual(load_policy().near_tie_pct, "1.0")
+
+    def test_runner_up_gap_splits_into_freight_hire_fuel_and_ports(self):
+        """Answer 1: explain the dollar gap using freight, hire, fuel cost and ballast distance."""
+        ranking = compare_vessels("CC-02", include_market=True)["ranking"]
+        gap = ranking["gap_breakdown"]
+        self.assertIsNotNone(gap)
+        self.assertAlmostEqual(sum(gap["parts"].values()), gap["total_usd"], places=4)
+        self.assertEqual(set(gap["parts"]), {"freight_net_usd", "hire_cost_usd", "bunker_cost_usd", "port_cost_usd"})
+        self.assertIn("ballast_nm", gap)
+
+
+class FleetScenarioTests(unittest.TestCase):
+    def test_base_plan_is_unchanged_by_the_scenario_argument(self):
+        self.assertEqual(build_plan()["contribution"], build_plan(None, None)["contribution"])
+        self.assertEqual(len(build_plan()["voyages"]), 7)
+        self.assertEqual(build_plan()["uncovered"], [])
+
+    def test_fleet_plan_re_optimises_under_a_scenario(self):
+        base, dear = build_plan(), build_plan(None, VoyageScenario(bunker_increase="0.20"))
+        self.assertLess(dear["contribution"], base["contribution"])
+        self.assertEqual(dear["scenario"].bunker_increase, Decimal("0.20"))
+
+    def test_round2_scenario_set(self):
+        labels = [label for label, _, _ in round2_scenarios()]
+        self.assertEqual(len(labels), 20)  # base, 8 fuel steps, 5 loading, 5 discharge, 1 combined
+        self.assertIn("Fuel price -20%", labels)
+        self.assertIn("Discharge delay +5 days", labels)
+        self.assertIn("Fuel +10% and loading delay +1 day", labels)
+        rows = scenario_table()
+        self.assertEqual(rows[0]["change"], 0)
+        self.assertFalse(rows[0]["allocation_changed"])
+        for r in rows:
+            if r["kind"] == "fuel price":
+                self.assertEqual(r["committed_covered"], 3)
+
+    def test_runner_up_plan_and_switch_point(self):
+        runner = runner_up_plan()
+        self.assertGreater(runner["gap_usd"], 0)
+        self.assertTrue(runner["moves"])
+        switch = plan_switch_point("bunker_increase")
+        self.assertIsNotNone(switch)
+        self.assertGreater(switch["switch_at"], 0)
+        self.assertLess(switch["switch_at"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
