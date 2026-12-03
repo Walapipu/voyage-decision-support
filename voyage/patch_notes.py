@@ -16,6 +16,14 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.50", "2026-12-03 18:39", "Preview ports on the orbital globe", "", [
+        ("VOYAGES", [("Globe", [
+            "The opening map shows a smooth slate globe below a starry navy sky. Zooming in raises five-sided land columns using the elevation map",
+            "Port dots and cylinders are twice their previous size. Teal cargo beacons glow. A stronger magnetic pull helps centre nearby ports",
+            "Click a port once to preview it. Click the same teal beacon again or choose View cargoes to open its cargo results. Gray ports stay in preview",
+            "Back, recenter and zoom sit at the lower left, with coordinates and zoom at the lower right. Help stays at the upper left",
+        ])]),
+    ]),
     ("1.49", "2026-12-03 18:04", "Port close-ups on the Voyages globe", "", [
         ("VOYAGES", [("Explore ports", [
             "Select a port for an angled close-up of the coastline. Nearby terrain gains finer relief as the camera approaches, and the laden route glows pink in the close-up",

@@ -136,7 +136,7 @@ def ranking_basis_changed():
 
 
 GUIDE = [
-    ("Map", "Teal dots mark ports with open loading cargoes. Gray dots mark other ports. Drag to rotate, use the side arrows to move between ports, or select a dot to zoom in. The back arrow returns to the opening globe."),
+    ("Map", "Teal dots mark ports with open loading cargoes. Gray dots mark other ports. Drag to rotate or use the side arrows to move between ports. Select a teal port twice to open its cargoes, or select it once and choose View cargoes. The bottom controls return to the full globe, recenter, and adjust zoom."),
     ("Search", "Find voyages by port, country, cargo ID or commodity."),
     ("Cargo", "The only pick you need. Every ship that could carry it is priced and ranked."),
     ("Rank by", "What counts as best: profit after hire, daily earnings before hire, or profit if costs rise"),

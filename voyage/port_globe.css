@@ -7,7 +7,21 @@
     padding: 0;
     height: var(--route-globe-height, clamp(200px, 32dvh, 340px));
     overflow: hidden;
-    background: #071B2B;
+    background:
+        radial-gradient(circle at 8% 31%, #b1ccdf75 0 1px, transparent 1.7px),
+        radial-gradient(circle at 16% 11%, #b1ccdf55 0 .7px, transparent 1.4px),
+        radial-gradient(circle at 23% 49%, #8db1d46e 0 .6px, transparent 1.3px),
+        radial-gradient(circle at 31% 24%, #b1ccdf86 0 1px, transparent 1.6px),
+        radial-gradient(circle at 43% 9%, #b1ccdf60 0 .6px, transparent 1.3px),
+        radial-gradient(circle at 54% 18%, #8db1d47a 0 .7px, transparent 1.5px),
+        radial-gradient(circle at 67% 33%, #b1ccdf80 0 .8px, transparent 1.6px),
+        radial-gradient(circle at 73% 12%, #b1ccdf50 0 .7px, transparent 1.3px),
+        radial-gradient(circle at 81% 26%, #8db1d478 0 .8px, transparent 1.5px),
+        radial-gradient(circle at 89% 40%, #b1ccdf72 0 .8px, transparent 1.5px),
+        radial-gradient(circle at 93% 16%, #b1ccdf85 0 1px, transparent 1.7px),
+        radial-gradient(circle at 96% 64%, #8db1d471 0 .7px, transparent 1.4px),
+        #071b2b;
+    background-size: 271px 169px, 389px 143px, 203px 211px, 367px 239px;
     touch-action: none;
     user-select: none;
     cursor: grab;
@@ -15,17 +29,17 @@
 .port-globe.dragging { cursor: grabbing; }
 .port-globe canvas, .pins { position: absolute; inset: 0; width: 100%; height: 100%; }
 .port-globe canvas { pointer-events: none; }
-.clay-scene, .clay-fallback { filter: drop-shadow(0 5px 10px #64554b48); }
+.clay-scene, .clay-fallback { filter: drop-shadow(0 0 8px #70b4e554); }
 .clay-scene, .has-webgl .clay-fallback { visibility: hidden; }
 .has-webgl .clay-scene { visibility: visible; }
 .pin {
-    --pin-color: #7b8388;
+    --pin-color: #626d76;
     position: absolute;
     transform: translate(-50%, -50%);
     margin: 0;
     padding: 0;
-    width: 20px;
-    height: 20px;
+    width: 36px;
+    height: 36px;
     border: 0;
     border-radius: 50%;
     background: transparent;
@@ -34,42 +48,36 @@
 .pin[data-has-cargo="true"] { --pin-color: #167D8D; }
 .pin::before, .pin::after { content: ""; position: absolute; pointer-events: none; }
 .pin::before {
-    inset: 6px;
+    inset: 10px;
     border: 1px solid color-mix(in srgb, var(--pin-color) 76%, black);
     border-radius: 50%;
     background: var(--pin-color);
-    box-shadow: 0 0 0 1.5px #f4e9de, 1px 2px 3px #3a27135e;
+    box-shadow: 0 0 0 1.5px #f4e9de;
 }
 .pin::after {
     left: calc(50% - 1px);
     top: calc(50% - 1px);
-    width: max(2px, calc(8px * var(--beacon-tilt, 0)));
+    width: calc(16px * var(--beacon-tilt, 0));
     height: 2px;
     background: var(--pin-color);
     border-radius: 2px;
     transform: rotate(calc(-1 * var(--beacon-angle, 0rad)));
     transform-origin: 1px center;
 }
-.pin.context-port::before { inset: 7px; }
-.pin.is-hot::before { animation: clay-pulse 1.1s ease-out infinite; }
-.pin:not(.is-hot):not([aria-pressed=true])::before {
-    animation: clay-idle-pulse 3s ease-in-out var(--idle-delay, 0s) infinite;
+.pin.context-port::before { inset: 12px; }
+.pin[data-has-cargo="true"]::before {
+    box-shadow: 0 0 0 1.5px #c4faff, 0 0 10px #24d7e6b8;
+    animation: clay-pulse 3s ease-in-out var(--idle-delay, 0s) infinite;
 }
 .pin.is-hot, .pin[aria-pressed=true], .pin:focus-visible { z-index: 2; }
-.pin[aria-pressed=true]::before { box-shadow: 0 0 0 2px #f4e9de, 0 0 0 4px var(--pin-color); }
-.pin[aria-pressed=true]:not(.is-hot)::before { animation: clay-selected-pulse 3s ease-in-out infinite; }
+.pin.is-hot::before, .pin[aria-pressed=true]::before {
+    outline: 2px solid #f4e9de;
+    outline-offset: 3px;
+}
 .has-webgl .pin::before, .has-webgl .pin::after { display: none; }
 @keyframes clay-pulse {
-    from { box-shadow: 0 0 0 1px #f4e9de, 0 0 0 3px color-mix(in srgb, var(--pin-color) 80%, transparent); }
-    to { box-shadow: 0 0 0 1px #f4e9de, 0 0 0 8px transparent; }
-}
-@keyframes clay-idle-pulse {
-    0%, 100% { box-shadow: 0 0 0 1.5px #f4e9de, 1px 2px 3px #3a27135e; }
-    50% { box-shadow: 0 0 0 2.5px #f4e9debb, 1px 2px 3px #3a27135e; }
-}
-@keyframes clay-selected-pulse {
-    0%, 100% { box-shadow: 0 0 0 2px #f4e9de, 0 0 0 3px var(--pin-color); }
-    50% { box-shadow: 0 0 0 2px #f4e9de, 0 0 0 4px color-mix(in srgb, var(--pin-color) 75%, transparent); }
+    0%, 100% { box-shadow: 0 0 0 1.5px #c4faff, 0 0 8px #24d7e68a; }
+    50% { box-shadow: 0 0 0 1.5px #e6ffff, 0 0 14px #24d7e6d0; }
 }
 .pulse-paused .pin::before { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) { .pin::before { animation: none !important; } }
@@ -94,16 +102,28 @@
 .port-tip strong { font-size: .83rem; }
 .port-location { color: #664c3d; }
 .port-detail { padding-top: 3px; }
-.globe-toolbar, .zoom {
+.port-tip [data-open-port] {
+    justify-self: start;
+    margin-top: 4px;
+    padding: 5px 8px;
+    border: 1px solid #0d5863;
+    border-radius: 5px;
+    color: #fff;
+    background: #0d5863;
+    font: inherit;
+    cursor: pointer;
+    pointer-events: auto;
+}
+.port-tip [data-open-port]:hover { background: #0a4650; }
+.globe-toolbar, .globe-navigation, .globe-readout {
     position: absolute;
     z-index: 4;
     display: flex;
     align-items: center;
-    gap: 5px;
 }
 .globe-toolbar { top: 12px; left: 12px; }
-.zoom { right: 12px; bottom: 12px; }
-.globe-toolbar button, .globe-port-step, .zoom button {
+.globe-navigation { bottom: 12px; left: 12px; gap: 5px; }
+.globe-toolbar button, .globe-port-step, .globe-navigation button {
     box-sizing: border-box;
     display: inline-grid;
     place-items: center;
@@ -120,12 +140,34 @@
     font: 600 17px/1 system-ui, sans-serif;
     cursor: pointer;
 }
-.globe-toolbar svg, .globe-port-step svg, .zoom svg {
+.globe-toolbar svg, .globe-port-step svg, .globe-navigation svg {
     display: block;
     width: 18px;
     height: 18px;
 }
-.globe-toolbar button:hover, .zoom button:hover, .globe-port-step:hover { background: #16435b; }
+.globe-toolbar button:hover, .globe-navigation button:hover, .globe-port-step:hover { background: #16435b; }
+.globe-readout {
+    right: 12px;
+    bottom: 12px;
+    gap: 7px;
+    padding: 5px 7px;
+    border: 1px solid #e4e9e86b;
+    border-radius: 7px;
+    color: #f8faf9;
+    background: #071b2bd9;
+    font: 500 10px/1.25 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.globe-compass { width: 22px; height: 22px; }
+.globe-readout-values { display: grid; grid-template-columns: repeat(2, auto); gap: 1px 6px; }
+.globe-readout-zoom { grid-column: span 2; color: #b9d4df; }
+@container (max-width: 300px) {
+    .globe-navigation { gap: 3px; }
+    .globe-navigation button { width: 32px; }
+    .globe-compass { display: none; }
+}
 .globe-port-step {
     position: absolute;
     z-index: 4;
@@ -141,7 +183,7 @@
 .port-globe button:focus-visible { outline: 2px solid white; outline-offset: 2px; box-shadow: 0 0 0 4px #071b2b; }
 .port-globe [hidden] { display: none !important; }
 
-.globe-frame { position: relative; }
+.globe-frame { position: relative; container-type: inline-size; }
 .port-globe .globe-toolbar .globe-help-trigger {
     font: 600 16px/1 system-ui, sans-serif;
 }

@@ -78,23 +78,39 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
     globe = st.components.v2.component(
         "kingfish_port_globe",
         html=f'''<div class="globe-frame"><section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
-          <div class="globe-toolbar" data-globe-control>
-            <button type="button" data-globe-back aria-label="Back to globe" title="Back to globe" hidden>
-              {_control_icon("M19 12H5m7 7-7-7 7-7")}
-            </button>{help_trigger}
-          </div>
+          <div class="globe-toolbar" data-globe-control>{help_trigger}</div>
           <button class="globe-port-step" type="button" data-globe-control data-port-step="-1"
             aria-label="Previous port" title="Previous port">{_control_icon("m15 18-6-6 6-6")}</button>
           <button class="globe-port-step" type="button" data-globe-control data-port-step="1"
             aria-label="Next port" title="Next port">{_control_icon("m9 18 6-6-6-6")}</button>
-          <div class="zoom" data-globe-control>
+          <div class="globe-navigation" role="group" aria-label="Globe navigation" data-globe-control>
+            <button type="button" data-globe-back aria-label="Back to full globe" title="Back to full globe">
+              {_control_icon("M19 12H5m7 7-7-7 7-7")}
+            </button>
+            <button type="button" data-globe-recenter aria-label="Recenter globe" title="Recenter globe">
+              {_control_icon("M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM12 2v5m0 10v5M2 12h5m10 0h5m-10 0h.01")}
+            </button>
             <button type="button" aria-label="Zoom out" title="Zoom out" data-zoom="out">{_control_icon("M5 12h14")}</button>
             <button type="button" aria-label="Zoom in" title="Zoom in" data-zoom="in">{_control_icon("M5 12h14M12 5v14")}</button>
+          </div>
+          <div class="globe-readout" data-globe-readout role="group" aria-label="Globe center and zoom" hidden>
+            <svg class="globe-compass" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" opacity=".4"/>
+              <path d="M12 4L8 12H16Z" fill="#86dbe5"/>
+              <path d="M12 20L8 12H16Z" fill="currentColor" opacity=".35"/>
+            </svg>
+            <div class="globe-readout-values">
+              <span title="Latitude" data-globe-lat></span><span title="Longitude" data-globe-lon></span>
+              <span class="globe-readout-zoom">Zoom <span data-globe-zoom></span></span>
+            </div>
           </div>
           <canvas class="clay-fallback" aria-hidden="true"></canvas>
           <canvas class="clay-scene" aria-hidden="true"></canvas>
           <canvas class="routes" aria-hidden="true"></canvas><div class="pins"></div>
-          <div class="port-tip" hidden><strong></strong><span class="port-location"></span><span class="port-detail"></span></div>
+          <div class="port-tip" hidden>
+            <strong></strong><span class="port-location"></span><span class="port-detail"></span>
+            <button type="button" data-open-port data-globe-control hidden>View cargoes</button>
+          </div>
         </section>{help_dialog}</div>''',
         css=_globe_asset("port_globe.css"),
         js=_globe_bundle(),
