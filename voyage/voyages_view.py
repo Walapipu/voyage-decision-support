@@ -13,7 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from voyage import laycan_display
-from voyage.market import all_cargoes
+from voyage.market import all_cargoes, inputs_csv
 from voyage.analytics_data import periods
 
 from voyage.analysis import STAGES, STAGE_COLOURS
@@ -529,10 +529,13 @@ def voyages_page(cc):
                 title, action = st.columns([1, .28], vertical_alignment="center")
                 with title:
                     heading("Voyage specifications and feasibility", f'{cc["cargo"]["cargo_id"]} · {"best lift per vessel" if cc["per_vessel"] else f"{cc['lift']:,.0f} t"} · {cc["period"]} prices · USD')
-                with action:
+                with action, st.container(horizontal=True, gap="small", key="voyages_exports"):
                     st.download_button("Export CSV", export_frame(shown, cc).to_csv(index=False).encode("utf-8"),
                         file_name=f'{cc["cargo"]["cargo_id"]}_{cc["period"]}_vessels.csv', mime="text/csv",
                         icon=":material/download:", key="voyages_export", on_click="ignore")
+                    st.download_button("Inputs CSV", inputs_csv(), file_name="kingfish_inputs.csv", mime="text/csv",
+                        icon=":material/download:", key="voyages_inputs_export", on_click="ignore",
+                        help="Market hire and freight in use, marked Default or Override")
                 st.html(matrix(shown, cc, ranks, focus["vessel_id"]))
     market_strip(cc)
     details = voyage_details(focus, cc["vessels"][focus["vessel_id"]], cc["cargo"], cc["ports"])

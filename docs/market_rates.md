@@ -51,6 +51,10 @@ Every market rate is derived from the FFA values in `ffa_reference.csv` (5TC in 
 - **C7 (Bolivar–Rotterdam).** No pack cargo runs on it, so it is not used.
 - **Sensitivity.** A planned step series of hire and freight changes will show how far each assumption can move before a recommendation changes.
 
+## Overriding a rate
+
+Settings › Market rate overrides lets a user replace any market vessel's hire or market cargo's freight with a dated broker or trader quote, with an optional quote date or source. Overrides are saved on the server in `data/rate_overrides.json` (not tracked by Git), keyed by vessel or cargo ID. A value equal to the default is not stored. Every page, the assistant and the exports then use the override, and the tables on this page, the Analytics report and the Inputs CSV mark each rate as Default or Override. Reset to defaults removes them all.
+
 ## Sources
 
 - [Baltic Exchange, Circular 48/17](https://www.balticexchange.com/en/data-services/Circulars/market-announcements-/category-a/2017/circular-48-17--capesize-commission-change.html): Capesize routes move to 5% total commission (3.75% address plus 1.25% brokerage).

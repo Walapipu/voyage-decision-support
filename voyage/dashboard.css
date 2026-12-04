@@ -1054,3 +1054,16 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-reset_page button [data-testid="stMarkdownContainer"]{
  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
 }
+
+/* ---------- Settings: market rate overrides ---------- */
+.st-key-rate_overrides{padding:16px!important;gap:8px!important;}
+.st-key-rate_overrides [data-testid="stForm"]{padding:0;border:0;}
+.st-key-rate_overrides [data-testid="stHorizontalBlock"]{gap:8px 16px;}
+.st-key-rate_overrides .panel-head{margin-top:8px;}
+.rate-col{color:var(--muted);font-size:12px;line-height:1.4;}
+.rate-id{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.5;color:var(--text);}
+.rate-id b{font-family:var(--mono);font-weight:500;}
+.rate-basis{color:var(--muted);font-size:12px;line-height:1.4;}
+.rate-default{color:var(--text2);font-size:13px;line-height:1.5;text-align:left;}
+.st-key-rate_actions{gap:8px!important;padding-top:8px;}
+.st-key-rate_actions button{white-space:nowrap;}

@@ -6,7 +6,8 @@ import streamlit as st
 
 from voyage.assets import brand_logo_uri
 from voyage.data import load_tables, index
-from voyage.market import offer_table, quote_table
+from voyage.market import offer_table, quote_table, inputs_csv
+from voyage.rates_view import rate_overrides_panel
 from voyage.dashboard_data import dashboard_case, candidates_case, suggested_lift
 from voyage.voyages_view import voyages_page, apply_suggested_lift, lift_edited, ranking_basis_changed
 from voyage.dashboard import apply_theme, page_heading, comparison_table, result_frame
@@ -534,7 +535,7 @@ with (home if on_overview else content):
         with report_slot:
             if analytics:
                 month = analytics["row"]["bunker_price_period"]
-                st.download_button("Download report", analytics_report(analytics),
+                st.download_button("Download report", analytics_report(analytics, st.session_state.get("plan_notes")),
                     file_name=f"kingfish_{cargo_id}_{month}_report.html",
                     mime="text/html", icon=":material/download:", key="analytics_report", on_click="ignore")
             else:
@@ -566,16 +567,19 @@ with (home if on_overview else content):
             frame = pd.DataFrame(tables[name])
             if name == "market_cargoes":
                 quotes = {q["Cargo"]: q["Assumed freight (USD/t)"] for q in quote_table()}
-                frame["contract_freight_rate_usd_per_tonne"] = frame["cargo_id"].map(lambda c: f"{quotes[c]} (assumed)")
+                sources = {q["Cargo"]: "override" if q["Source"] == "Override" else "assumed" for q in quote_table()}
+                frame["contract_freight_rate_usd_per_tonne"] = frame["cargo_id"].map(lambda c: f"{quotes[c]} ({sources[c]})")
             if name == "market_vessels":
                 offers = {o["Vessel"]: o["Assumed hire (USD/day)"] for o in offer_table()}
                 frame.insert(1, "assumed_hire_usd_per_day", frame["vessel_id"].map(offers))
+                frame.insert(2, "hire_source", frame["vessel_id"].map({o["Vessel"]: o["Source"] for o in offer_table()}))
             st.html('<div class="table-wrap" style="max-height:550px;overflow:auto">'+frame.to_html(index=False, escape=True, classes="ocean-table", border=0)+'</div>')
 
     elif page == "Reports":
         page_heading("Export calculated results", "Includes feasibility flags and pricing period")
         comparison_table(case)
         st.download_button("Download voyage comparison CSV", result_frame(case).to_csv(index=False).encode("utf-8"), file_name=f'{st.session_state.selected_cargo}_{case["row"]["bunker_price_period"]}_comparison.csv', mime="text/csv")
+        st.download_button("Download inputs CSV", inputs_csv(), file_name="kingfish_inputs.csv", mime="text/csv")
         st.download_button("Download methodology", "\n".join(f'{k}: {v}' for k,v in case['comparison']['conventions'].items()), file_name="voyage_methodology.txt")
 
     elif page == "Documents" and st.session_state.get("docs_view") == "patch_notes":
@@ -593,7 +597,7 @@ with (home if on_overview else content):
             st.html('<div class="table-wrap">' + pd.DataFrame(offer_table()).to_html(index=False, escape=True, classes="ocean-table", border=0) + '</div>')
             st.subheader("Market cargo freight quotes")
             st.html('<div class="table-wrap">' + pd.DataFrame(quote_table()).to_html(index=False, escape=True, classes="ocean-table", border=0) + '</div>')
-            st.caption("Calculated from the data pack at startup with the parameters in config/market_rates.toml.")
+            st.caption("Calculated from the data pack with the parameters in config/market_rates.toml. Rows marked Override use a value entered in Settings.")
         if doc == 'Modelling assumptions':
             st.write('Active engine policy')
             st.json(conventions(load_policy()))
@@ -608,6 +612,7 @@ with (home if on_overview else content):
             st.code(model)
         except ValueError as exc:
             st.error(str(exc))
+        rate_overrides_panel()
         st.json(conventions(load_policy()))
         st.caption("The API key is excluded from Git and is not exposed by this screen. Market hire and freight are stated assumptions; see Documents.")
 

@@ -15,6 +15,7 @@ from voyage import laycan_display
 from voyage.charts import cost_chart
 from voyage.dashboard import e, heading, help_icon, page_heading
 from voyage.decision import OBJECTIVES
+from voyage.market import inputs_csv
 from voyage.ui import open_in_voyages
 
 CONFIG = {"displaylogo": False, "displayModeBar": "hover", "scrollZoom": False,
@@ -170,8 +171,12 @@ def table(rows, period):
                                 slack_col: st.column_config.NumberColumn(format="%+.1f"),
                                 "Draft headroom m": st.column_config.NumberColumn(format="%.2f"),
                                 "DWT margin t": st.column_config.NumberColumn(format="localized")})
-    st.download_button("Export CSV", frame.to_csv(index=False).encode("utf-8"), file_name=f"kingfish_pairings_{period or 'laycan'}.csv",
-                       mime="text/csv", icon=":material/download:", key="an_csv", on_click="ignore")
+    with st.container(horizontal=True, gap="small", key="an_exports"):
+        st.download_button("Export CSV", frame.to_csv(index=False).encode("utf-8"), file_name=f"kingfish_pairings_{period or 'laycan'}.csv",
+                           mime="text/csv", icon=":material/download:", key="an_csv", on_click="ignore")
+        st.download_button("Inputs CSV", inputs_csv(), file_name="kingfish_inputs.csv", mime="text/csv",
+                           icon=":material/download:", key="an_inputs_csv", on_click="ignore",
+                           help="Market hire and freight in use, marked Default or Override")
 
 
 def analytics_page(ranking_panel, basis, objective, on_objective_change):
