@@ -19,6 +19,8 @@ All four photos are used under [CC BY-SA 4.0](https://creativecommons.org/licens
 
 Sidebar and KPI icons: [Lucide](https://lucide.dev), ISC licence (with upstream Feather MIT notices), copied from [lucide-icons/lucide](https://github.com/lucide-icons/lucide). Full notice: `assets/icons/LICENSE`. Native interactive controls use Streamlit's Material Symbols support.
 
+Swap icon (`assets/icons/swap_4305572.png`, used on the fleet plan's switch indicator): [Swap icon](https://www.flaticon.com/free-icon/swap_4305572) from [Flaticon](https://www.flaticon.com), free for use with attribution under the Flaticon licence. Downloaded 4 December 2026 as a 512 px PNG and used unaltered as a CSS mask, so it takes the theme's text colour.
+
 ## Detailed map
 
 - [Leaflet](https://leafletjs.com/) 1.9.4, loaded from the pinned public unpkg CDN.
