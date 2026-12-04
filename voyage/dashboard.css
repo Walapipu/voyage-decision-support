@@ -265,6 +265,24 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 [class*="st-key-plan_row_"] [data-testid="stButton"] button{background:transparent!important;border:0!important;border-radius:0;color:transparent!important;cursor:pointer;}
 [class*="st-key-plan_row_"] [data-testid="stButton"] button *{opacity:0;}
 [class*="st-key-plan_row_"] [data-testid="stButton"] button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;}
+/* Plan row extras sit above the row's focus button (z-index), so clicking them does not focus the row.
+   Each row container isolates its stacking, so they never cover the sticky header. */
+.plan-row{position:relative;}
+.plan-reason{position:relative;z-index:1;font-size:11px;line-height:1.3;color:var(--muted);text-decoration:underline dotted;text-underline-offset:2px;cursor:default;}
+.plan-reason:focus-visible,.plan-switch-chip:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:2px;}
+/* Switch orb: a challenger is within a plausible fuel or delay change (Round 2, answer 6) */
+.plan-switch-orb{position:absolute;top:0;left:0;z-index:2;display:grid;place-items:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;}
+.plan-switch-orb::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 3px 1px color-mix(in srgb,var(--green) 55%,transparent);}
+.plan-switch-orb:focus-visible{outline:2px solid var(--blue);outline-offset:-1px;}
+.plan-switch-orb[aria-expanded="true"]::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 35%,transparent);}
+@keyframes plan-orb-pulse{
+ 0%{box-shadow:0 0 2px 0 color-mix(in srgb,var(--green) 70%,transparent);opacity:1;}
+ 70%{box-shadow:0 0 8px 8px color-mix(in srgb,var(--green) 0%,transparent);opacity:.8;}
+ 100%{box-shadow:0 0 2px 0 color-mix(in srgb,var(--green) 0%,transparent);opacity:1;}}
+@media(prefers-reduced-motion:no-preference){.plan-switch-orb[aria-expanded="false"]::before{animation:plan-orb-pulse 2s ease-out infinite;}}
+.plan-switch-chip{position:absolute;top:50%;left:16px;z-index:2;display:inline-flex;align-items:center;gap:8px;padding:2px 8px;transform:translateY(-50%);border:1px solid var(--linestrong);border-radius:6px;background:var(--panel);color:var(--text);font-size:12px;line-height:1.5;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.2);cursor:default;}
+.plan-switch-chip[hidden]{display:none;}
+.plan-switch-chip .lucide{width:16px;height:16px;color:var(--green);}
 
 /* Route map */
 .st-key-map_panel{position:relative;padding:0!important;gap:0!important;}
@@ -696,7 +714,7 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .check-dot.good{color:var(--green);}
 .check-dot.bad{color:var(--red);}
 .check-dot:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
-.kf-tip{position:fixed;z-index:1000300;max-width:320px;padding:8px 10px;border:1px solid var(--linestrong);border-radius:var(--r-md);
+.kf-tip{position:fixed;inset:auto;margin:0;overflow:visible;z-index:1000300;max-width:320px;padding:8px 10px;border:1px solid var(--linestrong);border-radius:var(--r-md);
  background:var(--raised);color:var(--text);font-size:12px;line-height:1.5;white-space:pre-line;box-shadow:0 8px 24px rgba(0,0,0,.28);pointer-events:none;}
 .kf-tip[hidden]{display:none;}
 .matrix-wrap{height:100%;overflow:auto;scrollbar-width:thin;}

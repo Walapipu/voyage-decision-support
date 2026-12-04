@@ -14,6 +14,9 @@ from voyage.analytics_charts import CHECKS
 from voyage.data import load_tables
 from voyage.plan import (TIGHT_SLACK_DAYS, alternatives, build_plan, plan_voyage,
                          set_charter_policy, unassigned_cargo, what_if, why_not)
+from voyage.market import all_vessels
+from voyage.plan_insight import (NOTES_KEY, assignment, changed_from_recommendation, describe, note_status,
+                                 recommended_assignment, save_note, switch_candidates)
 from voyage.plan_session import active_controls, apply_plan_action
 
 STAGE_NAMES = {"ballast": "Ballast", "wait": "Wait", "load": "Load", "laden": "Laden", "discharge": "Discharge"}
@@ -166,6 +169,9 @@ def _plan_action():
     if not isinstance(payload, dict):
         return
     action = payload.get("action")
+    if action == "note":
+        _note_action(payload.get("vessel_id"), payload.get("text"))
+        return
     if action not in {"pin", "swap", "rule", "unpin", "charter_rule", "reset"}:
         return
     try:
@@ -177,13 +183,60 @@ def _plan_action():
         state.overview_plan_feedback = (True, result["message"])
 
 
+def _note_action(vessel_id, text):
+    """Record, replace or clear the trader's reason for a changed assignment (Round 2, answer 2).
+    Notes live in session state under plan_notes; the plan itself is not edited."""
+    state = st.session_state
+    if vessel_id not in all_vessels():
+        state.overview_plan_feedback = (False, "Choose a vessel from the plan.")
+        return
+    period = state.get("price_period")
+    notes = dict(state.get(NOTES_KEY) or {})
+    try:
+        current = assignment(build_plan(period, controls=active_controls()))
+        message = save_note(notes, vessel_id, text, current, recommended_assignment(period))
+    except ValueError as exc:
+        state.overview_plan_feedback = (False, str(exc))
+        return
+    state[NOTES_KEY] = notes
+    state.overview_plan_feedback = (True, message)
+
+
+def _reason_marker(vessel, notes, current, original):
+    note = notes.get(vessel)
+    status = note_status(note, vessel, current, original)
+    if not status:
+        return ""
+    if status == "applies":
+        tip, label = f"Reason: {note['text']}", "Reason noted"
+    else:
+        saved = note["cargo"] or "idle"
+        tip = (f"Recorded when {vessel} carried {saved}. Its assignment has changed since, so this reason "
+               f"no longer applies. Reason: {note['text']}")
+        label = "Old reason"
+    return (f'<small class="plan-reason{" stale" if status == "stale" else ""}" tabindex="0" '
+            f'data-tip="{e(tip)}" aria-description="{e(tip)}">{label}</small>')
+
+
+def _switch_orb(candidate):
+    """Pulsing dot at the row's top-left corner; it reveals the vessel the voyage could switch to."""
+    if not candidate:
+        return ""
+    label, tip, aria = describe(candidate)
+    chip = f'plan-switch-{candidate["vessel_id"]}'
+    return (f'<button type="button" class="plan-switch-orb" aria-expanded="false" aria-controls="{e(chip)}" '
+            f'aria-label="{e(aria)}"></button>'
+            f'<span class="plan-switch-chip" id="{e(chip)}" tabindex="0" hidden data-tip="{e(tip)}" '
+            f'aria-description="{e(tip)}"><i class="lucide icon-swap" aria-hidden="true"></i>{e(label)}</span>')
+
+
 def _row_actions(vessel):
     return (f'<button type="button" class="plan-row-actions" data-plan-actions="{e(vessel)}" '
             f'aria-label="Actions for {e(vessel)}" aria-expanded="false" disabled>'
             '<span aria-hidden="true">⋯</span></button>')
 
 
-def _plan_editor(plan, controls, tables):
+def _plan_editor(plan, controls, tables, original, notes):
     assigned = {row["vessel_id"]: row["cargo_id"] for row in plan["voyages"]}
     rules = dict(controls.rules)
     pins = dict(controls.pins)
@@ -203,7 +256,10 @@ def _plan_editor(plan, controls, tables):
         key="overview_plan_editor",
         data={
             "vessels": [{"id": v, "cargo": assigned.get(v), "owned": v in owned,
-                         "rule": rules.get(v, "any"), "pinned": v in pins} for v in vessels],
+                         "rule": rules.get(v, "any"), "pinned": v in pins,
+                         "changed": changed_from_recommendation(v, assigned, original),
+                         "original": original.get(v), "note": (notes.get(v) or {}).get("text", "")}
+                        for v in vessels],
             "unassigned": plan["unassigned"],
             "rules": RULE_LABELS,
             "charterRule": controls.charter_rule,
@@ -231,6 +287,9 @@ def plan_table(plan, focus, chosen=None):
         controls = active_controls()
         tables = load_tables()
         rules, pins = dict(controls.rules), dict(controls.pins)
+        current, original = assignment(plan), recommended_assignment(plan["period"])
+        notes = st.session_state.get(NOTES_KEY) or {}
+        candidates = switch_candidates(plan["period"], controls)
         feedback = st.session_state.pop("overview_plan_feedback", None)
         if feedback:
             ok, message = feedback
@@ -249,11 +308,12 @@ def plan_table(plan, focus, chosen=None):
                 control = f'<small class="plan-edit-control">{e(applied)}</small>' if applied else ""
                 with st.container(key=f"plan_row_{vessel}"):
                     st.html(f'<div class="plan-grid plan-row{" picked" if picked else ""} plan-edit-row" data-plan-vessel="{e(vessel)}">'
-                            f'<span class="cell"><b>{e(v["vessel_id"])}</b>{"" if v["owned"] else "<small>Hired</small>"}</span>'
+                            f'{_switch_orb(candidates.get(vessel))}<span class="cell"><b>{e(v["vessel_id"])}</b>{"" if v["owned"] else "<small>Hired</small>"}</span>'
                             f'<span class="cell"><span class="code">{e(v["cargo_id"])}</span>{"<small>Spot</small>" if v["market_cargo"] else ""}</span>'
                             f'<span class="route">{e(v["route"])}<small>{v["lift"]:,.0f} t</small></span>'
                             f'<span class="num">${v["tce"]:,.0f}</span><span class="num">${v["contribution"]:,.0f}</span>'
-                            f'<span class="status">{_status(v)}{control}</span>{_row_actions(vessel)}</div>')
+                            f'<span class="status">{_status(v)}{control}{_reason_marker(vessel, notes, current, original)}</span>'
+                            f'{_row_actions(vessel)}</div>')
                     st.button(f'{"Clear" if chosen and chosen is v else "Focus"} {v["vessel_id"]} → {v["cargo_id"]}', key=f"plan_pick_{v['vessel_id']}",
                               on_click=focus_row, args=(v["vessel_id"], v["cargo_id"], v["lift"]))
             if not plan["voyages"]:
@@ -268,8 +328,9 @@ def plan_table(plan, focus, chosen=None):
                 st.html(f'<div class="plan-grid plan-row plan-edit-row" data-plan-vessel="{e(vessel)}">'
                         f'<span class="cell"><b>{e(vessel)}</b><small>{label}</small></span><span>—</span>'
                         f'<span class="route">{e(status)}</span><span></span><span></span>'
-                        f'<span class="status"></span>{_row_actions(vessel)}</div>')
-            _plan_editor(plan, controls, tables)
+                        f'<span class="status">{_reason_marker(vessel, notes, current, original)}</span>'
+                        f'{_row_actions(vessel)}</div>')
+            _plan_editor(plan, controls, tables, original, notes)
 
 
 def route_map(plan, focus, ports):

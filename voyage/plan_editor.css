@@ -75,6 +75,8 @@
 }
 .plan-action-menu button[hidden] { display: none; }
 .plan-action-menu button:hover, .plan-action-menu button[aria-expanded="true"] { background: var(--raised); }
+.plan-action-menu button[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.plan-action-menu button[aria-disabled="true"]:hover { background: transparent; }
 .plan-action-menu button[aria-current="true"]::after { content: "✓"; color: var(--blue); }
 .plan-action-menu strong {
   display: block;
@@ -183,6 +185,34 @@
   font-size: 13px;
 }
 .plan-edit-footer-actions button:hover { background: var(--raised); }
+.plan-note-dialog { inline-size: min(440px, calc(100dvw - 24px)); }
+.plan-note-dialog label {
+  display: block;
+  margin-block-end: 8px;
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.plan-note-dialog textarea {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 96px;
+  padding: 8px;
+  border: 1px solid var(--linestrong);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  resize: vertical;
+}
+.plan-note-dialog textarea::placeholder { color: var(--muted); }
+.plan-note-dialog textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: -1px; }
+.plan-note-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-block-start: 16px; }
+.plan-note-dialog footer p { margin: 0; color: var(--muted); font-size: 12px; }
+.plan-edit-footer-actions [data-note-save],
 .plan-edit-footer-actions [data-apply]:enabled {
   border-color: var(--blue);
   background: var(--blue);

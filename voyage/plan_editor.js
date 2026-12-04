@@ -4,6 +4,7 @@ export default function render({ data, parentElement, setTriggerValue }) {
   view.innerHTML = `
     <div class="plan-action-menu" popover="auto" role="group" aria-label="Plan row actions">
       <button type="button" data-replace>Replace…</button>
+      <button type="button" data-note>Record reason…</button>
       <div class="plan-impose">
         <button type="button" data-impose aria-expanded="false">Impose <span aria-hidden="true">›</span></button>
         <div class="plan-impose-menu" hidden></div>
@@ -30,6 +31,22 @@ export default function render({ data, parentElement, setTriggerValue }) {
           <button type="button" data-apply disabled>Apply change</button>
         </div>
       </footer>
+    </dialog>
+    <dialog class="plan-edit-dialog plan-note-dialog" aria-labelledby="plan-note-title">
+      <header><h2 id="plan-note-title">Record reason</h2>
+        <button type="button" data-close aria-label="Close reason editor">×</button>
+      </header>
+      <p class="plan-note-context"></p>
+      <label for="plan-note-text">Why this vessel differs from the recommendation</label>
+      <textarea id="plan-note-text" rows="4" maxlength="2000"
+        placeholder="For example: better position after discharge, or a customer commitment"></textarea>
+      <footer>
+        <p>Saving an empty reason clears it.</p>
+        <div class="plan-edit-footer-actions">
+          <button type="button" data-note-cancel>Cancel</button>
+          <button type="button" data-note-save>Save</button>
+        </div>
+      </footer>
     </dialog>`;
   const find = selector => view.querySelector(selector);
   const menu = find(".plan-action-menu");
@@ -38,6 +55,11 @@ export default function render({ data, parentElement, setTriggerValue }) {
   const submenu = find(".plan-impose-menu");
   const extras = find(".plan-extra-actions");
   const dialog = find("dialog");
+  const noteDialog = find(".plan-note-dialog");
+  const noteItem = find("[data-note]");
+  const noteText = find("#plan-note-text");
+  const NOTE_UNAVAILABLE = "Available after this vessel's assignment is changed from the recommendation";
+  let noteVessel;
   const vesselList = find(".plan-diagram-vessels");
   const cargoList = find(".plan-diagram-cargoes");
   const diagram = find(".plan-diagram");
@@ -69,6 +91,7 @@ export default function render({ data, parentElement, setTriggerValue }) {
   function submit(action) {
     if (menu.matches(":popover-open")) menu.hidePopover();
     if (dialog.open) dialog.close();
+    if (noteDialog.open) noteDialog.close();
     setTriggerValue("action", action);
   }
 
@@ -99,6 +122,18 @@ export default function render({ data, parentElement, setTriggerValue }) {
     menuTrigger = trigger;
     menuTrigger?.setAttribute("aria-expanded", "true");
     find("[data-replace]").hidden = fromDialog;
+    // A reason is recorded only for an assignment that differs from the recommendation. The item
+    // stays visible and focusable, announced as unavailable, with the condition in its tooltip.
+    noteItem.hidden = fromDialog;
+    const noteAllowed = Boolean(menuVessel.changed);
+    noteItem.setAttribute("aria-disabled", String(!noteAllowed));
+    if (noteAllowed) {
+      noteItem.removeAttribute("data-tip");
+      noteItem.removeAttribute("aria-description");
+    } else {
+      noteItem.dataset.tip = NOTE_UNAVAILABLE;
+      noteItem.setAttribute("aria-description", NOTE_UNAVAILABLE);
+    }
     (fromDialog ? dialog : view).append(menu);
     showImpose(false);
     submenu.replaceChildren();
@@ -291,8 +326,40 @@ export default function render({ data, parentElement, setTriggerValue }) {
   listen(menu, "toggle", () => {
     if (!menu.matches(":popover-open")) menuTrigger?.setAttribute("aria-expanded", "false");
   });
+  function openNote(vessel) {
+    opener = menuTrigger;
+    noteVessel = vessel;
+    menu.hidePopover();
+    const now = vessel.cargo ? `${vessel.id} carries ${vessel.cargo}` : `${vessel.id} is idle`;
+    const was = vessel.original ? `the recommendation gave it ${vessel.original}` : "the recommendation left it idle";
+    find("#plan-note-title").textContent = `Record reason for ${vessel.id}`;
+    find(".plan-note-context").textContent = `${now}; ${was}.`;
+    noteText.value = vessel.note || "";
+    noteDialog.showModal();
+    noteText.focus();
+    noteText.setSelectionRange(noteText.value.length, noteText.value.length);
+  }
+
+  function saveNote() {
+    if (noteVessel) submit({ action: "note", vessel_id: noteVessel.id, text: noteText.value.trim() });
+  }
+
   listen(find("[data-replace]"), "click", () => openEditor(menuVessel.id));
-  listen(find("[data-close]"), "click", () => dialog.close());
+  listen(noteItem, "click", () => { if (noteItem.getAttribute("aria-disabled") !== "true") openNote(menuVessel); });
+  listen(find("[data-note-save]"), "click", saveNote);
+  listen(find("[data-note-cancel]"), "click", () => noteDialog.close());
+  listen(noteDialog.querySelector("[data-close]"), "click", () => noteDialog.close());
+  listen(noteText, "keydown", event => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      saveNote();
+    }
+  });
+  listen(noteDialog, "close", () => {
+    noteVessel = null;
+    opener?.focus({ preventScroll: true });
+  });
+  listen(dialog.querySelector("[data-close]"), "click", () => dialog.close());
   listen(apply, "click", () => { if (pending) submit(pending.action); });
   listen(find("[data-more-rules]"), "click", event => {
     const { left, bottom } = event.currentTarget.getBoundingClientRect();

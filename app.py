@@ -216,16 +216,47 @@ st.html("""<script>(() => {
   });
   // Tooltips: any element with data-tip shows it in one fixed box on hover or keyboard focus.
   // Fixed positioning keeps it clear of the scrolling table that holds the check dots.
+  // Where supported it is a manual popover, re-shown each time so it sits above any open menu,
+  // dialog or drawer in the top layer (the plan row menu explains its unavailable items this way).
   let tip = null;
   const showTip = el => {
-    if (!tip) { tip = document.createElement('div'); tip.className = 'kf-tip'; tip.setAttribute('role', 'tooltip'); body.append(tip); }
+    if (!tip) {
+      tip = document.createElement('div'); tip.className = 'kf-tip'; tip.setAttribute('role', 'tooltip');
+      if (canPop) tip.popover = 'manual';
+      body.append(tip);
+    }
     tip.textContent = el.dataset.tip; tip.hidden = false;
+    if (canPop) { if (tip.matches(':popover-open')) tip.hidePopover(); tip.showPopover(); }
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
     const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
     const top = r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6;
     Object.assign(tip.style, {left: left + 'px', top: top + 'px'});
   };
-  const hideTip = () => { if (tip) tip.hidden = true; };
+  const hideTip = () => {
+    if (!tip) return;
+    tip.hidden = true;
+    if (canPop && tip.matches(':popover-open')) tip.hidePopover();
+  };
+  // Plan switch orbs: the dot shows or hides its chip; a click elsewhere or Escape closes it.
+  const orbChip = orb => document.getElementById(orb.getAttribute('aria-controls'));
+  const setOrb = (orb, open) => {
+    orb.setAttribute('aria-expanded', String(open));
+    const chip = orbChip(orb); if (chip) chip.hidden = !open;
+  };
+  const openOrbs = () => [...document.querySelectorAll('.plan-switch-orb[aria-expanded="true"]')];
+  document.addEventListener('click', event => {
+    const orb = event.target.closest && event.target.closest('.plan-switch-orb');
+    openOrbs().forEach(open => { if (open !== orb && !orbChip(open)?.contains(event.target)) setOrb(open, false); });
+    if (orb) setOrb(orb, orb.getAttribute('aria-expanded') !== 'true');
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    openOrbs().forEach(orb => {
+      const inside = orb === document.activeElement || orbChip(orb)?.contains(document.activeElement);
+      setOrb(orb, false);
+      if (inside) orb.focus();
+    });
+  });
   document.addEventListener('pointerover', event => { const el = event.target.closest && event.target.closest('[data-tip]'); if (el) showTip(el); });
   document.addEventListener('pointerout', event => { if (event.target.closest && event.target.closest('[data-tip]')) hideTip(); });
   document.addEventListener('focusin', event => { const el = event.target.closest && event.target.closest('[data-tip]'); if (el) showTip(el); else hideTip(); });
