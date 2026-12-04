@@ -156,9 +156,12 @@ def ranking_evidence(ranked, objective, objective_winners, near_tie_pct=1.0):
         status = "Dominant"
     else:
         status = "Trade-off" if runner else "Sole feasible option"
+    # The gap is measured on the contribution the ranking used: stressed when ranking by stressed
+    # contribution, so the near-tie flag and the percentage shown describe the same comparison.
+    basis = "stress_contribution_usd" if objective == "stress_contribution" else "voyage_contribution_usd"
     gap_pct = None
-    if runner and winner["voyage_contribution_usd"]:
-        gap_pct = 100 * (winner["voyage_contribution_usd"] - runner["voyage_contribution_usd"]) / abs(winner["voyage_contribution_usd"])
+    if runner and winner[basis]:
+        gap_pct = 100 * (winner[basis] - runner[basis]) / abs(winner[basis])
     near_tie = gap_pct is not None and abs(gap_pct) <= near_tie_pct
     display = status + (f' · near tie ({gap_pct:.1f}% contribution gap)' if near_tie else "") + (
         f' · draft-limited lift ({winner["limiting_draft_margin_m"]:.3f} m limiting margin)' if draft_limited else "")

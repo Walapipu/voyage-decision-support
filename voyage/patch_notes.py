@@ -22,6 +22,9 @@ PATCHES = [
             "The largest legal lift is found in whole 100 t steps, so it no longer falls up to 199 t short",
             "Fuel price, loading delay, discharge delay and delay before arrival can be applied to a single voyage or to the whole fleet plan",
             "Rankings flag a near tie when the contribution gap is 1% or less, split the gap into freight, hire, fuel and port costs, and find the change that would switch the leader",
+        ]), ("Bug fixes", [
+            "Ranking by stressed contribution measures the near-tie gap on stressed contribution, so the flag and the percentage match the ranking",
+            "An unknown vessel or cargo is named in the error instead of a fixed list of IDs",
         ])]),
         ("OVERVIEW", [("Fleet plan", [
             "Market vessels can still be chartered for either cargo type by default, or for committed cargoes only",

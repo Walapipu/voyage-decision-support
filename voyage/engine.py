@@ -58,7 +58,8 @@ def calculate_from_tables(tables, vessel_id, cargo_id, lift, period, policy, spe
     vessels = index(tables["managed_vessels"] + [priced_vessel(v) for v in tables["market_vessels"]], "vessel_id")
     cargoes = index(tables["committed_cargoes"] + [priced_cargo(c) for c in tables["market_cargoes"]], "cargo_id")
     if vessel_id not in vessels or cargo_id not in cargoes:
-        raise ValueError("Choose a vessel MF-01 to MF-04 or MV-01 to MV-11 and a cargo CC-01 to CC-03 or MC-01 to MC-08.")
+        raise ValueError(f"Unknown {'vessel ' + vessel_id if vessel_id not in vessels else 'cargo ' + cargo_id}. "
+                         "Choose a vessel and cargo from the data.")
     try:
         lift = D(str(lift))
     except (InvalidOperation, ValueError):

@@ -138,6 +138,16 @@ class ReviewFindingsTests(unittest.TestCase):
         self.assertFalse(over["deadweight_pass"] and over["draft_pass"] and over["port_draft_pass"])
 
 
+class NearTieTests(unittest.TestCase):
+    def test_stressed_ranking_measures_the_gap_on_stressed_contribution(self):
+        ranking = compare_vessels("CC-01", objective="stress_contribution")["ranking"]
+        rows = {r["vessel_id"]: r for r in compare_vessels("CC-01", objective="stress_contribution")["rows"]}
+        winner, runner = rows[ranking["winner"]], rows[ranking["runner_up"]]
+        expected = 100 * (winner["stress_contribution_usd"] - runner["stress_contribution_usd"]) / abs(winner["stress_contribution_usd"])
+        self.assertAlmostEqual(ranking["contribution_gap_pct"], expected, places=9)
+        self.assertGreaterEqual(ranking["contribution_gap_pct"], 0)
+
+
 class FleetScenarioTests(unittest.TestCase):
     def test_base_plan_is_unchanged_by_the_scenario_argument(self):
         self.assertEqual(build_plan()["contribution"], build_plan(None, None)["contribution"])
