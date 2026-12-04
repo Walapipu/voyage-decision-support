@@ -16,6 +16,30 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.63", "2026-12-05 00:10", "Switch alerts, trader reasons and rate overrides", "", [
+        ("OVERVIEW", [("Fleet plan", [
+            ("Switch alerts", ["A pulsing green dot marks a planned voyage whose vessel could change if fuel moves within ±20% or a delay of up to 5 days occurs",
+                               "Click the dot to see the swap icon and the vessel that would take over, with the gap and what changes the decision"]),
+            ("Trader reasons", ["Record reason… in the plan row menu saves why you chose differently from the recommendation",
+                                "It is greyed out until that vessel's assignment differs from the recommendation, and noted rows show Reason noted"]),
+        ]), ("Alternatives", [
+            "Individual and Whole plan views: Whole plan shows the runner-up plan, its gap in dollars and percent, and the gap split into freight, hire, fuel and port costs with ballast distance and days",
+            "Hovering any option explains why it passes or fails, with the figures behind each failed check",
+        ])]),
+        ("VOYAGES", [("UI/UX", [
+            "When ranking by TCE, a ? beside the lead explains that the near-tie gap is measured on contribution after hire",
+            "The three main cards and the first vessel card fit without scrolling on 14-inch and 16-inch laptops",
+        ])]),
+        ("SETTINGS", [("Market rates", [
+            "Market hire by vessel and freight by cargo can be overridden, pre-filled with the defaults, with Save and Reset to defaults",
+        ])]),
+        ("REPORTS", [("Exports", [
+            "Reports and CSV exports include the inputs in use, each marked Default or Override, and any trader reasons",
+        ])]),
+        ("GLOBAL", [("UI/UX", [
+            "Spacing uses one four-step scale that adapts to the screen: 6, 12, 18 and 24 px on 14-inch laptops, 8, 16, 24 and 32 px on 16-inch laptops, and 10, 20, 30 and 40 px on large monitors",
+        ])]),
+    ]),
     ("1.62", "2026-12-04 22:11", "Cargill Round 2 engine", "", [
         ("GLOBAL", [("Engine", [
             "Market vessel hire is the common March 5TC rate, $18,900/day, so fuel efficiency is counted once, in each voyage's bunker cost",
