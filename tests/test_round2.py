@@ -5,8 +5,8 @@ from decimal import Decimal
 from voyage.decision import compare_vessels, present, ranking_evidence, switch_point
 from voyage.engine import VoyageScenario, calculate
 from voyage.market import market_rates
-from voyage.plan import (DEFAULT_CONTROLS, build_plan, pin_assignment, plan_switch_point, round2_scenarios,
-                         runner_up_plan, scenario_table, set_charter_policy)
+from voyage.plan import (DEFAULT_CONTROLS, assignment_gap, build_plan, pin_assignment, plan_gap_breakdown,
+                         plan_switch_point, round2_scenarios, runner_up_plan, scenario_table, set_charter_policy)
 from voyage.policy import load_policy
 
 VESSELS = [f"MF-{i:02d}" for i in range(1, 5)] + [f"MV-{i:02d}" for i in range(1, 12)]
@@ -200,6 +200,49 @@ class FleetScenarioTests(unittest.TestCase):
         self.assertEqual(switch["cause"], "economics")
         self.assertGreater(switch["switch_at"], 0)
         self.assertLess(switch["switch_at"], 1)
+
+    def _check_gap(self, gap, controls):
+        runner = runner_up_plan(controls=controls)
+        self.assertEqual(gap["assignment"], runner["assignment"])
+        self.assertAlmostEqual(gap["gap_usd"], runner["gap_usd"], places=6)
+        self.assertAlmostEqual(gap["total_usd"], gap["gap_usd"], places=4)
+        # Answer 1: freight after commission, hire, fuel and port costs add up to the dollar gap.
+        self.assertEqual(set(gap["parts"]), {"freight_net_usd", "hire_cost_usd", "bunker_cost_usd", "port_cost_usd"})
+        self.assertAlmostEqual(sum(gap["parts"].values()), gap["gap_usd"], places=4)
+        self.assertAlmostEqual(gap["gap_pct"], 100 * gap["gap_usd"] / gap["base_contribution"], places=9)
+        plan = build_plan(controls=controls)
+        self.assertEqual(gap["base_assignment"], {v["vessel_id"]: v["cargo_id"] for v in plan["voyages"]})
+        self.assertAlmostEqual(gap["base_contribution"], plan["contribution"], places=4)
+        self.assertAlmostEqual(gap["winner"]["ballast_nm"] - gap["runner"]["ballast_nm"], gap["ballast_nm"])
+        self.assertAlmostEqual(gap["winner"]["voyage_days"] - gap["runner"]["voyage_days"], gap["voyage_days"])
+        self.assertTrue(gap["moves"])
+
+    def test_plan_gap_breakdown_parts_sum_to_the_gap(self):
+        self._check_gap(plan_gap_breakdown(), DEFAULT_CONTROLS)
+
+    def test_plan_gap_breakdown_respects_a_committed_only_charter_policy(self):
+        committed = set_charter_policy(None, DEFAULT_CONTROLS, "committed")
+        gap = plan_gap_breakdown(controls=committed)
+        self._check_gap(gap, committed)
+        self.assertNotEqual(gap["base_assignment"], plan_gap_breakdown()["base_assignment"])
+        markets = {c for c in gap["assignment"].values() if c.startswith("MC")}
+        chartered = {v: c for v, c in {**gap["assignment"], **gap["base_assignment"]}.items() if v.startswith("MV")}
+        self.assertFalse(set(chartered.values()) & markets)
+
+    def test_assignment_gap_is_antisymmetric_and_zero_against_itself(self):
+        gap = plan_gap_breakdown()
+        base, other = gap["base_assignment"], gap["assignment"]
+        self.assertTrue(all(abs(v) < 1e-9 for v in assignment_gap(None, base, base)["parts"].values()))
+        back = assignment_gap(None, other, base)
+        for key, value in gap["parts"].items():
+            self.assertAlmostEqual(back["parts"][key], -value, places=6)
+
+    def test_no_runner_up_when_every_vessel_is_pinned(self):
+        base = {v["vessel_id"]: v["cargo_id"] for v in build_plan()["voyages"]}
+        controls = DEFAULT_CONTROLS
+        for vessel in VESSELS:  # every vessel pinned to its planned cargo, or idle
+            controls = pin_assignment(None, controls, vessel, base.get(vessel))
+        self.assertIsNone(plan_gap_breakdown(controls=controls))
 
 
 if __name__ == "__main__":

@@ -12,12 +12,14 @@ from voyage import laycan_display
 from voyage.map_view import _coordinates, _draw, locations
 from voyage.analytics_charts import CHECKS
 from voyage.data import load_tables
-from voyage.plan import (TIGHT_SLACK_DAYS, alternatives, build_plan, plan_voyage,
-                         set_charter_policy, unassigned_cargo, what_if, why_not)
-from voyage.market import all_vessels
+from voyage.market import all_cargoes, all_vessels
+from voyage.plan import (TIGHT_SLACK_DAYS, _changes, _row as plan_row, alternatives, assignment_gap,
+                         best_voyage, build_plan, plan_gap_breakdown, plan_voyage, set_charter_policy,
+                         unassigned_cargo, what_if, why_not)
 from voyage.plan_insight import (NOTES_KEY, assignment, changed_from_recommendation, describe, note_status,
                                  recommended_assignment, save_note, switch_candidates)
 from voyage.plan_session import active_controls, apply_plan_action
+from voyage.voyages_view import check_reasons
 
 STAGE_NAMES = {"ballast": "Ballast", "wait": "Wait", "load": "Load", "laden": "Laden", "discharge": "Discharge"}
 RULE_LABELS = {
@@ -493,14 +495,95 @@ def unassigned_view(plan):
                     st.caption(_failed_at_minimum(row, ports))
 
 
-def _option(label, result):
+def _tip(lines):
+    """Tooltip attributes for an option row: the app shows data-tip on hover and keyboard focus."""
+    text = "\n".join(line for line in lines if line)
+    return f' tabindex="0" data-tip="{e(text)}"' if text else ""
+
+
+def _amount(value, unit, places=0):
+    """A signed non-money difference such as +120 nm or −0.4 days."""
+    shown = round(abs(value), places)
+    return f'{"−" if value < 0 and shown else "+"}{shown:,.{places}f} {unit}'
+
+
+def _dollars(value):
+    """Whole dollars with a true minus sign, never abbreviated (the gaps can be small)."""
+    return f'{"−" if value <= -0.5 else ""}${abs(value):,.0f}'
+
+
+def _assignment(plan):
+    return {v["vessel_id"]: v["cargo_id"] for v in plan["voyages"]}
+
+
+def _apply(base, changes):
+    """The assignment that results from applying _changes entries to the plan."""
+    other = dict(base)
+    for change in changes:
+        if change["to"] is None:
+            other.pop(change["vessel_id"], None)
+        else:
+            other[change["vessel_id"]] = change["to"]
+    return other
+
+
+def _drivers(plan, other, base=None, scope="Fleet"):
+    """What moves contribution when the plan becomes `other`: the money parts by size, then the
+    change in ballast distance and voyage days behind them."""
+    gap = assignment_gap(plan["period"], other, _assignment(plan) if base is None else base, plan.get("scenario"))
+    parts = sorted(((gap["labels"][k], v) for k, v in gap["parts"].items() if abs(v) >= 0.5), key=lambda p: -abs(p[1]))
+    lines = []
+    if parts:
+        lines.append("Drivers: " + ", ".join(f"{label.lower()} {signed(v)}" for label, v in parts[:3]))
+    distance = [f'ballast {_amount(gap["ballast_nm"], "nm")}' if abs(gap["ballast_nm"]) >= 0.5 else "",
+                _amount(gap["voyage_days"], "voyage days", 1) if abs(gap["voyage_days"]) >= 0.05 else ""]
+    if any(distance):
+        lines.append(f"{scope}: " + ", ".join(d for d in distance if d))
+    return lines
+
+
+def _failure_lines(plan, vessel, cargo, reasons):
+    """Rule and pin reasons from why_not, then each failed engine check with its figures at the
+    contract minimum lift."""
+    lines = [r[:1].upper() + r[1:] for r in reasons if r not in CHECKS and r != "no feasible lift"]
+    low = float(all_cargoes()[cargo]["minimum_quantity_tonnes"])
+    row = plan_row(vessel, cargo, low, plan["period"], plan.get("scenario"))
+    if not row["feasible"]:
+        lines.append(f"At the {low:,.0f} t contract minimum:")
+        lines += check_reasons(row) or ["No feasible lift"]
+    return lines
+
+
+def _feasible_lines(plan, head, delta, covered, committed, changes):
+    """A feasible alternative: what moves, coverage, the contribution effect and its drivers."""
+    lines = [head, f"Moves: {_moves(changes)}" if changes else "No other vessel moves",
+             f"Covers {covered} of {committed} commitments" if covered != committed else "",
+             f'Fleet contribution {signed(delta)}, {_dollars(plan["contribution"] + delta)} in total']
+    return lines + _drivers(plan, _apply(_assignment(plan), changes))
+
+
+def _best(plan, vessel, cargo):
+    return best_voyage(vessel, cargo, plan["period"], plan.get("scenario"))
+
+
+def _option(label, result, plan=None, vessel=None, cargo=None):
     if not result["feasible"]:
-        return f'<li class="off"><b>{e(label)}</b><span>Fails {e(check_names(result["reasons"]))}</span><em>—</em></li>'
+        tip = ([f"{vessel} → {cargo} is not possible", *_failure_lines(plan, vessel, cargo, result["reasons"])]
+               if plan is not None else [])
+        return (f'<li class="off"{_tip(tip)}><b>{e(label)}</b><span>Fails {e(check_names(result["reasons"]))}</span>'
+                f'<em>—</em></li>')
     detail = _moves(result["changes"]) or "No other changes"
     if not result["covers_all"]:
         detail = f'{result["covered"]} of {result["committed"]} commitments covered. {detail}'
+    tip = []
+    if plan is not None:
+        row = _best(plan, vessel, cargo)
+        head = (f'Best plan with {vessel} → {cargo}: {row["selected_lift_tonnes"]:,.0f} t, '
+                f'{_dollars(row["voyage_contribution_usd"])} on this voyage')
+        tip = _feasible_lines(plan, head, result["delta"], result["covered"], result["committed"], result["changes"])
     tone = "bad" if result["delta"] < -0.5 else ""
-    return f'<li><b>{e(label)}</b><span>{e(detail)}</span><em class="{tone}">{e(signed(result["delta"]))}</em></li>'
+    return (f'<li{_tip(tip)}><b>{e(label)}</b><span>{e(detail)}</span>'
+            f'<em class="{tone}">{e(signed(result["delta"]))}</em></li>')
 
 
 def _focused_options(plan, focus):
@@ -511,10 +594,10 @@ def _focused_options(plan, focus):
     vessels = [v["vessel_id"] for v in tables["managed_vessels"] + tables["market_vessels"]]
 
     def ranked(pairs):
-        results = [(label, what_if(period, v, c, controls=controls)) for label, v, c in pairs]
+        results = [(label, what_if(period, v, c, controls=controls), v, c) for label, v, c in pairs]
         shown = sorted((r for r in results if r[1]["feasible"]), key=lambda r: (-r[1]["covered"], -r[1]["delta"]))
         failed = [r for r in results if not r[1]["feasible"]]
-        return "".join(_option(*r) for r in shown + failed)
+        return "".join(_option(label, result, plan, v, c) for label, result, v, c in shown + failed)
 
     uses = ranked([(f'→ {c}', focus["vessel_id"], c) for c in cargoes if c != focus["cargo_id"]])
     carriers = ranked([(v, v, focus["cargo_id"]) for v in vessels if v != focus["vessel_id"]])
@@ -522,28 +605,54 @@ def _focused_options(plan, focus):
             f'<h4>Other vessels for {e(focus["cargo_id"])}</h4><ol class="alts">{carriers}</ol>')
 
 
-def _worth_row(w):
+def _worth_row(w, plan=None):
+    """One planned pairing and the cost of dropping it. Its Focus button covers the row, so app.py
+    also shows this tooltip while that button is hovered or focused."""
+    pairing = f'{w["vessel_id"]} → {w["cargo_id"]}'
+    select = "Select to see every other option for this voyage"
     if w.get("locked"):
-        return (f'<li><b>{e(w["vessel_id"])} → {e(w["cargo_id"])}</b>'
+        tip = [f"{pairing} is pinned in the plan editor, so every alternative keeps it",
+               "Release the pin to price dropping it", select]
+        return (f'<li data-tip="{e(chr(10).join(tip))}"><b>{e(pairing)}</b>'
                 f'<span>Assignment pinned</span><em>—</em></li>')
     if w["given_up"] is None:
-        return (f'<li><b>{e(w["vessel_id"])} → {e(w["cargo_id"])}</b>'
+        tip = [f"Without {pairing} no plan covers as many commitments",
+               "Commitment coverage takes priority over contribution, so this pairing stays", select]
+        return (f'<li data-tip="{e(chr(10).join(tip))}"><b>{e(pairing)}</b>'
                 f'<span>Dropping this pairing reduces commitment coverage</span><em>—</em></li>')
-    return (f'<li><b>{e(w["vessel_id"])} → {e(w["cargo_id"])}</b><span>Next best: {e(_moves(w["changes"]))}</span>'
+    tip = [f"Without {pairing} the best plan moves {_moves(w['changes'])}",
+           f'Fleet contribution {signed(-w["given_up"])}']
+    if plan is not None:
+        if plan["contribution"]:
+            tip[1] += f' ({100 * w["given_up"] / plan["contribution"]:.2f}%)'
+        tip += _drivers(plan, _apply(_assignment(plan), w["changes"]))
+    tip.append(select)
+    return (f'<li data-tip="{e(chr(10).join(tip))}"><b>{e(pairing)}</b><span>Next best: {e(_moves(w["changes"]))}</span>'
             f'<em class="bad">{e(signed(-w["given_up"]))}</em></li>')
 
 
-def _swap_row(s):
+def _swap_row(s, plan=None):
     pair = f'{e(s["pair"][0])} ⇄ {e(s["pair"][1])}'
     if not s["feasible"]:
         why = "; ".join(f"{k} fails {check_names(v)}" for k, v in s["reasons"].items())
-        return f'<li class="off"><b>{pair}</b><span>{e(why)}</span><em>—</em></li>'
+        tip = [f'{s["pair"][0]} and {s["pair"][1]} cannot swap cargoes']
+        for leg, reasons in s["reasons"].items():
+            vessel, cargo = leg.split(" → ")
+            tip.append(f"{leg}:")
+            tip += _failure_lines(plan, vessel, cargo, reasons) if plan is not None else [check_names(reasons)]
+        return f'<li class="off"{_tip(tip)}><b>{pair}</b><span>{e(why)}</span><em>—</em></li>'
+    legs = f'{s["pair"][0]} → {s["cargoes"][1]}, {s["pair"][1]} → {s["cargoes"][0]}'
+    tip = [f"Swap fixes {legs} and re-plans the rest"]
+    if plan is not None and "changes" in s:
+        tip = _feasible_lines(plan, tip[0], s["delta"], s["covered"], plan["committed"], s["changes"])
     tone = "bad" if s["delta"] < -0.5 else ""
-    return (f'<li><b>{pair}</b><span>{e(s["pair"][0])} → {e(s["cargoes"][1])}, {e(s["pair"][1])} → {e(s["cargoes"][0])}</span>'
+    return (f'<li{_tip(tip)}><b>{pair}</b><span>{e(legs)}</span>'
             f'<em class="{tone}">{e(signed(s["delta"]))}</em></li>')
 
 
 FOOT = '<p class="foot">Changes are measured against the displayed plan. Commitment coverage takes priority over contribution.</p>'
+CHARTER_RULES = {"any": "Chartered vessels may carry committed or market cargoes",
+                 "committed": "Chartered vessels may carry committed cargoes only"}
 
 
 def _charter_options(plan, controls):
@@ -554,7 +663,8 @@ def _charter_options(plan, controls):
         try:
             scenario_controls = set_charter_policy(plan["period"], controls, rule)
         except ValueError as exc:
-            rows.append((2, f'<li class="off">{heading}<span>{e(exc)}</span><em>—</em></li>'))
+            tip = [CHARTER_RULES[rule], f"Not possible with the current pins. {exc}"]
+            rows.append((2, f'<li class="off"{_tip(tip)}>{heading}<span>{e(exc)}</span><em>—</em></li>'))
             continue
         scenario = build_plan(plan["period"], controls=scenario_controls)
         covered = scenario["committed"] - len(scenario["uncovered"])
@@ -564,17 +674,117 @@ def _charter_options(plan, controls):
         if scenario["uncovered"]:
             coverage += f'. Uncovered {", ".join(scenario["uncovered"])}'
         detail = f'{coverage}. ${total:,.0f} after hire.'
+        changes = _changes(_assignment(plan), _assignment(scenario))
+        tip = [CHARTER_RULES[rule] + (", the active policy" if active else "")]
+        tip += (_feasible_lines(plan, "", delta, covered, scenario["committed"], changes)[1:] if changes
+                else ["Same plan as displayed"])
         tone = ' class="bad"' if delta < -0.5 else ""
-        rows.append((bool(scenario["uncovered"]), f'<li>{heading}<span>{e(detail)}</span>'
+        rows.append((bool(scenario["uncovered"]), f'<li{_tip(tip)}>{heading}<span>{e(detail)}</span>'
                      f'<em{tone}>{e(signed(delta))}</em></li>'))
     return ('<h4 class="first">Charter policy</h4><ol class="alts">'
             + "".join(row for _, row in sorted(rows, key=lambda pair: pair[0])) + "</ol>")
 
 
+def _favours(value):
+    if abs(value) < 0.5:
+        return "No difference between the plans"
+    return f'Favours the {"recommended plan" if value > 0 else "runner-up"} by ${abs(value):,.0f}'
+
+
+def _row_html(tip, label, detail, value, tone="", cls=""):
+    classes = f' class="{cls}"' if cls else ""
+    tone = f' class="{tone}"' if tone else ""
+    return (f'<li{classes}{_tip(tip)}><b>{e(label)}</b><span>{e(detail)}</span>'
+            f'<em{tone}>{e(value)}</em></li>')
+
+
+def _whole_plan(plan, controls):
+    """The runner-up plan (Round 2, answers 1 and 6): its assignment, the gap in dollars and
+    percent, and the gap split into freight, hire, fuel and port costs with distance and days."""
+    gap = plan_gap_breakdown(plan["period"], plan.get("scenario"), controls=controls)
+    if gap is None:
+        return '<h4 class="first">Runner-up plan</h4><p>No runner-up. No other plan meets the active rules and pins.</p>'
+    base, other, moves = gap["base_assignment"], gap["assignment"], _moves(gap["moves"])
+    count = lambda a: f'{len(a)} voyage{"s" * (len(a) != 1)}'
+    fewer = ["The runner-up also covers fewer commitments"] if gap["covered"] < gap["base_covered"] else []
+    summary = [
+        _row_html(["Best plan under the active rules and pins", "Coverage first, then total contribution after hire"],
+                  "Recommended", f'{count(base)}, {gap["base_covered"]} of {gap["committed"]} commitments covered',
+                  _dollars(gap["base_contribution"])),
+        _row_html(["Best plan that differs from the recommended one",
+                   "Found by dropping each recommended pairing in turn and re-planning", f"Moves: {moves}"],
+                  "Runner-up", f'{count(other)}, {gap["covered"]} of {gap["committed"]} commitments covered. Moves {moves}',
+                  _dollars(gap["contribution"])),
+        _row_html([f'Recommended {_dollars(gap["base_contribution"])} less runner-up {_dollars(gap["contribution"])}',
+                   f'{gap["gap_pct"]:.2f}% of the recommended contribution', *fewer],
+                  "Gap", f'Runner-up earns {gap["gap_pct"]:.2f}% less', _dollars(gap["gap_usd"]), cls="total"),
+    ]
+    a, b = gap["winner"], gap["runner"]
+    why = {"freight_net_usd": "Freight revenue less commission over all voyages",
+           "hire_cost_usd": f'Hire over all voyage days: {a["voyage_days"]:,.1f} against {b["voyage_days"]:,.1f}',
+           "bunker_cost_usd": f'Fuel over every leg, with {a["ballast_nm"]:,.0f} against {b["ballast_nm"]:,.0f} nm in ballast',
+           "port_cost_usd": "Port charges at every load and discharge port"}
+    parts = []
+    for key, label in gap["labels"].items():
+        value = gap["parts"][key]
+        parts.append(_row_html([why[key], f"Recommended {_dollars(a[key])}, runner-up {_dollars(b[key])}", _favours(value)],
+                               label, f"{_dollars(a[key])} against {_dollars(b[key])}", signed(value),
+                               "bad" if value < -0.5 else ""))
+    terms = list(gap["parts"].values())
+    sums = _dollars(terms[0]) + "".join(f' {"−" if v <= -0.5 else "+"} ${abs(v):,.0f}' for v in terms[1:])
+    parts.append(_row_html(["Freight after commission less hire, fuel and port costs", f'{sums} = {_dollars(gap["total_usd"])}'],
+                           "Total", "Equals the contribution gap", signed(gap["total_usd"]),
+                           "bad" if gap["total_usd"] < -0.5 else "", cls="total"))
+    for label, key, unit, places, note in (
+            ("Ballast distance", "ballast_nm", "nm", 0, "Empty sailing to each loading port drives fuel and days"),
+            ("Voyage days", "voyage_days", "days", 1, "Days at sea and in port drive hire and fuel")):
+        parts.append(_row_html([note, f"Recommended {a[key]:,.{places}f} {unit}, runner-up {b[key]:,.{places}f} {unit}",
+                                "Shown as recommended minus runner-up"],
+                               label, f"{a[key]:,.{places}f} against {b[key]:,.{places}f} {unit}",
+                               _amount(gap[key], unit, places)))
+    moved = {m["vessel_id"] for m in gap["moves"]}
+    rows = []
+    for vessel in sorted(set(base) | set(other)):
+        was, now = base.get(vessel), other.get(vessel)
+        if vessel not in moved:
+            row = _best(plan, vessel, now)
+            rows.append(_row_html([f"{vessel} → {now} in both plans",
+                                   f'{_dollars(row["voyage_contribution_usd"])} on this voyage'],
+                                  vessel, f"{now}, unchanged", "—"))
+            continue
+        mine, theirs = ({vessel: now} if now else {}), ({vessel: was} if was else {})
+        single = assignment_gap(plan["period"], mine, theirs, plan.get("scenario"))
+        tip = [f'{vessel} {"stays idle" if now is None else "carries " + now} instead of {was or "staying idle"}',
+               f'Voyage contribution {_dollars(single["winner"]["contribution_usd"])} against '
+               f'{_dollars(single["runner"]["contribution_usd"])} in the plan',
+               *_drivers(plan, mine, theirs, scope="This voyage")]
+        if now:
+            row = _best(plan, vessel, now)
+            tip.append(f'Passes every check at {row["selected_lift_tonnes"]:,.0f} t, '
+                       f'{laycan_display.format_slack(row["laycan_slack_days"])} laycan slack')
+        delta = single["total_usd"]
+        rows.append(_row_html(tip, vessel, f'{now or "Idle"}, was {was or "idle"}', signed(delta),
+                              "bad" if delta < -0.5 else "", cls="moved"))
+    return (f'<h4 class="first">Runner-up plan</h4><ol class="alts whole">{"".join(summary)}</ol>'
+            f'<h4>Gap by cause</h4><ol class="alts whole">{"".join(parts)}</ol>'
+            '<p>Recommended minus runner-up. Positive amounts favour the recommended plan.</p>'
+            f'<h4>Runner-up assignment</h4><ol class="alts whole">{"".join(rows)}</ol>'
+            '<p class="foot">Moved vessels are marked. Amounts are the runner-up voyage less the recommended one.</p>')
+
+
 def alternatives_view(plan, focus, note):
-    """The plan's alternatives: what each pairing is worth and vessel swaps, or every
-    other use of a focused vessel and every other vessel for its cargo."""
+    """The plan's alternatives. Individual: charter policy, what each pairing is worth and vessel
+    swaps, or every other use of a focused vessel and every other vessel for its cargo.
+    Whole plan: the runner-up plan and the gap to it by cause."""
     controls = active_controls()
+    with st.container(key="alt_switch"):
+        mode = st.segmented_control("Alternatives view", ["Individual", "Whole plan"], key="alt_mode",
+                                    default="Individual", label_visibility="collapsed", required=True)
+    if mode == "Whole plan":
+        note.html('<div class="panel-head plan-note"><small>Best plan that differs from the recommended one</small></div>')
+        with st.container(key="alt_scroll_whole"):
+            st.html(f'<div class="avail alts-view">{_whole_plan(plan, controls)}</div>')
+        return
     charter_options = _charter_options(plan, controls)
     if focus:
         with note:
@@ -591,11 +801,11 @@ def alternatives_view(plan, focus, note):
         lifts = {v["vessel_id"]: v["lift"] for v in plan["voyages"]}
         for w in alts["worth"]:
             with st.container(key=f"plan_row_alt_{w['vessel_id']}"):
-                st.html(f'<div class="avail alts-view"><ol class="alts">{_worth_row(w)}</ol></div>')
+                st.html(f'<div class="avail alts-view"><ol class="alts">{_worth_row(w, plan)}</ol></div>')
                 st.button(f'Focus {w["vessel_id"]} → {w["cargo_id"]}', key=f"alt_pick_{w['vessel_id']}",
                           on_click=focus_row, args=(w["vessel_id"], w["cargo_id"], lifts[w["vessel_id"]]))
         ranked = sorted(alts["swaps"], key=lambda s: (not s["feasible"], -s.get("delta", 0)))
-        swaps = "".join(_swap_row(s) for s in ranked) or \
+        swaps = "".join(_swap_row(s, plan) for s in ranked) or \
             '<li class="off note"><span>Fewer than two planned voyages</span></li>'
         idle = f'<p>Idle owned vessels: {e(", ".join(alts["idle"]))}</p>' if alts["idle"] else ""
         st.html(f'<div class="avail alts-view"><h4>Swap assigned cargoes</h4><ol class="alts">{swaps}</ol>{idle}{FOOT}</div>')

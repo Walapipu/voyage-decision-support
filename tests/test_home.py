@@ -202,6 +202,53 @@ class OverviewTests(unittest.TestCase):
         self.assertIn("Next availability", body)
         self.assertIn("Chartered redelivery", body)
 
+    def test_whole_plan_alternatives_show_the_runner_up_and_gap(self):
+        from voyage.plan import plan_gap_breakdown
+
+        app = AppTest.from_file(APP, default_timeout=30).run()
+        app.segmented_control(key="plan_view").set_value("Alternatives").run()
+        self.assertEqual(app.segmented_control(key="alt_mode").value, "Individual")
+        self.assertIn("Cost of dropping each pairing", html(app))
+        app.segmented_control(key="alt_mode").set_value("Whole plan").run()
+        self.assertFalse(app.exception)
+        body = html(app)
+        gap = plan_gap_breakdown(app.session_state.price_period)
+        self.assertNotIn("Cost of dropping each pairing", body)
+        for text in ("Runner-up plan", "Gap by cause", "Runner-up assignment", "Freight after commission",
+                     "Hire", "Fuel cost", "Port costs", "Ballast distance", "Voyage days",
+                     f'${gap["gap_usd"]:,.0f}', f'Runner-up earns {gap["gap_pct"]:.2f}% less',
+                     f'${gap["contribution"]:,.0f}'):
+            self.assertIn(text, body)
+        for move in gap["moves"]:
+            self.assertIn(f'<li class="moved" tabindex="0" data-tip="{move["vessel_id"]} ', body)
+        self.assertEqual(body.count('class="moved"'), len(gap["moves"]))
+        # Back to the individual view: the focus buttons still work.
+        app.segmented_control(key="alt_mode").set_value("Individual").run()
+        app.button(key="alt_pick_MF-03").click().run()
+        self.assertFalse(app.exception)
+        self.assertIn("Other uses of MF-03", html(app))
+
+    def test_alternative_rows_carry_reason_tooltips(self):
+        from xml.etree import ElementTree
+        from voyage.overview import _focused_options, _swap_row
+        from voyage.plan import alternatives
+
+        plan = build_plan("2026-03")
+        alts = alternatives("2026-03")
+        failed = next(s for s in alts["swaps"] if not s["feasible"])
+        row = ElementTree.fromstring(_swap_row(failed, plan))
+        self.assertEqual(row.get("tabindex"), "0")
+        self.assertIn("contract minimum", row.get("data-tip"))
+        self.assertTrue(any(word in row.get("data-tip") for word in ("Laycan missed", "headroom", "deadweight")))
+        good = next(s for s in alts["swaps"] if s["feasible"])
+        self.assertIn("Fleet contribution", ElementTree.fromstring(_swap_row(good, plan)).get("data-tip"))
+        with patch("voyage.overview.active_controls", return_value=plan["controls"]):
+            options = ElementTree.fromstring(f'<div>{_focused_options(plan, plan["voyages"][0])}</div>')
+        rows = options.findall(".//li")
+        self.assertTrue(rows)
+        self.assertTrue(all(r.get("data-tip") for r in rows))
+        self.assertTrue(any("Drivers:" in r.get("data-tip") for r in rows if r.get("class") != "off"))
+
     def test_charter_policies_lead_alternatives_and_respect_market_pins(self):
         from voyage.plan import DEFAULT_CONTROLS, pin_assignment, set_charter_policy
 

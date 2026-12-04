@@ -911,12 +911,12 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-alt_clear button p{font-size:12px;}
 .st-key-alt_clear button:hover{color:var(--text)!important;}
 .st-key-alt_clear button:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
-.st-key-plan_panel>[data-testid="stLayoutWrapper"]:has(>.st-key-alt_scroll){flex:1 1 0!important;min-height:0!important;}
-.st-key-alt_scroll{height:100%;min-height:0;overflow:auto;gap:0!important;scrollbar-width:thin;}
+.st-key-plan_panel>[data-testid="stLayoutWrapper"]:has(>:is(.st-key-alt_scroll,.st-key-alt_scroll_whole)){flex:1 1 0!important;min-height:0!important;}
+:is(.st-key-alt_scroll,.st-key-alt_scroll_whole){height:100%;min-height:0;overflow:auto;gap:0!important;scrollbar-width:thin;}
 .st-key-plan_panel>[data-testid="stLayoutWrapper"]:has(>.st-key-unassigned_scroll){flex:1 1 0!important;min-height:0;}
 .st-key-unassigned_scroll{height:100%;min-height:0;overflow:auto;scrollbar-width:thin;}
 .st-key-unassigned_scroll summary p{white-space:normal;overflow-wrap:anywhere;}
-.st-key-alt_scroll .avail{height:auto;overflow:visible;}
+:is(.st-key-alt_scroll,.st-key-alt_scroll_whole) .avail{height:auto;overflow:visible;}
 [class*="st-key-plan_row_alt_"] .avail ol.alts li{padding-inline:8px;transition:background-color 150ms var(--ease);}
 [class*="st-key-plan_row_alt_"]:hover .avail ol.alts li{background:var(--field);}
 .alts-view ol.alts li{grid-template-columns:132px minmax(0,1fr) 88px;}
@@ -929,6 +929,14 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .avail ol.alts li.off b,.avail ol.alts li.off em{color:var(--muted);}
 .avail ol.alts li.note{grid-template-columns:1fr;}
 .avail p.foot{margin-top:8px;font-size:11px;}
+/* Alternatives: rows explain themselves in a tooltip; Whole plan marks the vessels that move */
+.avail ol.alts li[tabindex]:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;}
+.avail ol.alts.whole li{padding-inline:8px;}
+.avail ol.alts.whole li b{white-space:normal;}
+.avail ol.alts li.moved{background:var(--field);box-shadow:inset 2px 0 0 var(--blue);}
+.avail ol.alts li.moved span{color:var(--text2);}
+.avail ol.alts li.total b,.avail ol.alts li.total em{font-weight:600;}
+.avail ol.alts.whole+p{margin-top:8px;}
 @media(max-width:1250px){.tl-axis span.mid{display:none;}}
 
 /* ---------- First-visit product tour (voyage/tour.py) ----------

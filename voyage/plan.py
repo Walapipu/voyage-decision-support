@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from functools import lru_cache
 
 from voyage.data import derived, index, load_tables
-from voyage.decision import max_loadable_lift, present, within_load_limits
+from voyage.decision import GAP_PARTS, max_loadable_lift, present, within_load_limits
 from voyage.engine import calculate, VoyageScenario
 from voyage.market import all_cargoes, all_vessels
 from voyage.policy import load_policy
@@ -515,6 +515,51 @@ def runner_up_plan(period=None, scenario=None, *, controls=DEFAULT_CONTROLS):
             "gap_usd": score[1] - best[0][1], "gap_pct": 100 * (score[1] - best[0][1]) / score[1],
             "moves": _changes(assignment, best[1])}
 
+
+
+def assignment_totals(period, assignment, scenario=None):
+    """Fleet totals of an assignment {vessel: cargo}: the money parts of contribution and the
+    ballast distance, days and tonnes behind them. Each pairing uses its best feasible lift."""
+    options = _options(period, scenario)[0]
+    rows = [options[pair] for pair in assignment.items()]
+    totals = {"freight_net_usd": sum(r["freight_revenue_usd"] - r["commission_usd"] for r in rows)}
+    for key, _, _ in GAP_PARTS[1:]:
+        totals[key] = sum(r[key] for r in rows)
+    totals.update(contribution_usd=sum(_contribution(r) for r in rows),
+                  ballast_nm=sum(r["ballast_distance_nm"] for r in rows),
+                  voyage_days=sum(r["voyage_days"] for r in rows),
+                  lift_tonnes=sum(r["selected_lift_tonnes"] for r in rows), voyages=len(rows))
+    return totals
+
+
+def assignment_gap(period, winner, runner, scenario=None):
+    """Contribution gap between two fleet assignments (winner minus runner) by cause.
+
+    Parts follow decision.GAP_PARTS and are signed as effects on contribution: freight after
+    commission less hire, fuel and port costs, so they add up to the total gap. Ballast distance
+    and voyage days are the fleet totals behind the fuel and hire parts."""
+    a, b = assignment_totals(period, winner, scenario), assignment_totals(period, runner, scenario)
+    parts = {key: sign * (a[key] - b[key]) for key, _, sign in GAP_PARTS}
+    return {"parts": parts, "labels": {key: label for key, label, _ in GAP_PARTS},
+            "total_usd": a["contribution_usd"] - b["contribution_usd"],
+            "ballast_nm": a["ballast_nm"] - b["ballast_nm"], "voyage_days": a["voyage_days"] - b["voyage_days"],
+            "lift_tonnes": a["lift_tonnes"] - b["lift_tonnes"], "winner": a, "runner": b}
+
+
+@derived
+@lru_cache(maxsize=64)
+def plan_gap_breakdown(period=None, scenario=None, *, controls=DEFAULT_CONTROLS):
+    """The runner-up plan under the active controls and why it trails the recommended plan.
+
+    Returns runner_up_plan's fields plus the recommended assignment, its score and the gap split
+    (assignment_gap), or None when no other plan satisfies the rules and pins."""
+    runner = runner_up_plan(period, scenario, controls=controls)
+    if runner is None:
+        return None
+    (covered, total), base = _active_assignment(period, controls, scenario)
+    return {**runner, **assignment_gap(period, base, runner["assignment"], scenario),
+            "base_assignment": base, "base_contribution": total, "base_covered": covered,
+            "committed": len(_options(period, scenario)[3])}
 
 PLAN_SWITCH_FACTORS = {"bunker_increase": (-0.9, 1.0), "idle_delay_days": (0.0, 15.0),
                        "discharge_delay_days": (0.0, 15.0)}

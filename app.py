@@ -257,12 +257,19 @@ st.html("""<script>(() => {
       if (inside) orb.focus();
     });
   });
-  document.addEventListener('pointerover', event => { const el = event.target.closest && event.target.closest('[data-tip]'); if (el) showTip(el); });
-  document.addEventListener('pointerout', event => { if (event.target.closest && event.target.closest('[data-tip]')) hideTip(); });
-  document.addEventListener('focusin', event => { const el = event.target.closest && event.target.closest('[data-tip]'); if (el) showTip(el); else hideTip(); });
-  document.addEventListener('focusout', event => { if (event.target.closest?.('[data-tip]')) hideTip(); });
+  // A row whose full-size select button covers it (Overview alternatives) takes the row's tip.
+  const tipOf = t => t.closest && (t.closest('[data-tip]')
+    || t.closest('[class*="st-key-plan_row_alt_"]')?.querySelector('[data-tip]'));
+  document.addEventListener('pointerover', event => { const el = tipOf(event.target); if (el) showTip(el); });
+  document.addEventListener('pointerout', event => { if (tipOf(event.target)) hideTip(); });
+  document.addEventListener('focusin', event => { const el = tipOf(event.target); if (el) showTip(el); else hideTip(); });
+  document.addEventListener('focusout', event => { if (tipOf(event.target)) hideTip(); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') hideTip(); });
-  document.addEventListener('scroll', hideTip, true);
+  // A scroll hides a hover tip, but a keyboard-focused row (scrolled into view by Tab) keeps its tip.
+  document.addEventListener('scroll', () => {
+    const el = document.activeElement && tipOf(document.activeElement);
+    if (el && tip && !tip.hidden && document.activeElement.matches(':focus-visible')) showTip(el); else hideTip();
+  }, true);
   // Voyages layout: the grid fills the view under the top bar, or grows so the first candidate card
   // shows in full; the table shows its header and the top three rows. Measured here because both
   // depend on rendered content. Batched to one measurement per frame.
