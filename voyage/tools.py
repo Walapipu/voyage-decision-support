@@ -66,10 +66,10 @@ def tool_definitions():
                    {"vessel_id": vessel, "cargo_id": cargo, "lift_tonnes": LIFT, "period": period},
                    ["vessel_id", "cargo_id", "lift_tonnes"]),
         definition("compare_vessels", "Rank vessels for one cargo. Managed vessels are always included. Set include_market_vessels "
-                   "to add chartered-in market vessels for either cargo type. Omit lift only when the user wants to optimise within cargo tolerance.",
+                   "to add chartered-in market vessels at the assumed hire, for either cargo type. Omit lift only when the user wants to optimise within cargo tolerance.",
                    {"cargo_id": cargo, "lift_tonnes": LIFT, "period": period,
                     "objective": {"type": "string", "enum": list(OBJECTIVES)},
-                    "include_market_vessels": {"type": "boolean", "description": "Add chartered-in market vessels to the comparison."}},
+                    "include_market_vessels": {"type": "boolean", "description": "Add chartered-in market vessels at the assumed hire, for either cargo type."}},
                    ["cargo_id"]),
     ]
 

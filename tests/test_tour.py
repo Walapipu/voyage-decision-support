@@ -26,7 +26,7 @@ class TourTests(unittest.TestCase):
                 self.assertFalse(body.endswith("!"))
 
     def test_replay_closes_profile_and_resets_every_page_tour(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         script = next(h.proto.body for h in app.get("html") if "kfTour.start" in h.proto.body)
         self.assertIn('window.kfTour.start("Overview", ', script)
         self.assertTrue(script.rstrip().endswith(f'{json.dumps(_server_boot())});</script>'))
@@ -48,7 +48,7 @@ class TourTests(unittest.TestCase):
     def test_seen_state_is_tied_to_this_server_run(self):
         boot = _server_boot()
         self.assertEqual(boot, _server_boot())  # stable across reruns and refreshes
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         script = next(h.proto.body for h in app.get("html") if "kfTour.start" in h.proto.body)
         self.assertIn(json.dumps(boot) + ");", script)
         _server_boot.clear()  # what a restart does

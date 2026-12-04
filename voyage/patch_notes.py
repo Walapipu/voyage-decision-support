@@ -16,6 +16,18 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.62", "2026-12-04 22:11", "Cargill Round 2 engine", "", [
+        ("GLOBAL", [("Engine", [
+            "Market vessel hire is the common March 5TC rate, $18,900/day, so fuel efficiency is counted once, in each voyage's bunker cost",
+            "The largest legal lift is found in whole 100 t steps, so it no longer falls up to 199 t short",
+            "Fuel price, loading delay, discharge delay and delay before arrival can be applied to a single voyage or to the whole fleet plan",
+            "Rankings flag a near tie when the contribution gap is 1% or less, split the gap into freight, hire, fuel and port costs, and find the change that would switch the leader",
+        ])]),
+        ("OVERVIEW", [("Fleet plan", [
+            "Market vessels can still be chartered for either cargo type by default, or for committed cargoes only",
+            "Scenarios, the runner-up plan and switch points respect the charter policy, vessel rules and pinned assignments",
+        ])]),
+    ]),
     ("1.61", "2026-12-04 01:43", "Drag the navigation rail and reset page selections", "", [
         ("GLOBAL", [("Navigation and selectors", [
             "Click a line in the Voyages or Shippy rail to jump, or hold and drag it to scroll. The separate menu button has been removed",

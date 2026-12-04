@@ -3,3 +3,7 @@ fuel_policy = "planning_purchase" # or "opening_rob_only" for a strict diagnosti
 laycan_policy = "exclude_late"
 port_draft_policy = "exclude"
 port_draft_margin_m = "0.30"
+# Contribution gap (% of the leader's) at or below which two options are flagged as too close
+# to call. Clarifications - Round 2 (2 Dec 2026), answer 6: "A configurable 1% contribution
+# gap is a reasonable starting alert."
+near_tie_pct = "1.0"

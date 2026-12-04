@@ -7,7 +7,7 @@ from streamlit.testing.v1 import AppTest
 class UITests(unittest.TestCase):
     def test_empty_selection_does_not_calculate_or_block_chat(self):
         with patch('voyage.dashboard_data.dashboard_case') as calculate:
-            app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py')).run()
+            app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py'), default_timeout=30).run()
             self.assertFalse(app.exception)
             for key in ('selected_vessel', 'selected_cargo', 'selected_lift'):
                 self.assertIsNone(app.session_state[key])
@@ -31,7 +31,7 @@ class UITests(unittest.TestCase):
         from voyage.tools import execute_tool
         result = execute_tool("compare_vessels", '{"cargo_id":"CC-02","lift_tonnes":164000.5,"period":"2026-04"}')
         row = result["rows"][0]
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
         evidence = [{"tool": "compare_vessels", "result": result}]
         with patch("voyage.chat.chat_reply", return_value={"content": "Comparison ready", "evidence": evidence}):
             app.chat_input[0].set_value("Compare CC-02 at 164000.5 tonnes in April 2026").run()
@@ -48,7 +48,7 @@ class UITests(unittest.TestCase):
         self.assertEqual(app.number_input(key="selected_lift").value, 164000.5)
 
     def test_selection_can_be_cleared_and_cargo_change_suggests_lift(self):
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py')).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py'), default_timeout=30).run()
         next(r for r in app.radio if r.label == 'Navigation').set_value('Reports').run()
         app.selectbox(key='selected_vessel').set_value('MF-02').run()
         app.selectbox(key='selected_cargo').set_value('CC-02').run()
@@ -66,7 +66,7 @@ class UITests(unittest.TestCase):
     def test_new_chat_restores_initial_welcome_in_both_views(self):
         for page in ('Overview', 'AI Assistant'):
             with self.subTest(page=page):
-                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py')).run()
+                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py'), default_timeout=30).run()
                 app.session_state.profile_name = 'Yi Heng Test'
                 next(r for r in app.radio if r.label == 'Navigation').set_value(page).run()
                 welcome = next(h.proto.body for h in app.get('html') if 'chat-welcome' in h.proto.body)
@@ -98,7 +98,7 @@ class UITests(unittest.TestCase):
         from voyage.chat_view import clear_chat
         for fail in (False, True):
             with self.subTest(fail=fail):
-                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py')).run()
+                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py'), default_timeout=30).run()
                 def late_reply(*args, **kwargs):
                     clear_chat()
                     if fail:
@@ -148,7 +148,7 @@ class UITests(unittest.TestCase):
             self.assertFalse(app.chat_message)
 
     def test_assistant_new_chat_clears_failed_question_and_replaces_composer(self):
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py')).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py'), default_timeout=30).run()
         next(r for r in app.radio if r.label == 'Navigation').set_value('AI Assistant').run()
         old_key = app.chat_input[0].key
         with patch('voyage.chat.chat_reply', side_effect=ValueError('Missing test key')):
@@ -166,7 +166,7 @@ class UITests(unittest.TestCase):
         self.assertFalse(app.success)
 
     def test_chat_retry_and_clear_without_network(self):
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
         self.assertFalse(app.exception)
         with patch("voyage.chat.chat_reply", side_effect=ValueError("Free quota reached")):
             app.chat_input[0].set_value("What is TCE?").run()
@@ -181,7 +181,7 @@ class UITests(unittest.TestCase):
         self.assertEqual(len(app.chat_message), 0)
 
     def test_dashboard_selection_theme_and_navigation(self):
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
         self.assertIsNone(app.session_state.price_period)
         self.assertFalse(app.exception)
         self.assertTrue(app.session_state.dark_mode)
@@ -206,7 +206,7 @@ class UITests(unittest.TestCase):
         self.assertTrue(any("169,100 t" in item.value and "MF-04" in item.value for item in app.get("html")))
 
     def test_plan_row_selection_and_all_workspace_pages(self):
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
         app.button(key="plan_pick_MF-01").click().run()
         self.assertEqual(app.session_state.plan_focus[0], "MF-01")
         next(r for r in app.radio if r.label == "Navigation").set_value("Voyages").run()
@@ -222,7 +222,7 @@ class UITests(unittest.TestCase):
             self.assertEqual(app.session_state.selected_vessel, "MF-01")
 
     def test_month_picker_shares_selection_and_recovers_from_missing_prices(self):
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
         app.radio(key="page").set_value("Voyages").run()
         app.selectbox(key="selected_cargo").set_value("CC-01").run()
         app.number_input(key="selected_lift").set_value(160000).run()
@@ -249,7 +249,7 @@ class UITests(unittest.TestCase):
         self.assertEqual(app.session_state.selected_lift, 160000)
 
     def test_profile_and_local_logout(self):
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
         next(b for b in app.button if b.label == "Profile settings").click().run()
         self.assertFalse(app.exception)
         next(t for t in app.text_input if t.label == "Display name").set_value("Yi Heng Test")

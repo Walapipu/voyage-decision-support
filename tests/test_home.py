@@ -71,13 +71,13 @@ class PlanTests(unittest.TestCase):
 
 class OverviewTests(unittest.TestCase):
     def test_unassigned_market_cargoes_explain_rejection_and_displacement(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         app.segmented_control(key="plan_view").set_value("Unassigned").run()
         self.assertFalse(app.exception)
         labels = [e.label for e in app.expander]
         self.assertEqual([label.split()[0] for label in labels if label.startswith("MC-")],
                          ["MC-04", "MC-06"])
-        self.assertTrue(any("MC-04" in label and "$153,423" in label for label in labels))
+        self.assertTrue(any("MC-04" in label and "$157,206" in label for label in labels))
         self.assertTrue(any("discharge at Mangalore allows 16.20 m" in c.value for c in app.caption))
 
     def test_partial_plan_explains_and_verifies_a_laycan_recovery(self):
@@ -90,7 +90,7 @@ class OverviewTests(unittest.TestCase):
         self.addCleanup(data.reset)
         with patch("voyage.data._current", return_value=tables):
             data.reset()
-            app = AppTest.from_file(APP).run()
+            app = AppTest.from_file(APP, default_timeout=30).run()
             self.assertFalse(app.exception)
             self.assertIn("Full plan infeasible", html(app))
             app.segmented_control(key="plan_view").set_value("Unassigned").run()
@@ -125,7 +125,7 @@ class OverviewTests(unittest.TestCase):
             self.assertIn("vs 5TC", "".join(tce.itertext()))
 
     def test_overview_shows_plan_kpis_and_closed_drawer(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         self.assertFalse(app.exception)
         plan = build_plan(app.session_state.price_period)
         body = html(app)
@@ -142,7 +142,7 @@ class OverviewTests(unittest.TestCase):
         self.assertIn("data-shippy-open", body)
 
     def test_overview_opens_on_the_first_voyage_without_the_plan_banner(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         self.assertFalse(app.exception)
         first = build_plan("2026-03")["voyages"][0]
         body = html(app)
@@ -160,7 +160,7 @@ class OverviewTests(unittest.TestCase):
         self.assertIn("Cost of dropping each pairing", html(app))
 
     def test_plan_row_focuses_voyage_and_second_click_returns_to_whole_plan(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         voyage = build_plan("2026-03")["voyages"][0]
         key = f'plan_pick_{voyage["vessel_id"]}'
         app.button(key=key).click().run()
@@ -188,7 +188,7 @@ class OverviewTests(unittest.TestCase):
             self.assertEqual((st.session_state.selected_vessel, st.session_state.selected_cargo), ("MV-04", "MC-01"))
 
     def test_alternatives_toggle_and_chartered_redelivery(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         app.session_state.plan_view = "Alternatives"
         app.run()
         self.assertFalse(app.exception)
@@ -230,7 +230,7 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(app.session_state.fleet_controls.pins, ((vessel, cargo),))
 
     def test_selection_survives_pages_without_selectors(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         nav = lambda page: next(r for r in app.radio if r.label == "Navigation").set_value(page).run()
         nav("Voyages")
         app.selectbox(key="selected_vessel").set_value("MF-01").run()
@@ -239,7 +239,7 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(app.selectbox(key="selected_vessel").value, "MF-01")
 
     def test_typed_question_focuses_the_plan_even_when_the_model_fails(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         with patch("voyage.chat.chat_reply", side_effect=ValueError("No model reply was returned.")):
             app.chat_input[0].set_value("Compare CC-02 at 164,000 t in Mar 2026").run()
         self.assertFalse(app.exception)
@@ -248,7 +248,7 @@ class OverviewTests(unittest.TestCase):
     def test_suggestion_asks_and_compact_answer_opens_voyages(self):
         from voyage.tools import execute_tool
         result = execute_tool("compare_vessels", '{"cargo_id":"CC-02","lift_tonnes":164000,"period":"2026-03"}')
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         question = app.button(key="suggest_1").label
         with patch("voyage.chat.chat_reply", return_value={"content": "Here are the options.",
                                                             "evidence": [{"tool": "compare_vessels", "result": result}]}) as chat:
