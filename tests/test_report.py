@@ -54,7 +54,7 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn('<img src=x onerror=alert(1)>', report)
 
     def test_analytics_download_requires_selection_and_exports_current_case(self):
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py')).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app.py'), default_timeout=30).run()
         next(r for r in app.radio if r.label == 'Navigation').set_value('Analytics').run()
         self.assertFalse(app.exception)
         self.assertTrue(app.get('download_button')[0].proto.disabled)

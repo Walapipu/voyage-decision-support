@@ -12,22 +12,35 @@ getcontext().prec = 32
 def num(row, key): return D(row[key])
 def date(value): return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
+# Price changes may be negative (a fall) but not below -100%; times and distances are additions.
+SIGNED_FIELDS = ("bunker_increase", "port_cost_increase")
+
+
 @dataclass(frozen=True)
 class VoyageScenario:
+    """A stress case. Delays follow Clarifications - Round 2 (2 Dec 2026), answer 5:
+    idle_delay_days      waiting at the load port after arrival (VLSFO at the idle rate)
+    working_delay_days   slower loading (VLSFO at the working rate)
+    discharge_delay_days waiting at the discharge port (VLSFO at the idle rate). The fuel is
+                         carried from laden departure, so deadweight and draft are rechecked.
+    additional_ballast_nm  a delay before arrival; laycan slack and feasibility are rechecked."""
     bunker_increase: D = D(0)
     idle_delay_days: D = D(0)
     working_delay_days: D = D(0)
     port_cost_increase: D = D(0)
     additional_ballast_nm: D = D(0)
+    discharge_delay_days: D = D(0)
 
     def __post_init__(self):
         for key, raw in vars(self).items():
+            signed = key in SIGNED_FIELDS
+            rule = "finite and above -1 (-100%)" if signed else "finite and nonnegative"
             try:
                 value = D(str(raw))
             except InvalidOperation:
-                raise ValueError(f"{key} must be finite and nonnegative") from None
-            if not value.is_finite() or value < 0:
-                raise ValueError(f"{key} must be finite and nonnegative")
+                raise ValueError(f"{key} must be {rule}") from None
+            if not value.is_finite() or (value <= -1 if signed else value < 0):
+                raise ValueError(f"{key} must be {rule}")
             object.__setattr__(self, key, value)
 
 
@@ -69,7 +82,8 @@ def calculate_from_tables(tables, vessel_id, cargo_id, lift, period, policy, spe
     start_gap = D(str((date(c['laycan_start_utc']) - date(v['available_from_utc'])).total_seconds())) / 86400
     wait = max(D(0), start_gap - bd) + scenario.idle_delay_days
     loading = q / num(c, 'load_rate_tonnes_per_day') + num(c, 'load_turn_time_hours') / 24 + scenario.working_delay_days
-    discharge = q / num(c, 'discharge_rate_tonnes_per_day') + num(c, 'discharge_turn_time_hours') / 24
+    discharge_working = q / num(c, 'discharge_rate_tonnes_per_day') + num(c, 'discharge_turn_time_hours') / 24
+    discharge = discharge_working + scenario.discharge_delay_days
     days = bd + wait + loading + ld + discharge
     opening = {"VLSFO": num(v, "vlsfo_rob_tonnes"), "MGO": num(v, "mgo_rob_tonnes")}
     reserves = {grade: num(assumptions, f"{grade.lower()}_reserve_tonnes") for grade in opening}
@@ -78,7 +92,8 @@ def calculate_from_tables(tables, vessel_id, cargo_id, lift, period, policy, spe
         ("Waiting at load port", wait, {"VLSFO": wait*num(v, "port_idle_vlsfo_tpd"), "MGO": D(0)}),
         ("Loading", loading, {"VLSFO": loading*num(v, "port_working_vlsfo_tpd"), "MGO": D(0)}),
         ("Laden passage", ld, {"VLSFO": ld*num(v, f"{speed}_laden_vlsfo_tpd"), "MGO": ld*num(v, f"{speed}_laden_mgo_tpd")}),
-        ("Discharge", discharge, {"VLSFO": discharge*num(v, "port_working_vlsfo_tpd"), "MGO": D(0)}),
+        ("Discharge", discharge, {"VLSFO": discharge_working*num(v, "port_working_vlsfo_tpd")
+                                  + scenario.discharge_delay_days*num(v, "port_idle_vlsfo_tpd"), "MGO": D(0)}),
     ]
     fuel = audit_fuel(opening, stages)
     plan = plan_fuel(opening, reserves, stages)

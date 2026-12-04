@@ -7,6 +7,11 @@ Market hire and market freight are the stated assumptions in voyage.market.
 
 The search is exhaustive: coverage first, then total contribution. An owned vessel left idle
 contributes zero; the comparison does not put voyages of different lengths on a common horizon.
+
+Every function takes an optional engine.VoyageScenario (bunker price change, load-port idle or
+working delay, discharge-port delay, extra ballast, port-cost change). The scenario is applied
+to every voyage and the plan is re-optimised, lifts included: Clarifications - Round 2, answer 5.
+The default (None) is the base case.
 """
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -14,7 +19,7 @@ from itertools import permutations, product
 
 from voyage.data import derived, index, load_tables
 from voyage.decision import max_loadable_lift, present, within_load_limits
-from voyage.engine import calculate
+from voyage.engine import calculate, VoyageScenario
 from voyage.market import all_cargoes, all_vessels
 from voyage.policy import load_policy
 
@@ -32,13 +37,13 @@ _cargoes, _vessels = all_cargoes, all_vessels
 
 @derived
 @lru_cache(maxsize=8192)
-def _row(vessel_id, cargo_id, lift, period):
-    return present(calculate(vessel_id, cargo_id, lift, period, load_policy()))
+def _row(vessel_id, cargo_id, lift, period, scenario=None):
+    return present(calculate(vessel_id, cargo_id, lift, period, load_policy(), scenario=scenario))
 
 
 @derived
 @lru_cache(maxsize=1024)
-def best_voyage(vessel_id, cargo_id, period):
+def best_voyage(vessel_id, cargo_id, period, scenario=None):
     """Highest-contribution feasible lift inside the contract range, or None.
 
     Deadweight and draft only tighten as the lift grows, so the largest lift that
@@ -50,10 +55,10 @@ def best_voyage(vessel_id, cargo_id, period):
     threshold = float(cargo["special_freight_threshold_tonnes"] or 0)
     if low < threshold < high:
         lifts.add(threshold)
-    top = max_loadable_lift(lambda lift: within_load_limits(_row(vessel_id, cargo_id, lift, period)), low, high)
+    top = max_loadable_lift(lambda lift: within_load_limits(_row(vessel_id, cargo_id, lift, period, scenario)), low, high)
     if top is not None:
         lifts.add(float(top))
-    rows = [_row(vessel_id, cargo_id, lift, period) for lift in sorted(lifts) if low <= lift <= high]
+    rows = [_row(vessel_id, cargo_id, lift, period, scenario) for lift in sorted(lifts) if low <= lift <= high]
     feasible = [r for r in rows if r["feasible"]]
     return max(feasible, key=lambda r: r["voyage_contribution_usd"]) if feasible else None
 
@@ -90,7 +95,7 @@ def _voyage(row, vessel, cargo, ports):
 
 @derived
 @lru_cache(maxsize=16)
-def _options(period):
+def _options(period, scenario=None):
     """Best feasible voyage for every pairing the plan may use, keyed (vessel, cargo)."""
     tables = load_tables()
     owned = tuple(v["vessel_id"] for v in tables["managed_vessels"])
@@ -98,7 +103,7 @@ def _options(period):
     committed = tuple(c["cargo_id"] for c in tables["committed_cargoes"])
     market = tuple(c["cargo_id"] for c in tables["market_cargoes"])
     pairs = [(v, c) for v in owned for c in committed + market] + [(v, c) for v in hired for c in committed]
-    rows = {pair: best_voyage(*pair, period) for pair in pairs}
+    rows = {pair: best_voyage(*pair, period, scenario) for pair in pairs}
     return {pair: row for pair, row in rows.items() if row is not None}, owned, hired, committed
 
 
@@ -108,12 +113,12 @@ def _contribution(row):
 
 @derived
 @lru_cache(maxsize=4096)
-def optimise(period, exclude=frozenset(), force=None):
+def optimise(period, exclude=frozenset(), force=None, scenario=None):
     """Best assignment {vessel_id: cargo_id} with its score (committed covered, total contribution).
 
     exclude: pairings that may not be used. force: one (vessel, cargo) pairing that must be used.
     Returns None when no assignment includes the forced pairing."""
-    options, owned, hired, committed = _options(period)
+    options, owned, hired, committed = _options(period, scenario)
     usable = {pair: row for pair, row in options.items() if pair not in exclude}
     return _best_assignment(usable, owned, hired, committed, force)
 
@@ -161,11 +166,11 @@ def _best_assignment(usable, owned, hired, committed, force):
 
 @derived
 @lru_cache(maxsize=16)
-def build_plan(period=None):
+def build_plan(period=None, scenario=None):
     tables = load_tables()
     ports = index(tables["ports"], "port_code")
-    options = _options(period)[0]
-    _, assignment = optimise(period)
+    options = _options(period, scenario)[0]
+    _, assignment = optimise(period, scenario=scenario)
     vessels, cargoes = _vessels(), _cargoes()
     voyages = sorted((_voyage(options[v, c], vessels[v], cargoes[c], ports) for v, c in assignment.items()),
                      key=lambda v: v["start"] + timedelta(days=v["days"]["ballast"] + v["days"]["wait"]))
@@ -180,7 +185,7 @@ def build_plan(period=None):
     fivetc = {r["period"]: float(r["reference_value"]) for r in tables["ffa_reference"] if r["route_code"] == "5TC_USD_PER_DAY"}
     tightest = min(voyages, key=lambda v: v["slack"], default=None)
     committed = [c["cargo_id"] for c in tables["committed_cargoes"]]
-    return {"period": period, "voyages": voyages, "availability": availability,
+    return {"period": period, "scenario": scenario, "voyages": voyages, "availability": availability,
             "uncovered": [c for c in committed if c not in assignment.values()],
             "unassigned": [c for c in cargoes if c not in assignment.values()],
             "committed": len(committed),
@@ -299,3 +304,92 @@ def plan_summary(plan):
     idle = [a["vessel_id"] for a in plan["availability"] if a["after"] is None]
     return ("; ".join(lines) + (f'. Unassigned owned vessels: {", ".join(idle)}' if idle else "")
             + (f'. Uncovered cargoes: {", ".join(plan["uncovered"])}' if plan["uncovered"] else ""))
+
+
+# ---- Scenarios at fleet level (Clarifications - Round 2, answers 5 and 6) -------------------
+
+# Cargill: fuel price -20% to +20% in 5% steps; 0-5 extra days in one-day steps; loading and
+# discharge delays tested separately; one combined example (10% higher fuel and one extra day).
+FUEL_STEPS = tuple(x / 100 for x in range(-20, 25, 5) if x)
+DELAY_DAYS = (1, 2, 3, 4, 5)
+
+
+def round2_scenarios():
+    """(label, kind, VoyageScenario) for the base case and Cargill's suggested stress tests."""
+    out = [("Base case", "base", None)]
+    out += [(f"Fuel price {x:+.0%}", "fuel price", VoyageScenario(bunker_increase=str(x))) for x in FUEL_STEPS]
+    out += [(f"Loading delay +{d} day{'s' * (d > 1)}", "loading delay", VoyageScenario(idle_delay_days=d)) for d in DELAY_DAYS]
+    out += [(f"Discharge delay +{d} day{'s' * (d > 1)}", "discharge delay", VoyageScenario(discharge_delay_days=d)) for d in DELAY_DAYS]
+    out += [("Fuel +10% and loading delay +1 day", "combined", VoyageScenario(bunker_increase="0.10", idle_delay_days=1))]
+    return out
+
+
+def scenario_table(period=None):
+    """The base plan re-optimised under each Round 2 scenario, with what moved.
+
+    Three outcomes are kept apart: the change in contribution, whether the allocation changes,
+    and whether committed-cargo coverage changes."""
+    base = build_plan(period)
+    base_assign = {v["vessel_id"]: v["cargo_id"] for v in base["voyages"]}
+    rows = []
+    for label, kind, scenario in round2_scenarios():
+        plan = build_plan(period, scenario)
+        assign = {v["vessel_id"]: v["cargo_id"] for v in plan["voyages"]}
+        rows.append({"scenario": label, "kind": kind, "contribution": plan["contribution"],
+                     "change": plan["contribution"] - base["contribution"],
+                     "change_pct": 100 * (plan["contribution"] - base["contribution"]) / base["contribution"],
+                     "committed_covered": plan["committed"] - len(plan["uncovered"]), "uncovered": plan["uncovered"],
+                     "allocation_changed": assign != base_assign, "moves": _changes(base_assign, assign),
+                     "tightest": plan["tightest"]})
+    return rows
+
+
+def runner_up_plan(period=None, scenario=None):
+    """The best plan that differs from the recommended one, and the contribution gap to it.
+
+    Every owned vessel either sails or stays idle and every committed cargo is covered in the
+    base plan, so any other plan must drop at least one of its pairings; the best such plan is
+    found by excluding each pairing in turn."""
+    (score, assignment) = optimise(period, scenario=scenario)
+    best = None
+    for pair in assignment.items():
+        other = optimise(period, exclude=frozenset({pair}), scenario=scenario)
+        if other and (best is None or other[0] > best[0]):
+            best = other
+    if best is None:
+        return None
+    return {"assignment": best[1], "covered": best[0][0], "contribution": best[0][1],
+            "gap_usd": score[1] - best[0][1], "gap_pct": 100 * (score[1] - best[0][1]) / score[1],
+            "moves": _changes(assignment, best[1])}
+
+
+PLAN_SWITCH_FACTORS = {"bunker_increase": (-0.9, 1.0), "idle_delay_days": (0.0, 15.0),
+                       "discharge_delay_days": (0.0, 15.0)}
+
+
+def plan_switch_point(factor="bunker_increase", period=None, direction=1, tolerance=0.001):
+    """Smallest change in one factor at which the recommended allocation changes, with the new plan.
+
+    Bisection on the re-optimised plan (lifts included). Returns None if the plan holds across
+    the range. Each step re-optimises the fleet, so this takes a few seconds; cache the result."""
+    lo, hi = PLAN_SWITCH_FACTORS[factor]
+    end = hi if direction > 0 else lo
+    if direction < 0 and lo >= 0:
+        raise ValueError(f"{factor} only increases")
+    base = optimise(period)[1]
+    assign = lambda x: optimise(period, scenario=VoyageScenario(**{factor: str(round(x, 6))}))[1]
+    if assign(end) == base:
+        return None
+    a, b = 0.0, end
+    while abs(b - a) > tolerance:
+        mid = (a + b) / 2
+        a, b = (mid, b) if assign(mid) == base else (a, mid)
+    new = assign(b)
+    # Cause: did a recommended voyage stop being feasible at this point, or did economics move?
+    scenario = VoyageScenario(**{factor: str(round(b, 6))})
+    options = _options(period, scenario)[0]
+    lost = [{"vessel_id": v, "cargo_id": c,
+             "failed_checks": _row(v, c, float(_cargoes()[c]["minimum_quantity_tonnes"]), period, scenario)["failed_checks"]}
+            for v, c in base.items() if (v, c) not in options]
+    return {"factor": factor, "switch_at": b, "moves": _changes(base, new),
+            "cause": "feasibility" if lost else "economics", "infeasible": lost}

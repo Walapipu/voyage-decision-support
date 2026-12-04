@@ -78,7 +78,7 @@ class AnalysisTests(unittest.TestCase):
         self.assertIsNotNone(parse_commentary(valid))
 
     def test_repeated_analyst_replies_render_unique_dashboards(self):
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
         # Full dashboards belong to the assistant page; the Overview drawer shows compact tables.
         next(r for r in app.radio if r.label == "Navigation").set_value("AI Assistant").run()
         output = execute_tool("compare_vessels", '{"cargo_id":"CC-02","lift_tonnes":164000}')

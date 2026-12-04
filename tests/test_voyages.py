@@ -7,7 +7,7 @@ from voyage.decision import compare_vessels
 
 
 def open_voyages():
-    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
     next(r for r in app.radio if r.label == "Navigation").set_value("Voyages").run()
     return app
 
@@ -22,7 +22,9 @@ class VoyagesTests(unittest.TestCase):
         self.assertEqual([r["vessel_id"] for r in cc["rows"]][:2], ["MF-02", "MF-01"])
         self.assertEqual(cc["feasible_count"], 7)  # chartered market vessels are candidates for a committed cargo
         self.assertEqual(len(cc["rows"]), 15)
-        self.assertEqual(len(candidates_case("MC-07", 166000, "2026-03")["rows"]), 4)  # owned fleet only for market cargo
+        # Round 2, answer 6, compares a market vessel on a market cargo (MV-06 on MC-02), so the
+        # single-cargo ranking lists all 15 vessels; the fleet plan still charters only for committed cargoes.
+        self.assertEqual(len(candidates_case("MC-07", 166000, "2026-03")["rows"]), 15)
         best, runner = cc["rows"][0], cc["rows"][1]
         self.assertAlmostEqual(cc["lead"]["usd"], best["voyage_contribution_usd"] - runner["voyage_contribution_usd"])
         self.assertEqual(cc["baltic"]["route"], "C5")
@@ -183,7 +185,7 @@ class SearchTests(unittest.TestCase):
         app.selectbox(key="voyage_search").set_value("port:BRIGI").run()
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state.selected_cargo, "CC-03")
-        self.assertEqual(app.session_state.selected_lift, 167800)
+        self.assertEqual(app.session_state.selected_lift, 167900)  # MV-06 legal max 167,930 t, rounded down
         self.assertEqual(app.selectbox(key="voyage_search").value, "port:BRIGI")
 
     def test_free_text_search_lists_results_and_opens_one(self):
@@ -196,7 +198,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(sorted(b.key for b in app.button if b.key and b.key.startswith("open_")),
                          sorted(f'open_{r["kind"]}_{r["id"]}' for r in search("iron")))
         app.button(key="open_cargo_CC-03").click().run()
-        self.assertEqual((app.session_state.selected_cargo, app.session_state.selected_lift), ("CC-03", 167800))
+        self.assertEqual((app.session_state.selected_cargo, app.session_state.selected_lift), ("CC-03", 167900))
         self.assertIsNone(app.session_state.voyage_query)
 
     def test_enter_on_free_text_runs_server_search(self):

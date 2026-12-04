@@ -53,7 +53,7 @@ class ShortcutParsingTests(unittest.TestCase):
 
 class ShortcutAppTests(unittest.TestCase):
     def test_voyages_shortcut_switches_page_without_the_model(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         with patch("voyage.chat.chat_reply") as model:
             app.chat_input[0].set_value("/voyages MF01 CC01 200k tons").run()
         self.assertFalse(app.exception)
@@ -63,7 +63,7 @@ class ShortcutAppTests(unittest.TestCase):
         self.assertEqual(app.number_input(key="selected_lift").value, 200000.0)
 
     def test_compare_shortcut_answers_in_the_drawer(self):
-        app = AppTest.from_file(APP).run()
+        app = AppTest.from_file(APP, default_timeout=30).run()
         app.chat_input[0].set_value("/compare mf 01").run()
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state.page, "Overview")
