@@ -263,5 +263,26 @@ class UITests(unittest.TestCase):
         self.assertFalse(app.exception)
 
 
+class RankingCaptionTests(unittest.TestCase):
+    def test_tce_caption_carries_gap_definition_as_hover_tip_only(self):
+        from voyage.ui import ranking_caption
+        with patch('voyage.ui.st') as st:
+            ranking_caption('Trade-off · near tie (0.9% contribution gap)', {'objective': 'tce'})
+        st.caption.assert_not_called()
+        html = st.html.call_args.args[0]
+        self.assertIn('data-tip="Ranked by TCE before hire.', html)
+        self.assertIn('tabindex="0"', html)
+        self.assertIn('aria-label=', html)
+        self.assertIn('can be negative', html)
+
+    def test_contribution_objectives_keep_plain_caption(self):
+        from voyage.ui import ranking_caption
+        for objective in ('contribution', 'stress_contribution'):
+            with patch('voyage.ui.st') as st:
+                ranking_caption('Trade-off', {'objective': objective})
+            st.caption.assert_called_once_with('Trade-off')
+            st.html.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@ import json
 
 from voyage.analysis import analyst_facts, result_frame
 from voyage.charts import earnings_chart, cost_chart, duration_chart
+from voyage.decision import TCE_GAP_NOTE
 from voyage.fuel import shortage_message
 
 
@@ -56,6 +57,8 @@ def analytics_report(case):
     if ranking and ranking["winner"]:
         stress_note = (f'<p>{e(ranking["status_display"])} · Stressed contribution '
                        f'USD {focus["stress_contribution_usd"]:,.2f}.</p>')
+        if ranking["objective"] == "tce":
+            stress_note += f'<p>{e(TCE_GAP_NOTE)}</p>'
     if ranking:
         scenario = comparison["stress_scenario"]
         stress_note += (f'<p>Stress case uses {scenario["bunker_increase"]:.0%} higher bunker prices, '

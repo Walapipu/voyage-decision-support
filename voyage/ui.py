@@ -5,7 +5,8 @@ from voyage import laycan_display
 from voyage.analysis import analyst_facts, profit_tone, result_frame
 from voyage.charts import earnings_chart, cost_chart, duration_chart
 from voyage.fuel import shortage_message
-from voyage.decision import OBJECTIVES
+from voyage.dashboard import help_icon
+from voyage.decision import OBJECTIVES, TCE_GAP_NOTE
 
 
 def open_in_voyages(row):
@@ -13,6 +14,14 @@ def open_in_voyages(row):
     st.session_state.update(page="Voyages", selected_vessel=row["vessel_id"], selected_cargo=row["cargo_id"],
                             selected_lift=float(row["selected_lift_tonnes"]), price_period=row.get("bunker_price_override", row["bunker_price_period"]),
                             voyage_port=None, voyage_query=None)
+
+
+def ranking_caption(text, ranking):
+    """Caption for a ranking; the TCE gap definition is a hover note, not visible text."""
+    if ranking.get("objective") == "tce":
+        st.html(f'<div class="ranking-caption">{escape(text)} {help_icon(TCE_GAP_NOTE)}</div>')
+    else:
+        st.caption(text)
 
 
 def compact_evidence(output, key):
@@ -27,7 +36,7 @@ def compact_evidence(output, key):
         if lead_eligible:
             st.html(f'<div class="report-head"><b>{escape(label)} · {escape(lead["vessel_id"])} / {escape(lead["cargo_id"])}</b>'
                     f'<span>{lead["selected_lift_tonnes"]:,.0f} t · {escape(lead["bunker_price_period"])}</span></div>')
-            st.caption(ranking["status_display"])
+            ranking_caption(ranking["status_display"], ranking)
         else:
             st.caption("No voyage passes the checks for this objective.")
         if objective == "stress_contribution":
@@ -102,7 +111,7 @@ def render_evidence(evidence, key_prefix="analysis", compact=False):
                 note = ranking["status_display"]
                 if ranking["runner_up"]:
                     note += f' · {ranking["unit"]} {ranking["difference"]:,.0f} ahead of {ranking["runner_up"]}'
-                st.caption(note)
+                ranking_caption(note, ranking)
             if not facts["feasible_count"]:
                 st.warning("No option passes the feasibility checks for this ranking. Figures below are hypothetical.")
             if not focus["fuel_pass"]:

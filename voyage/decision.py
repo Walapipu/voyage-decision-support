@@ -126,6 +126,12 @@ def gap_breakdown(winner, runner, basis="base case"):
             "lift_tonnes": winner["selected_lift_tonnes"] - runner["selected_lift_tonnes"]}
 
 
+TCE_GAP_NOTE = ("Ranked by TCE before hire. The near-tie flag and gap use contribution after hire, "
+                "as Cargill defines the alert, so the percentage can be negative when the TCE leader "
+                "earns less over the voyage.")
+
+
+
 def ranking_evidence(ranked, objective, objective_winners, near_tie_pct=1.0):
     """Winner, runner-up and status. near_tie_pct: a contribution gap at or below this share of
     the winner's contribution is flagged as too close to call (Round 2, answer 6; configurable
