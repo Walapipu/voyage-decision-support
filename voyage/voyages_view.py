@@ -17,9 +17,9 @@ from voyage.market import all_cargoes
 from voyage.analytics_data import periods
 
 from voyage.analysis import STAGES, STAGE_COLOURS
-from voyage.dashboard import e, usd, profit_style, select_vessel, heading, voyage_summary, economics, timeline
+from voyage.dashboard import e, usd, profit_style, select_vessel, heading, help_icon, voyage_summary, economics, timeline
 from voyage.dashboard_data import suggested_lift, voyage_details
-from voyage.decision import OBJECTIVES
+from voyage.decision import OBJECTIVES, TCE_GAP_NOTE
 from voyage.data import index, load_tables
 from voyage.map_view import render_candidate_map, render_port_globe
 from voyage.jump_nav import jump_rail
@@ -324,7 +324,9 @@ def market_strip(cc):
     if cc["lead"]:
         lead = cc["lead"]
         pct = f' ({lead["pct"]:.1f}% above)' if lead["pct"] is not None else ""
-        items.append(f'Lead over {e(lead["vessel_id"])} <b>+{e(_value(cc, lead["usd"]))}</b>{pct}')
+        # Ranked by TCE, the lead is daily earnings; the near-tie alert still uses contribution after hire.
+        note = " " + help_icon(TCE_GAP_NOTE) if cc["objective"]["key"] == "tce" else ""
+        items.append(f'Lead over {e(lead["vessel_id"])} <b>+{e(_value(cc, lead["usd"]))}</b>{pct}{note}')
     elif cc["best"]:
         items.append("No feasible runner-up")
     st.html('<div class="market-strip">' + "".join(f'<span>{item}</span>' for item in items) + '</div>')
