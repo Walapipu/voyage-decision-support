@@ -385,4 +385,11 @@ def plan_switch_point(factor="bunker_increase", period=None, direction=1, tolera
         mid = (a + b) / 2
         a, b = (mid, b) if assign(mid) == base else (a, mid)
     new = assign(b)
-    return {"factor": factor, "switch_at": b, "moves": _changes(base, new)}
+    # Cause: did a recommended voyage stop being feasible at this point, or did economics move?
+    scenario = VoyageScenario(**{factor: str(round(b, 6))})
+    options = _options(period, scenario)[0]
+    lost = [{"vessel_id": v, "cargo_id": c,
+             "failed_checks": _row(v, c, float(_cargoes()[c]["minimum_quantity_tonnes"]), period, scenario)["failed_checks"]}
+            for v, c in base.items() if (v, c) not in options]
+    return {"factor": factor, "switch_at": b, "moves": _changes(base, new),
+            "cause": "feasibility" if lost else "economics", "infeasible": lost}

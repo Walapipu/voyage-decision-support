@@ -104,6 +104,39 @@ class ScenarioEngineTests(unittest.TestCase):
         self.assertIn("ballast_nm", gap)
 
 
+class ReviewFindingsTests(unittest.TestCase):
+    """Findings from Ian's review of the crossover, breakdown and stressed-lift logic (4 Dec 2026)."""
+
+    def test_switch_point_reports_a_lost_laycan_before_any_economic_crossover(self):
+        """CC-01: MF-03 leads MF-02, but a delay before arrival makes MF-03 miss the laycan at about
+        2.62 days, before any economic crossover. The switch is reported there, with its cause."""
+        s = switch_point("CC-01", "MF-03", "MF-02", "ballast_delay_days")
+        self.assertEqual(s["cause"], "leader infeasible")
+        self.assertEqual(s["failed_checks"], {"MF-03": ["laycan"]})
+        self.assertEqual(s["new_choice"], "MF-02")
+        self.assertAlmostEqual(s["switch_at"], 2.62, places=2)
+        economic = switch_point("MC-02", "MF-01", "MV-06", "bunker_increase")
+        self.assertEqual((economic["cause"], economic["failed_checks"]), ("economics", {}))
+
+    def test_gap_breakdown_explains_the_displayed_difference(self):
+        for objective, basis in (("contribution", "base case"), ("stress_contribution", "stress case")):
+            ranking = compare_vessels("MC-02", include_market=True, objective=objective)["ranking"]
+            gap = ranking["gap_breakdown"]
+            self.assertEqual(gap["basis"], basis)
+            self.assertAlmostEqual(gap["total_usd"], ranking["difference"], places=4)
+            self.assertAlmostEqual(sum(gap["parts"].values()), ranking["difference"], places=4)
+        # A contribution breakdown cannot explain a TCE gap, so none is given for that objective.
+        self.assertIsNone(compare_vessels("MC-02", include_market=True, objective="tce")["ranking"]["gap_breakdown"])
+
+    def test_stressed_ranking_searches_the_stressed_lift_limit(self):
+        stress = VoyageScenario(discharge_delay_days=3)
+        row = compare_vessels("MC-02", vessel_ids=["MF-04"], objective="stress_contribution", stress=stress)["rows"][0]
+        self.assertEqual(row["selected_lift_tonnes"], 169100)
+        self.assertTrue(row["stress_feasible"])
+        over = present(calculate("MF-04", "MC-02", 169200, scenario=stress))
+        self.assertFalse(over["deadweight_pass"] and over["draft_pass"] and over["port_draft_pass"])
+
+
 class FleetScenarioTests(unittest.TestCase):
     def test_base_plan_is_unchanged_by_the_scenario_argument(self):
         self.assertEqual(build_plan()["contribution"], build_plan(None, None)["contribution"])
@@ -134,6 +167,7 @@ class FleetScenarioTests(unittest.TestCase):
         self.assertTrue(runner["moves"])
         switch = plan_switch_point("bunker_increase")
         self.assertIsNotNone(switch)
+        self.assertEqual(switch["cause"], "economics")
         self.assertGreater(switch["switch_at"], 0)
         self.assertLess(switch["switch_at"], 1)
 
