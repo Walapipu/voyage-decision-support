@@ -28,7 +28,13 @@ Swap icon (`assets/icons/swap_4305572.png`, used on the fleet plan's switch indi
 - No raster tile server is used, so every place name on the map is in English and no tile API key or usage policy applies. Country names for smaller countries appear from zoom level 4.
 - Internet is required for the Leaflet CDN; WebGL is not. If the outlines cannot load, routes and ports still render and a notice is shown.
 - Display-only port-vicinity coordinates and individual source links are in `data/map_locations.json`. These are not berth positions. Kamsar is explicitly an approximate industrial-area reference. The 27 ports added for market voyages carry rounded positions from general port references, marked in their source field, to be checked against the NGA World Port Index. Source codes are the teaching-case aliases, not asserted official UN/LOCODE equivalences.
-- Dashed port-to-port links show the relationship between legs, not navigable sea routes. No live positions, congestion, canal routing or weather is claimed. The economics engine continues to use the original frozen CSV distances, not map geometry.
+- Ballast and laden legs on the Overview map and the Voyages globe follow precomputed sea lanes in `data/sea_routes.json`, so they go round land instead of across it. They are illustrations, not navigable routes: no live positions, congestion, weather or canal booking is claimed. The economics engine continues to use the original frozen CSV distances, not map geometry. A pair missing from the file is drawn as the old schematic arc.
+
+## Sea lanes
+
+- Lanes are generated offline by `scripts/build_sea_routes.py` with [searoute](https://github.com/genthalili/searoute-py) 1.6.2 (Apache License 2.0), which is not needed at runtime.
+- The shipping-lane network is Eurostat's MARNET network from the [SeaRoute](https://github.com/eurostat/searoute) project (European Union Public Licence 1.2), itself based on the Oak Ridge National Laboratory CTA Global Shipping Lane Network (2000) and enriched with AIS-based connections, as packaged and adjusted by searoute-py. The stored polylines are simplified (0.04 degree tolerance), corner-rounded and rounded to 0.01 degrees.
+- For each pair the script keeps the passage choice (Suez, Panama, Malacca, Sunda, Bab-el-Mandeb or Magellan open or closed) whose length is closest to the data pack's `route_distance_nm`, so the drawn line agrees with the distance the calculation uses as far as the network allows. Laden legs never use Panama, because a loaded Capesize exceeds the Neopanamax 15.2 m draft. The ballast distances in the data pack are great-circle estimates (about 1.12 to 1.18 times the straight-line distance), so for pairs where the straight line crosses a continent (for example Rotterdam to Vancouver, or the Gulf to West Africa) the drawn sea lane is much longer than the distance used in the calculation. Rerun the script after adding ports or pairs.
 
 ## Local profile
 

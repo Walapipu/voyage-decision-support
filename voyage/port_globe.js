@@ -42,6 +42,12 @@ function sampleGlobeArc(from, to) {
     return points;
 }
 
+// A precomputed sea lane ([lon, lat] vertices): each stretch is drawn as a short great-circle
+// arc, so long ocean legs still curve with the globe.
+function sampleGlobePath(path) {
+    return path.slice(1).flatMap((point, index) => sampleGlobeArc(path[index], point).slice(index ? 1 : 0));
+}
+
 function globeProjection(longitude, latitude) {
     const east = [-Math.sin(longitude), Math.cos(longitude), 0];
     const north = [-Math.sin(latitude) * Math.cos(longitude), -Math.sin(latitude) * Math.sin(longitude), Math.cos(latitude)];
@@ -108,13 +114,25 @@ function globeVesselView({openWater, reliefWater}, project, {width, height, radi
     const footprint = (Math.hypot(halfLength, halfWidth) + 1) / radius;
     const viewportMargin = radius * (travel + footprint);
     const terrainTiers = relief > .015 && reliefWater.length ? reliefWater : [{height: .0016, clear: null}];
+    // Two vessels' whole back-and-forth paths stay at least this far apart on screen, so the
+    // rectangles never touch, even where the horizon squeezes tracks together.
+    const minGap = 2 * Math.hypot(halfLength, halfWidth) + 6;
+    const along = Math.sin(vesselTravel), across = Math.cos(vesselTravel);
+    const placed = [];
     const visible = [];
-    for (const {lon, lat, anchor, tangent, phase, speed, minRadius} of globeVesselTracks(openWater)) {
+    const tracks = globeVesselTracks(openWater);
+    for (let id = 0; id < tracks.length; id++) {
+        const {lon, lat, anchor, tangent, phase, speed, minRadius} = tracks[id];
         if (radius <= minRadius) break;
         const [x, y, depth] = project(anchor);
         const px = centerX + x * radius, py = centerY - y * radius;
         if (depth <= travel || px < -viewportMargin || px > width + viewportMargin ||
             py < -viewportMargin || py > height + viewportMargin) continue;
+        const [dx, dy] = project(tangent);
+        // Listed even when hidden below, so a vessel that loses clearance or room fades out
+        // over a few frames instead of blinking off while the camera moves.
+        const vessel = {id, x, y, dx, dy, phase, speed, halfLength, halfWidth, opacity: 0};
+        visible.push(vessel);
         const rho = Math.hypot(x, y);
         // Include the entire track, rectangle, and any terrain columns that could project over them.
         const surfaceSpan = travel + footprint;
@@ -125,11 +143,26 @@ function globeVesselView({openWater, reliefWater}, project, {width, height, radi
             return (clear || openWater)(lon, lat, span / Math.sqrt(1 - (rho + span) ** 2));
         });
         if (!hasClearance) continue;
-        const [dx, dy] = project(tangent);
-        const opacity = minRadius ? Math.min(1, (radius / minRadius - 1) / .2) : 1;
-        visible.push({x, y, dx, dy, phase, speed, halfLength, halfWidth, opacity});
+        const ends = [-1, 1].map(sign => [radius * (x * across + sign * dx * along), radius * (y * across + sign * dy * along)]);
+        if (placed.some(other => segmentGap(ends, other) < minGap)) continue;
+        placed.push(ends);
+        const level = minRadius ? Math.min(1, (radius / minRadius - 1) / .2) : 1;
+        // Fade toward the horizon rather than cutting off at it.
+        const horizon = Math.min(1, (depth - travel) / .1);
+        vessel.opacity = level * horizon * horizon * (3 - 2 * horizon);
     }
     return visible;
+}
+
+function segmentGap([a, b], [c, d]) {
+    const pointGap = (p, [s, e]) => {
+        const vx = e[0] - s[0], vy = e[1] - s[1];
+        const t = Math.max(0, Math.min(1, ((p[0] - s[0]) * vx + (p[1] - s[1]) * vy) / (vx * vx + vy * vy || 1)));
+        return Math.hypot(p[0] - s[0] - t * vx, p[1] - s[1] - t * vy);
+    };
+    const cross = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) return 0;
+    return Math.min(pointGap(a, [c, d]), pointGap(b, [c, d]), pointGap(c, [a, b]), pointGap(d, [a, b]));
 }
 
 function globeRouteView(routes, width, height) {
@@ -284,13 +317,18 @@ export default function render({parentElement, data, setTriggerValue}) {
     const labelCanvas = root.querySelector(".map-labels");
     const labelContext = labelCanvas?.getContext("2d");
     const labelObstacles = root.querySelectorAll("[data-globe-control], .globe-readout, .globe-help-tooltip, .port-tip");
-    const routes = (data.legs || []).map(({from, to, kind}) => ({kind, points: sampleGlobeArc(from, to)}));
+    const routes = (data.legs || []).map(({from, to, kind, path}) =>
+        ({kind, points: path?.length > 1 ? sampleGlobePath(path) : sampleGlobeArc(from, to)}));
     const routeMode = routes.length > 0;
     const resultsMode = routeMode || Boolean(data.showingResults);
     const zoomOutStep = .8;
     let longitude = 82 * globeRadians, latitude = 12 * globeRadians, zoom = routeMode ? 1 : zoomOutStep, offsetRatio = 0;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-    let vesselView, visibleVessels = [], vesselFrame, vesselTime = 0, vesselStartedAt, vesselTick, vesselOnScreen = false;
+    // The vessel clock and fades carry over when Streamlit renders the component again, so ships
+    // keep their place instead of jumping back to their starting phase on every rerun.
+    let vesselView, visibleVessels = [], vesselFrame, vesselTime = parentElement.vesselClock ?? 0, vesselStartedAt, vesselTick,
+        vesselOnScreen = false;
+    let vesselShown = parentElement.vesselShown ?? new Map(), vesselPaintedAt;
     let cancelled = false;
     const layout = JSON.stringify([data.focusVessel, data.legs]);
     const serverPort = data.focusPort || null;
@@ -303,7 +341,9 @@ export default function render({parentElement, data, setTriggerValue}) {
     let interacted = false;
     let selected = serverPort || data.selected, closePort = serverPort, centered;
     let routeFit, revealRoute = routeMode && Boolean(closePort);
-    let magnetTimer, wheelGroup = false, opening = false, infoPort;
+    let magnetTimer, wheelGroup = false, opening = false, infoPort, labelFlight;
+    let labelFades = {countries: new Map(), ports: new Map()}, labelClock, labelFrame, previewing = false;
+    let zoomRun, zoomFrame;
     const resume = data.resumeCamera;
     const resumeKey = JSON.stringify(resume ?? null);
     const sameView = previous?.layout === layout && previous.serverPort === serverPort &&
@@ -472,8 +512,18 @@ export default function render({parentElement, data, setTriggerValue}) {
         vesselContext.setTransform(ratio, 0, 0, ratio, 0, 0);
         vesselContext.clearRect(0, 0, width, height);
         vesselContext.fillStyle = "#f68939";
-        const time = vesselTime + (vesselStartedAt === undefined ? 0 : performance.now() - vesselStartedAt);
-        for (const {x, y, dx, dy, phase, speed, halfLength, halfWidth, opacity} of visibleVessels) {
+        const now = performance.now();
+        const time = vesselTime + (vesselStartedAt === undefined ? 0 : now - vesselStartedAt);
+        // Each track eases toward its target opacity (about 0.2 s for a full fade), so a vessel that
+        // gains or loses clearance mid-pan fades instead of blinking. Without motion it snaps.
+        const fadeStep = vesselStartedAt === undefined || !vesselShown.size ? 1 : Math.min(1, (now - (vesselPaintedAt ?? now)) / 200);
+        vesselPaintedAt = now;
+        const shown = new Map();
+        for (const {id, x, y, dx, dy, phase, speed, halfLength, halfWidth, opacity: target} of visibleVessels) {
+            const previous = vesselShown.get(id) ?? 0;
+            const opacity = previous + Math.max(-fadeStep, Math.min(fadeStep, target - previous));
+            if (opacity <= .001) continue;
+            shown.set(id, opacity);
             const distance = vesselTravel * Math.sin(phase + time * speed);
             const along = Math.sin(distance), across = Math.cos(distance);
             const px = width / 2 + radius * (x * across + dx * along);
@@ -486,6 +536,7 @@ export default function render({parentElement, data, setTriggerValue}) {
             vesselContext.fillRect(-halfLength, -halfWidth, 2 * halfLength, 2 * halfWidth);
             vesselContext.restore();
         }
+        vesselShown = shown;
     }
 
     function syncVesselMotion() {
@@ -563,7 +614,8 @@ export default function render({parentElement, data, setTriggerValue}) {
             restore(initial);
             initial = null;
         } else if (!interacted && resized) {
-            const focused = byCode(closePort) || (!routeMode && byCode(selected)) ||
+            // A cargo opened from search frames its load port, as opening it from the port does.
+            const focused = byCode(closePort) || byCode(selected) ||
                 (!resultsMode && (byCode(data.initialPort) || ports.find(port => port.hasCargo) || ports[0]));
             if (focused) {
                 centered = selected = focused.code;
@@ -571,7 +623,7 @@ export default function render({parentElement, data, setTriggerValue}) {
                 // still previews the port before the next click opens its cargo.
                 closePort = serverPort || data.selected ? focused.code : null;
                 infoPort = focused;
-                ({longitude, latitude, zoom, offsetRatio} = closeView(focused));
+                ({longitude, latitude, zoom, offsetRatio} = framePort(focused));
             }
             else if (routeMode) {
                 ({longitude, latitude, zoom, offsetRatio} = routeFit);
@@ -681,10 +733,28 @@ export default function render({parentElement, data, setTriggerValue}) {
                 });
         }
         const drawnCountries = new Set();
+        // Captions never pop. At rest each one fades in or out over a few frames and eases
+        // between full and compact lettering. During a camera flight each caption keeps the
+        // lettering it had when the flight began and eases to the lettering it will have on
+        // arrival, without collision tests; captions that only one end shows fade out or in.
+        // Before this, the pull-back and the moving beacons switched captions between full
+        // and compact lettering, or on and off, from frame to frame.
+        const flight = labelFlight;
+        const now = performance.now();
+        const settled = labelClock === undefined;
+        const step = previewing || settled ? 0 : Math.min(48, now - labelClock);
+        if (!previewing) labelClock = now;
+        const fadeStep = step / 160, capEase = 1 - Math.exp(-step / 80);
+        let settling = false;
+        const countryFades = new Map(), portFades = new Map();
+        const drawnLabels = [], drawnPortLabels = [];
         for (const country of countries) {
             const {name, point, area} = country;
+            const from = flight?.from.countries.get(name), to = flight?.to.countries.get(name);
+            const state = previewing ? undefined : labelFades.countries.get(name);
+            if (flight ? !from && !to : !state && ((!area && radius < 380) || (area < 4 && radius < 190))) continue;
             const [dx, dy, depth] = project(point);
-            if (depth < .18 || (!area && radius < 380) || (area < 4 && radius < 190)) continue;
+            if (depth < .18) continue;
             const groundRadius = radius * terrain.radiusAt(country.u, country.v, relief);
             const x = width / 2 + groundRadius * dx, y = centerY - groundRadius * dy;
             if (x < 0 || x > width || y < 0 || y > height) continue;
@@ -697,19 +767,47 @@ export default function render({parentElement, data, setTriggerValue}) {
             // the same attachment and side as the camera moves or the pin is selected.
             const port = countryPorts.get(name);
             const captionTop = port?.visible ? Math.max(y + 15, Math.max(port.baseY, port.y) + port.beaconRadius + 8) : y + 15;
-            let layout, bounds, shiftY;
-            // Use compact lettering at the same geographic anchor when a small
-            // island's full name grazes a neighboring beacon or a route.
-            for (const capHeight of area < 10 && size > 12 ? [size, 12] : [size]) {
+            let layout, bounds, shiftY, cap, alpha = 1;
+            function place(capHeight) {
                 layout = projectCountryWord(word, country, project, radius, width / 2, centerY, capHeight, terrain, relief);
-                if (!layout) continue;
+                if (!layout) return false;
                 shiftY = port ? captionTop - layout.top : 0;
                 bounds = {...layout, top: layout.top + shiftY, bottom: layout.bottom + shiftY};
-                if (fitsCountry(bounds)) break;
-                bounds = null;
+                cap = capHeight;
+                return true;
             }
-            if (!bounds) continue;
+            if (flight) {
+                const p = flight.progress;
+                const capAt = !to ? from.cap : !from ? to.cap : from.cap + (to.cap - from.cap) * p;
+                alpha = !to ? from.alpha * clamp(1 - 2 * p, 0, 1) : !from ? to.alpha * clamp(2 * p - 1, 0, 1) :
+                    from.alpha + (to.alpha - from.alpha) * p;
+                if (alpha <= 0 || !place(capAt)) continue;
+            } else {
+                // Use compact lettering at the same geographic anchor when a small
+                // island's full name grazes a neighboring beacon or a route.
+                const wanted = !((!area && radius < 380) || (area < 4 && radius < 190));
+                for (const capHeight of wanted ? (area < 10 && size > 12 ? [size, 12] : [size]) : []) {
+                    if (!place(capHeight)) continue;
+                    if (fitsCountry(bounds)) break;
+                    bounds = null;
+                }
+                if (bounds) {
+                    // Occupy the target lettering's space; draw the eased lettering.
+                    occupied.push([bounds.left - 2, bounds.right + 2, bounds.top - 2, bounds.bottom + 2]);
+                    alpha = state ? Math.min(1, state.alpha + fadeStep) : settled || previewing ? 1 : fadeStep;
+                    if (state && Math.abs(state.cap - cap) > .05) {
+                        const target = cap;
+                        if (!place(state.cap + (target - state.cap) * capEase)) place(target);
+                    }
+                } else if (state) {
+                    alpha = state.alpha - fadeStep;
+                    if (alpha <= 0 || !place(state.cap)) continue;
+                } else continue;
+                if (alpha < 1 || (state && cap !== state.cap)) settling = true;
+            }
+            if (alpha <= 0) continue;
             ctx.save();
+            ctx.globalAlpha = alpha;
             if (shiftY) {
                 ctx.shadowBlur = 0;
                 ctx.strokeStyle = "rgba(221, 228, 229, .65)";
@@ -720,24 +818,57 @@ export default function render({parentElement, data, setTriggerValue}) {
             }
             paintCountryWord(ctx, layout);
             ctx.restore();
-            occupied.push([bounds.left - 2, bounds.right + 2, bounds.top - 2, bounds.bottom + 2]);
+            if (flight) occupied.push([bounds.left - 2, bounds.right + 2, bounds.top - 2, bounds.bottom + 2]);
             drawnCountries.add(name);
+            countryFades.set(name, {cap, alpha});
+            // Browser checks read these to measure caption motion frame by frame.
+            drawnLabels.push({name, cap, alpha, height: Math.round(bounds.bottom - bounds.top)});
         }
-        if (!routeMode && relief < .95) {
+        if (!routeMode) {
             ctx.fillStyle = "#d0d3d5";
-            ctx.globalAlpha = (1 - relief) * .86;
+            // Port names fade out as the relief rises and fade in or out when they find or
+            // lose room. Each keeps its side while that side has room. In flight they fade
+            // between the two ends rather than following the pull-back's lower relief.
+            const resting = relief < .95 ? (1 - relief) * .86 : 0;
             for (const port of ports) {
                 if (!port.visible || drawnCountries.has(port.name)) continue;
+                const state = previewing ? undefined : labelFades.ports.get(port.name);
                 const half = ctx.measureText(port.name).width / 2 + 4;
                 const gap = half + port.beaconRadius + 7;
                 const y = (port.y + port.baseY) / 2;
                 const right = Math.max(port.x, port.baseX) + gap;
                 const left = Math.min(port.x, port.baseX) - gap;
-                if (fits(right, y, half, 8)) label(port.name, right, y, half, 8);
-                else if (fits(left, y, half, 8)) label(port.name, left, y, half, 8);
+                const room = side => fits(side > 0 ? right : left, y, half, 8);
+                let alpha, side;
+                if (flight) {
+                    const from = flight.from.ports.get(port.name), to = flight.to.ports.get(port.name);
+                    alpha = (from?.alpha ?? 0) * (1 - flight.progress) + (to?.alpha ?? 0) * flight.progress;
+                    side = (to || from)?.side;
+                } else {
+                    side = resting ? (state && room(state.side) ? state.side : room(1) ? 1 : room(-1) ? -1 : 0) : 0;
+                    const target = side ? resting : 0;
+                    if (!side) side = state?.side;
+                    alpha = !state ? (settled || previewing ? target : Math.min(target, fadeStep)) :
+                        state.alpha + clamp(target - state.alpha, -fadeStep, fadeStep);
+                    if (alpha !== target) settling = true;
+                }
+                if (!side || alpha < .01) continue;
+                ctx.globalAlpha = alpha;
+                label(port.name, side > 0 ? right : left, y, half, 8);
+                portFades.set(port.name, {side, alpha});
+                drawnPortLabels.push({name: port.name, side, alpha});
             }
         }
         ctx.restore();
+        root.drawnLabels = drawnLabels;
+        root.drawnPortLabels = drawnPortLabels;
+        if (!previewing) {
+            labelFades = {countries: countryFades, ports: portFades};
+            if (settling && !cancelled) labelFrame ??= requestAnimationFrame(() => {
+                labelFrame = undefined;
+                refreshLabels();
+            });
+        }
     }
 
     function drawPorts() {
@@ -787,7 +918,13 @@ export default function render({parentElement, data, setTriggerValue}) {
     function stop() {
         clearTimeout(magnetTimer);
         cancelAnimationFrame(animation);
-        animation = destination = undefined;
+        cancelAnimationFrame(zoomFrame);
+        animation = destination = labelFlight = zoomFrame = undefined;
+    }
+
+    function captionState() {
+        return {countries: new Map((root.drawnLabels || []).map(label => [label.name, label])),
+                ports: new Map((root.drawnPortLabels || []).map(label => [label.name, label]))};
     }
 
     function portRadius(port, relief = reliefAt(radius)) {
@@ -807,21 +944,61 @@ export default function render({parentElement, data, setTriggerValue}) {
         const atZoom = width * 2.85 / baseRadius();
         return centerTarget(port, atZoom, portViewOffset);
     }
+
+    // Every port selection frames the same content the same way, centred on the port in
+    // the oblique port view. A port with legs on the route map pulls back until the legs'
+    // first 30° fit in the card, between a one-card-wide globe and the close-up; any other
+    // port gets the close-up. Before, a port opened from the map got the close-up while
+    // the same cargo opened from search got the whole-route fit.
+    function framePort(port) {
+        const close = closeView(port);
+        // A sea lane can start at a port's approach rather than its beacon, so match
+        // the leg's own end ports. Only the lanes' first 30° count, however long they run.
+        const near = position => globeDot(globeVector(...position.map(value => value * globeRadians)), port.vector) > .9999999;
+        const legs = routeMode ? routes.filter((route, index) =>
+            near(data.legs[index].from) || near(data.legs[index].to)) : [];
+        if (!legs.length) return close;
+        const project = globeProjection(close.longitude, close.latitude);
+        const inset = Math.min(36, width / 8, height / 8), reach = Math.cos(30 * globeRadians);
+        let r = close.zoom * baseRadius();
+        for (const route of legs) {
+            for (const point of route.points) {
+                if (globeDot(point, port.vector) < reach) continue;
+                const [x, y, depth] = project(point);
+                if (depth <= 0) continue;
+                r = Math.min(r, (width / 2 - inset) / Math.max(Math.abs(x), 1e-9),
+                             (height / 2 - inset) / Math.max(Math.abs(close.offsetRatio - y), 1e-9));
+            }
+        }
+        r = Math.max(r, width);
+        return r < close.zoom * baseRadius() ? centerTarget(port, r / baseRadius(), portViewOffset) : close;
+    }
     function fly(target, milliseconds, bounce, finished) {
         stop();
-        destination = target;
         const fromLon = longitude, fromLat = latitude, fromOffset = offsetRatio, fromZoom = zoom;
+        // Lay out the captions at the destination before the first frame. Both draws run in
+        // this task, so the browser paints neither the destination nor the restored start.
+        const captionsFrom = captionState();
+        ({longitude, latitude, zoom, offsetRatio} = target);
+        previewing = true;
+        try { draw(); } finally { previewing = false; }
+        labelFlight = {from: captionsFrom, to: captionState(), progress: 0};
+        longitude = fromLon; latitude = fromLat; zoom = fromZoom; offsetRatio = fromOffset;
+        destination = target;
         const arc = Math.atan2(Math.sin(target.longitude - fromLon), Math.cos(target.longitude - fromLon));
         const start = performance.now();
         function frame(now) {
             const t = reducedMotion.matches ? 1 : clamp((now - start) / milliseconds, 0, 1);
             const f = t * t * (3 - 2 * t);
+            // The last frame lays the captions out afresh, as the destination preview did.
+            labelFlight = t < 1 ? {...labelFlight, progress: f} : undefined;
             longitude = fromLon + arc * f;
             latitude = fromLat + (target.latitude - fromLat) * f;
             offsetRatio = fromOffset + (target.offsetRatio - fromOffset) * f;
             // Pull back on the journey, then settle softly into the destination.
             const dip = bounce ? 1 - .27 * Math.sin(Math.PI * t) ** 2 + .025 * Math.sin(2 * Math.PI * t) ** 2 * t : 1;
             zoom = (fromZoom + (target.zoom - fromZoom) * f) * dip;
+            if (t === 1) ({longitude, latitude, zoom, offsetRatio} = target);
             draw();
             if (t < 1) animation = requestAnimationFrame(frame);
             else { animation = destination = undefined; finished?.(); }
@@ -837,8 +1014,10 @@ export default function render({parentElement, data, setTriggerValue}) {
         interacted = true;
         centered = selected = closePort = port.code;
         infoPort = port;
+        // Fly first: the flight takes its starting captions from the frame on screen,
+        // before the tip moves to the new port and displaces any of them.
+        fly(framePort(port), bounce ? 620 : 520, bounce);
         highlight(null);
-        fly(closeView(port), bounce ? 620 : 520, bounce);
     }
 
     function openCargoes(port) {
@@ -915,8 +1094,8 @@ export default function render({parentElement, data, setTriggerValue}) {
         revealRoute = routeMode;
         centered = port.code;
         infoPort = port;
+        fly(framePort(port), 340, false);
         highlight(null);
-        fly(centerTarget(port, zoom, portViewOffset), 340, false);
     });
     function goBack(explicit = false) {
         const view = history.pop();
@@ -948,25 +1127,54 @@ export default function render({parentElement, data, setTriggerValue}) {
     }
     function magnify(factor, wheel = false) {
         const floor = resultsMode ? Math.min(.08, .08 * Math.min(width, height) / baseRadius()) : .35;
-        const nextZoom = clamp(zoom * factor, Math.min(floor, zoom), 14);
-        if (nextZoom === zoom) return;
+        const running = zoomRun && zoomFrame !== undefined;
+        const goal = clamp((running ? zoomRun.goal : zoom) * factor, Math.min(floor, zoom), 14);
+        if (goal === (running ? zoomRun.goal : zoom)) return;
         remember(wheel);
+        // Zoom about the centered beacon. Its height above the relief changes with the
+        // scale, so re-aim at it on every step. A fixed aim let the beacon drift off
+        // centre while zooming and the magnet pulled it back afterwards, a visible bob.
+        const run = running ? zoomRun : {anchor: !animation && centeredOnScreen(byCode(centered)), fitting: false};
         stop();
         releaseRouteCamera(false);
         interacted = true;
+        zoomRun = {...run, goal};
+        // Ease each wheel notch or button press over a few frames rather than jumping.
+        let last = performance.now();
+        function tick(now) {
+            const k = reducedMotion.matches ? 1 : 1 - Math.exp(-Math.max(0, now - last) / 55);
+            last = now;
+            let next = Math.exp(Math.log(zoom) + Math.log(zoomRun.goal / zoom) * k);
+            if (Math.abs(Math.log(zoomRun.goal / next)) < .003) next = zoomRun.goal;
+            stepZoom(next);
+            zoomFrame = next === zoomRun.goal ? undefined : requestAnimationFrame(tick);
+            if (zoomFrame === undefined) scheduleMagnet(!zoomRun.fitting && !zoomRun.anchor);
+        }
+        zoomFrame = requestAnimationFrame(tick);
+    }
+    function stepZoom(nextZoom) {
         // When backing out of a port close-up, bring distant legs over the
         // horizon as the route reaches its fitted scale. Panning opts out.
         const fitting = revealRoute && nextZoom < zoom && nextZoom < routeFit.zoom * 2;
         if (fitting) {
+            zoomRun.fitting = true;
             const blend = clamp((zoom - nextZoom) / Math.max(zoom - routeFit.zoom, 1e-8), 0, 1);
             longitude += Math.atan2(Math.sin(routeFit.longitude - longitude), Math.cos(routeFit.longitude - longitude)) * blend;
             latitude += (routeFit.latitude - latitude) * blend;
             offsetRatio += (routeFit.offsetRatio - offsetRatio) * blend;
             if (blend === 1) revealRoute = false;
+        } else if (zoomRun.anchor) {
+            centered = zoomRun.anchor.code;
+            ({longitude, latitude, offsetRatio} = centerTarget(zoomRun.anchor, nextZoom, offsetRatio));
         }
         zoom = nextZoom;
         draw();
-        scheduleMagnet(!fitting);
+    }
+    function centeredOnScreen(port) {
+        // A stale centre after a pan, or a flight still under way, leaves the zoom free.
+        if (!port?.visible) return null;
+        const x = (port.x + port.baseX) / 2, y = (port.y + port.baseY) / 2;
+        return Math.hypot(x - width / 2, y - height / 2) < 24 ? port : null;
     }
     listen(root, "wheel", e => {
         if (isControl(e.target)) return;
@@ -1250,9 +1458,12 @@ export default function render({parentElement, data, setTriggerValue}) {
         cancelled = true;
         stop();
         cancelAnimationFrame(riseFrame);
+        cancelAnimationFrame(labelFrame);
         observer.disconnect();
         vesselObserver.disconnect();
         syncVesselMotion();
+        parentElement.vesselClock = vesselTime;
+        parentElement.vesselShown = vesselShown;
         controller.abort();
         webgl?.destroy();
         fallback.destroy();

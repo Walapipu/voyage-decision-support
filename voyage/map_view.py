@@ -6,6 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 import streamlit as st
 
+from voyage.sea_routes import sea_path
+
 ROOT = Path(__file__).resolve().parents[1]
 ROUTE_COLORS = {"ballast": "#246678", "laden": "#ffbcdf", "other": "#506b5b", "late": "#a64042"}
 ROUTE_LABELS = {"ballast": "Ballast", "laden": "Laden", "other": "Other feasible", "late": "Infeasible"}
@@ -27,6 +29,16 @@ def locations():
 
 def _coordinates(code, where):
     return [where[code]["lon"], where[code]["lat"]]
+
+
+def route_leg(origin, destination, kind, where):
+    """A map leg between two ports. "path" is the precomputed sea lane (voyage/sea_routes.py),
+    so the line goes round land; the maps draw a schematic arc when the pair has none."""
+    leg = {"from": _coordinates(origin, where), "to": _coordinates(destination, where), "kind": kind}
+    path = sea_path(origin, destination)
+    if path:
+        leg["path"] = path
+    return leg
 
 
 def _draw(points, legs, legend=(), height=200, alt="Interactive map of selected voyage ports", show_tce=False):
@@ -126,7 +138,7 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
             <strong></strong><span class="port-location"></span><span class="port-detail"></span>
             {cargo_action}
           </div>
-          <div class="globe-skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+          <div class="globe-skeleton" aria-hidden="true"></div>
         </section></div>''',
         css=_globe_asset("port_globe.css"),
         js=_globe_bundle(),
@@ -151,11 +163,10 @@ def render_candidate_map(cargo, rows, focus_id, ports, vessels, on_select, **glo
     """Draw the ranked candidates' ballast and laden connections on the search globe."""
     where = locations()
     load, discharge = cargo["load_port"], cargo["discharge_port"]
-    load_pos = _coordinates(load, where)
     details = {load: ["Load port (Laden)"]}
     details.setdefault(discharge, []).append("Discharge port (Laden)")
     route_roles = {load: {"laden"}, discharge: {"laden"}}
-    legs = [{"from": load_pos, "to": _coordinates(discharge, where), "kind": "laden"}]
+    legs = [route_leg(load, discharge, "laden", where)]
     for row in rows:
         vessel_id = row["vessel_id"]
         vessel = vessels[vessel_id]
@@ -164,7 +175,7 @@ def render_candidate_map(cargo, rows, focus_id, ports, vessels, on_select, **glo
         details.setdefault(origin, []).append(
             f'{vessel_id} at {vessel["economical_ballast_speed_knots"]} kn ({ROUTE_LABELS[kind]})')
         route_roles.setdefault(origin, set()).add(kind)
-        legs.append({"from": _coordinates(origin, where), "to": load_pos, "kind": kind})
+        legs.append(route_leg(origin, load, kind, where))
     render_port_globe(ports.values(), load, on_select, legs=legs, details=details, focus_id=focus_id,
                       route_roles=route_roles, **globe_options)
     labels = {**ROUTE_LABELS, "ballast": f"{ROUTE_LABELS['ballast']} ({focus_id})"}
@@ -172,5 +183,4 @@ def render_candidate_map(cargo, rows, focus_id, ports, vessels, on_select, **glo
     items = "".join(f'<span><i class="{kind}" style="--route-color:{ROUTE_COLORS[kind]}"></i>{escape(label)}</span>'
                     for kind, label in labels.items() if kind in present)
     st.html('<div class="globe-route-legend" aria-label="Map legend">'
-            f'<span><i class="selected-port"></i>Selected port</span>{items}'
-            '<small>Illustrative routes</small></div>')
+            f'<span><i class="selected-port"></i>Selected port</span>{items}</div>')

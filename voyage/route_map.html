@@ -70,20 +70,48 @@ const dark=document.body.classList.contains('dark');
 const majorNames=L.layerGroup().addTo(map), minorNames=L.layerGroup();
 fetch(new URL('app/static/map_boundaries.geojson',document.baseURI)).then(r=>r.ok?r.json():Promise.reject(r.status)).then(borders=>{
   // Land is drawn from the bundled Natural Earth outlines, so the map needs no tile server.
-  L.geoJSON(borders,{pane:'borders',interactive:false,style:{color:dark?'#3a4d5e':'#aebcc6',weight:.6,opacity:1,fill:true,fillColor:dark?'#1d2834':'#f3f5f7',fillOpacity:1}}).addTo(map);
+  // When the map is centred away from Greenwich, the land past 180 degrees is drawn again, shifted.
+  [0,...(center>0?[360]:center<0?[-360]:[])].forEach(shift=>L.geoJSON(borders,{pane:'borders',interactive:false,coordsToLatLng:c=>L.latLng(c[1],c[0]+shift),style:{color:dark?'#3a4d5e':'#aebcc6',weight:.6,opacity:1,fill:true,fillColor:dark?'#1d2834':'#f3f5f7',fillOpacity:1}}).addTo(map));
   reveal();
   borders.features.forEach(f=>{const p=f.properties;if(p.LABEL_X==null||p.LABEL_Y==null)return;
     const label=document.createElement('span');label.textContent=p.NAME;
-    const marker=L.marker([p.LABEL_Y,p.LABEL_X],{interactive:false,keyboard:false,icon:L.divIcon({className:'country-label',html:label,iconSize:[80,12]})});
+    const marker=L.marker([p.LABEL_Y,W(p.LABEL_X)],{interactive:false,keyboard:false,icon:L.divIcon({className:'country-label',html:label,iconSize:[80,12]})});
     (MAJOR.includes(p.NAME)?majorNames:minorNames).addLayer(marker);});
   // Smaller countries are named once there is room for them.
   const sync=()=>{if(map.getZoom()>=4)minorNames.addTo(map);else minorNames.remove();};
   map.on('zoomend',sync);sync();
 }).catch(()=>{showError('Country outlines could not load. Routes and ports are unaffected.');reveal();});
-const coords=points.map(p=>ll(p.coordinates));
-// Arcs bow outside the straight line, so fit to the drawn curves, not only the ports.
-const paths=legs.map(leg=>arc(ll(leg.from),ll(leg.to)));
-const bounds=L.latLngBounds(coords.concat(...paths));
+// Legs with a precomputed sea lane (leg.path, continuous longitudes) follow it round the land;
+// others fall back to the schematic arc. The map's centre meridian is chosen so the fewest
+// lanes cross its edge: a Pacific crossing then draws across the middle, not off both sides.
+const lanes=legs.map(leg=>leg.path&&leg.path.length>1?leg.path:null);
+const span=v=>Math.max(...v)-Math.min(...v);
+const frame=(()=>{
+  const wrap=c=>lon=>lon-360*Math.floor((lon-c+180)/360);
+  const lons=points.map(p=>p.coordinates[0]).concat(...legs.map(l=>[l.from[0],l.to[0]]));
+  let best=null;
+  for(let c=-180;c<180;c+=10){
+    const w=wrap(c);let cuts=0;
+    lanes.forEach(path=>{if(!path)return;const k=w(path[0][0])-path[0][0];
+      if(path.some(([lon])=>lon+k<c-180||lon+k>=c+180))cuts++;});
+    const cost=[cuts,c===0?0:1,span(lons.map(w))];
+    if(!best||cost[0]<best.cost[0]||(cost[0]===best.cost[0]&&(cost[1]<best.cost[1]||(cost[1]===best.cost[1]&&cost[2]<best.cost[2]))))best={c,w,cost};
+  }
+  return best;})();
+const W=frame.w, center=frame.c;
+const coords=points.map(p=>[p.coordinates[1],W(p.coordinates[0])]);
+const paths=legs.map((leg,i)=>{
+  if(!lanes[i])return arc([leg.from[1],W(leg.from[0])],[leg.to[1],W(leg.to[0])]);
+  const k=W(lanes[i][0][0])-lanes[i][0][0];
+  return lanes[i].map(([lon,lat])=>[lat,lon+k]);});
+// A lane that runs past the map edge is drawn again from the other side.
+const copies=paths.map(path=>{const out=[];
+  if(path.some(p=>p[1]>=center+180))out.push(path.map(([a,b])=>[a,b-360]));
+  if(path.some(p=>p[1]<center-180))out.push(path.map(([a,b])=>[a,b+360]));
+  return out;});
+// Fit to the drawn lines (arcs bow outside the ports), keeping only the part inside the frame.
+const inside=p=>p[1]>=center-180&&p[1]<center+180;
+const bounds=L.latLngBounds(coords.concat(...paths.map(p=>p.filter(inside)),...copies.flat().map(p=>p.filter(inside))));
 // The legend sits top-left, so leave room above the route when it is shown.
 const fit=(x,y)=>legend.length?{paddingTopLeft:[x,y+44],paddingBottomRight:[x+34,y],maxZoom:6}:{paddingTopLeft:[x,y],paddingBottomRight:[x+34,y],maxZoom:6};
 const home=()=>map.fitBounds(bounds,fit(28,24));
@@ -99,9 +127,10 @@ const Recenter=L.Control.extend({options:{position:'bottomright'},onAdd(){
   return box;}});
 new Recenter().addTo(map);
 map.attributionControl.addAttribution('<a href="https://www.naturalearthdata.com" target="_blank">Natural Earth</a>');
+if(lanes.some(Boolean))map.attributionControl.addAttribution('Sea lanes: <a href="https://github.com/eurostat/searoute" target="_blank">Eurostat MARNET</a>');
 // Faded legs first so the focused voyage is drawn on top.
 const faded=k=>k==='other'||k==='late'||k.endsWith('-dim');
-legs.map((leg,i)=>[leg,paths[i]]).sort((a,b)=>faded(b[0].kind)-faded(a[0].kind))
+legs.map((leg,i)=>[leg,[paths[i],...copies[i]]]).sort((a,b)=>faded(b[0].kind)-faded(a[0].kind))
   .forEach(([leg,path])=>L.polyline(path,LEG[leg.kind]).addTo(map));
 // Vessel labels sit left and discharge labels right, so nearby ports cannot cover each other.
 const PLACE={left:{direction:'left',offset:[-10,0]},right:{direction:'right',offset:[10,0]},top:{direction:'top',offset:[0,-10]}};
@@ -137,7 +166,7 @@ if(samples.length){
     canvas.height=Math.ceil(size.y/pixel);
     if(!canvas.width || !canvas.height)return;
     const raster=context.createImageData(canvas.width,canvas.height);
-    const projected=samples.map(p=>({point:map.latLngToContainerPoint(ll(p.coordinates)),value:p.tce}));
+    const projected=samples.map(p=>({point:map.latLngToContainerPoint([p.coordinates[1],W(p.coordinates[0])]),value:p.tce}));
     for(let y=0;y<canvas.height;y++){
       for(let x=0;x<canvas.width;x++){
         let weight=0,total=0;

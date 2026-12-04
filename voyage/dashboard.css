@@ -702,7 +702,6 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .globe-route-legend .laden{border-color:#b44378;}
 .globe-route-legend .selected-port{height:11px;width:5px;border:0;background:linear-gradient(to top,#ffa24b 15%,transparent);}
 .globe-route-legend .late{background:repeating-linear-gradient(90deg,var(--route-color) 0 5px,#f6efe1 5px 8px);}
-.globe-route-legend small{font-size:inherit;margin-left:auto;}
 
 /* Section and conversation rails sit in the gutter of their own scroll panel. */
 .kf-jump-host{position:relative;}
@@ -765,7 +764,7 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .kf-tip{position:fixed;inset:auto;margin:0;overflow:visible;z-index:1000300;max-width:320px;padding:var(--s1) var(--s1);border:1px solid var(--linestrong);border-radius:var(--r-md);
  background:var(--raised);color:var(--text);font-size:12px;line-height:1.5;white-space:pre-line;box-shadow:0 8px 24px rgba(0,0,0,.28);pointer-events:none;}
 .kf-tip[hidden]{display:none;}
-.kf-tip b{font-weight:700;font-variant-numeric:tabular-nums;}
+.kf-tip b{font-weight:700;font-variant-numeric:tabular-nums;text-decoration:underline;text-decoration-color:currentColor;text-decoration-thickness:1px;text-underline-offset:2px;}
 /* Voyages hotkeys: Down focuses the search box, then Rank by, with a visible ring. */
 .kf-key-target:focus-visible{outline:2px solid var(--blue)!important;outline-offset:2px;}
 .matrix-wrap{height:100%;overflow:auto;scrollbar-width:thin;}

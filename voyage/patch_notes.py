@@ -16,11 +16,31 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.65", "2026-12-05 05:30", "Sea-lane routes and a steadier globe", "", [
+        ("VOYAGES", [("Route map", [
+            ("Sea lanes", ["Ballast and laden legs follow precomputed shipping lanes round land instead of straight arcs, on the globe and the Overview map",
+                           "Lanes come from the Eurostat MARNET network; the passage chosen for each leg is the one closest to the distance used in the calculation, and loaded Capesizes never use Panama",
+                           "Calculation distances are unchanged"]),
+            "Selecting a port, opening a cargo, stepping between ports and recentring all frame the port the same way, pulled back just enough to show the start of its legs",
+        ]), ("Bug fixes", [
+            "Country and port labels no longer jump between sizes during camera flights or wheel zoom; they ease and fade instead",
+            "Wheel zoom after selecting a port no longer makes the globe bob",
+            "The loading skeleton no longer shows three long bars",
+            "Illustrative vessels no longer flicker or overlap, and the Illustrative routes label is removed",
+            "Failing figures in the check tooltip are underlined as well as bold",
+        ])]),
+        ("OVERVIEW", [("Fleet plan", [
+            "Portfolio contribution after hire has a tooltip explaining what is deducted",
+        ])]),
+        ("GLOBAL", [("Bug fixes", [
+            "Holding Tab and pressing Shift goes to the previous tab, wrapping from Overview to Settings",
+        ])]),
+    ]),
     ("1.64", "2026-12-05 03:30", "Dataset tab, keyboard shortcuts and one-click switches", "", [
         ("GLOBAL", [("Navigation", [
             "Fleet, Freight and Ports are combined into one Dataset tab with a button for each view",
             "The sidebar is grouped with dividers: Overview, AI Assistant, Voyages and Analytics; then Dataset and Reports; then Documents and Settings",
-            ("Keyboard shortcuts", ["Hold Shift and press Tab for the next tab; hold Tab and press Shift for the previous tab, which opens the profile menu from Overview",
+            ("Keyboard shortcuts", ["Hold Shift and press Tab for the next tab; hold Tab and press Shift for the previous tab, which wraps from Overview to Settings",
                                     "Help in the profile menu lists every shortcut with keycaps"]),
         ]), ("UI/UX", [
             "The profile menu is 25% narrower",

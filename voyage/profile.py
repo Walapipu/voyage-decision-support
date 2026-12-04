@@ -56,7 +56,7 @@ def _keys(*names, joiner="then"):
 HOTKEYS = [
     ("Anywhere", [
         (_keys("Shift", "Tab"), "Next tab. Hold Shift, then press Tab"),
-        (_keys("Tab", "Shift"), "Previous tab. Hold Tab, then press Shift. From Overview this opens the profile menu"),
+        (_keys("Tab", "Shift"), "Previous tab. Hold Tab, then press Shift. From Overview this wraps to Settings"),
     ]),
     ("Overview", [
         (_keys("↑", "↓", joiner="or"), "Previous or next vessel in the plan card"),

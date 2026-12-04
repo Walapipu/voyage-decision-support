@@ -153,8 +153,8 @@ function paintCountryWord(ctx, layout) {
     faceColor.addColorStop(.55, "#eae8de");
     faceColor.addColorStop(1, "#c0c6ca");
     ctx.save();
+    // Keep the caller's alpha so captions can fade in and out during camera flights.
     ctx.shadowBlur = 0;
-    ctx.globalAlpha = 1;
     ctx.fillStyle = "rgba(13, 22, 32, .28)";
     for (const {glyph, a, b, c, d, x, y, shadowX, shadowY} of layout.letters) {
         ctx.save();

@@ -405,7 +405,7 @@ st.html("""<script>(() => {
 })();
 (() => {
   // Page hotkeys, by the order keys go down. Hold Shift and press Tab for the next page; hold Tab
-  // and press Shift for the previous one (from Overview, the profile menu). A Tab alone still moves
+  // and press Shift for the previous one. Both wrap, so from Overview it is Settings. A Tab alone still moves
   // focus as usual. Paused while typing in a text box or while a dialog is open.
   if (window.__kingfishPageKeys) return; window.__kingfishPageKeys = true;
   const held = [];
@@ -417,10 +417,6 @@ st.html("""<script>(() => {
     const options = [...document.querySelectorAll('[data-testid="stSidebar"] [data-testid="stRadioOption"]')];
     if (!options.length) return;
     const at = Math.max(0, options.findIndex(o => o.querySelector('input')?.checked));
-    if (step < 0 && at === 0) {
-      document.querySelector('.st-key-sidebar_foot [data-testid="stPopover"] button')?.click();
-      return;
-    }
     options[(at + step + options.length) % options.length].click();
   };
   const release = key => { const i = held.indexOf(key); if (i >= 0) held.splice(i, 1); if (key === 'Tab') combo = false; };

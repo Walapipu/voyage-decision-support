@@ -210,7 +210,7 @@
 .port-globe button:focus-visible { outline: 2px solid white; outline-offset: 2px; box-shadow: 0 0 0 4px #071b2b; }
 .port-globe [hidden] { display: none !important; }
 
-/* Loading: a skeleton of the horizon and a few beacon placeholders covers the map until the
+/* Loading: a skeleton of the horizon covers the map until the
    relief and route beacons are ready, so the flat first frame never shows. A soft band sweeps
    across it from left to right. It fades out once the root is marked ready. */
 .globe-skeleton {
@@ -224,20 +224,6 @@
         #071b2b;
     transition: opacity 280ms ease, visibility 0s linear 280ms;
 }
-.globe-skeleton span {
-    position: absolute;
-    bottom: 34%;
-    width: 7px;
-    height: 16%;
-    border-radius: 4px;
-    background: #2f4152;
-}
-.globe-skeleton span:nth-child(1) { left: 14%; bottom: 46%; height: 9%; }
-.globe-skeleton span:nth-child(2) { left: 27%; bottom: 52%; height: 12%; }
-.globe-skeleton span:nth-child(3) { left: 41%; bottom: 40%; height: 18%; }
-.globe-skeleton span:nth-child(4) { left: 52%; bottom: 58%; height: 22%; }
-.globe-skeleton span:nth-child(5) { left: 66%; bottom: 48%; height: 11%; }
-.globe-skeleton span:nth-child(6) { left: 81%; bottom: 40%; height: 14%; }
 .globe-skeleton::after {
     content: "";
     position: absolute;

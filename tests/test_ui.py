@@ -268,7 +268,7 @@ class UITests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertTrue(app.session_state.show_hotkeys)
         sheet = next(h.proto.body for h in app.get("html") if "hk-sheet" in h.proto.body)
-        for text in ("Anywhere", "Overview", "Voyages", "<kbd>Shift</kbd>", "<kbd>Tab</kbd>", "<kbd>Space</kbd>", "profile menu"):
+        for text in ("Anywhere", "Overview", "Voyages", "<kbd>Shift</kbd>", "<kbd>Tab</kbd>", "<kbd>Space</kbd>", "wraps to Settings"):
             self.assertIn(text, sheet)
 
     def test_dataset_page_switches_fleet_freight_and_ports(self):

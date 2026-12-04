@@ -9,7 +9,7 @@ from pathlib import Path
 import streamlit as st
 from voyage import laycan_display
 
-from voyage.map_view import _coordinates, _draw, locations
+from voyage.map_view import _coordinates, _draw, locations, route_leg
 from voyage.analytics_charts import CHECKS
 from voyage.data import load_tables
 from voyage.market import all_cargoes, all_vessels
@@ -21,6 +21,9 @@ from voyage.plan_insight import (NOTES_KEY, assignment, changed_from_recommendat
 from voyage.plan_session import active_controls, apply_plan_action, apply_plan_actions
 from voyage.voyages_view import check_reasons
 
+CONTRIBUTION_TIP = ("Each planned voyage's freight revenue minus commission, bunker fuel and port costs, "
+                    "less hire: the vessel's daily hire rate times voyage days, owned vessels included. "
+                    "The figure is the sum over all planned voyages.")
 STAGE_NAMES = {"ballast": "Ballast", "wait": "Wait", "load": "Load", "laden": "Laden", "discharge": "Discharge"}
 RULE_LABELS = {
     "any": "Any cargo",
@@ -174,8 +177,10 @@ def kpis(plan):
         return (f'<div class="kpi {tone}"{attrs}><h4>{e(label)}</h4><div class="kpi-reading">'
                 f'<strong>{e(value)}</strong>{note}</div></div>')
 
+    lead_label = "Portfolio contribution after hire"
     tiles = [
-        (f'<div class="kpi lead"><div class="portfolio-amount"><h4>Portfolio contribution after hire</h4>'
+        (f'<div class="kpi lead" tabindex="0" role="group" aria-label="{lead_label}" '
+         f'aria-description="{e(CONTRIBUTION_TIP)}" data-tip="{e(CONTRIBUTION_TIP)}"><div class="portfolio-amount"><h4>Portfolio contribution after hire</h4>'
          f'<strong>${plan["contribution"]:,.0f}</strong></div><small><b class="voyage-count">{count}</b> '
          f'{"voyage" if count == 1 else "voyages"}</small></div>'),
         card("Avg TCE", money(avg) if avg is not None else "—", e(vs),
@@ -436,8 +441,8 @@ def route_map(plan, focus, ports):
         for v in sorted(shown, key=lambda v: v is focus):
             dim = focus is not None and v is not focus
             origin, load, discharge = (_coordinates(code, where) for code in (v["origin_port"], v["load_port"], v["discharge_port"]))
-            legs.append({"from": origin, "to": load, "kind": "ballast-dim" if dim else "ballast"})
-            legs.append({"from": load, "to": discharge, "kind": "laden-dim" if dim else "laden"})
+            legs.append(route_leg(v["origin_port"], v["load_port"], "ballast-dim" if dim else "ballast", where))
+            legs.append(route_leg(v["load_port"], v["discharge_port"], "laden-dim" if dim else "laden", where))
             label = not dim
             points += [
                 {"name": v["vessel_id"], "coordinates": origin, "kind": "other" if dim else "vessel", "permanent": label, "direction": "left"},
