@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 from voyage import laycan_display
-from voyage.analysis import profit_tone
+from voyage.analysis import profit_tone, STAGES, STAGE_COLOURS
 from voyage.assets import icon_styles
 from voyage.fuel import shortage_message
 
@@ -110,7 +110,7 @@ def voyage_summary(case, compact=False):
     for (label, value, note), numeric in zip(cards, values):
         style = profit_style(100 * r["voyage_contribution_usd"] / r["freight_revenue_usd"] if r["freight_revenue_usd"] else None) if label == "Contribution" else profit_style(1 if numeric is not None and numeric > 0 else -1 if numeric is not None and numeric < 0 else 0)
         minis.append(f'<div class="mini {"signed-metric" if numeric is not None else ""}" style="{style}"><small>{e(label)}</small><strong>{e(value)}</strong><em>{e(note)}</em></div>')
-    st.html('<div class="metrics-mini">'+''.join(minis)+'</div>')
+    st.html('<div class="voyage-kpi-row"><div class="metrics-mini">' + ''.join(minis) + '</div>' + voyage_facts(r) + '</div>')
     detail = [("Route", case["ports"][c["load_port"]]["port_name"] + " → " + case["ports"][c["discharge_port"]]["port_name"]),
               ("Discharge ETA (UTC)",stamp(case["discharge_eta"])),
               ("Ballast / laden",f'{r["ballast_distance_nm"]:,.0f} / {r["laden_distance_nm"]:,.0f} nm'),
@@ -118,7 +118,7 @@ def voyage_summary(case, compact=False):
               ("Sailing draft",f'{r["estimated_sailing_draft_m"]:.2f} m'),
               ("Tightest draft headroom",f'{r["limiting_draft_margin_m"]:.3f} m'),
               ("Selected / permitted lift",f'{r["selected_lift_tonnes"]/1000:g}k / {float(c["minimum_quantity_tonnes"])/1000:g}–{float(c["maximum_quantity_tonnes"])/1000:g}k t'),
-              ("Pricing month",r["bunker_price_period"]+" · "+r["bunker_pricing_location"])]
+              ("Pricing month",r["bunker_price_period"]+" at "+r["bunker_pricing_location"])]
     details_html = '<div class="details">'+''.join(f'<div class="detail"><span>{e(a)}</span><b>{e(b)}</b></div>' for a,b in detail)+'</div>'
     if compact:
         with st.expander("Route, ETA and draft checks"):
@@ -129,7 +129,7 @@ def voyage_summary(case, compact=False):
 
 def comparison_table(case, compact=False):
     if not compact:
-        heading("Vessel comparison", "Feasible first · contribution ranking")
+        heading("Vessel comparison", "Feasible first, then ranked by contribution")
     body = ""
     for r in case["comparison"]["rows"]:
         body += f'<tr class="{"selected" if r["vessel_id"] == case["vessel"]["vessel_id"] else ""}"><td><b>{e(r["vessel_id"])}</b></td><td><span class="tag {"good" if r["feasible"] else "bad"}">{"Feasible" if r["feasible"] else e(", ".join(r["failed_checks"]))}</span></td><td class="num">{r["voyage_days"]:.2f}</td><td class="num">{usd(r["tce_usd_per_day"])}</td><td class="num">{usd(r["voyage_contribution_usd"])}</td></tr>'
@@ -137,16 +137,29 @@ def comparison_table(case, compact=False):
     st.caption("USD. Voyage durations differ; this is not a common-horizon fleet optimum.")
 
 
+def voyage_facts(r):
+    """Fuel tonnes by grade and days by stage, as two small tables beside the voyage KPIs."""
+    fuel = [("Consumed", r["vlsfo_consumption_tonnes"], r["mgo_consumption_tonnes"]),
+            ("Purchase requirement", r["vlsfo_purchase_tonnes"], r["mgo_purchase_tonnes"])]
+    fuel_rows = "".join(f'<tr><th scope="row">{e(label)}</th><td>{vlsfo:,.2f}</td><td>{mgo:,.2f}</td></tr>'
+                        for label, vlsfo, mgo in fuel)
+    stage_head = "".join(f'<th scope="col"><i style="background:{STAGE_COLOURS[name]}"></i>{e(name)}</th>' for name in STAGES)
+    stage_days = "".join(f'<td>{r[key]:.2f}</td>' for key in STAGES.values())
+    return ('<div class="voyage-facts">'
+            '<table class="facts-table"><thead><tr><th scope="col">Fuel, tonnes</th><th scope="col">VLSFO</th>'
+            f'<th scope="col">MGO</th></tr></thead><tbody>{fuel_rows}</tbody></table>'
+            f'<table class="facts-table stage-days"><thead><tr><td></td>{stage_head}</tr></thead>'
+            f'<tbody><tr><th scope="row">Days</th>{stage_days}</tr></tbody></table></div>')
+
+
 def economics(case):
     r = case["row"]
     items = [("Freight revenue",r["freight_revenue_usd"]),("Commission",r["commission_usd"]),("Bunker expense",r["bunker_cost_usd"]),("Port costs",r["port_cost_usd"]),("Canal costs (provisional)",0),("Voyage hire",r["hire_cost_usd"]),("Total costs incl. hire",case["total_cost_usd"]),("Contribution after hire",r["voyage_contribution_usd"])]
     st.html('<div class="details">'+''.join(f'<div class="detail"><span>{e(a)}</span><b>{usd(b)}</b></div>' for a,b in items)+'</div>')
-    st.caption(f'Fuel consumed: VLSFO {r["vlsfo_consumption_tonnes"]:,.2f} t · MGO {r["mgo_consumption_tonnes"]:,.2f} t. Purchase requirement: VLSFO {r["vlsfo_purchase_tonnes"]:,.2f} t · MGO {r["mgo_purchase_tonnes"]:,.2f} t.')
-    st.caption(f'Days: ballast {r["ballast_days"]:.2f}, waiting {r["laycan_wait_days"]:.2f}, loading {r["loading_days"]:.2f}, laden {r["laden_days"]:.2f}, discharge {r["discharge_days"]:.2f}.')
 
 
 def timeline(case):
-    heading("Voyage timeline · " + case["vessel"]["vessel_id"], "Estimated schedule, UTC")
+    heading("Voyage timeline for " + case["vessel"]["vessel_id"], "Estimated schedule, UTC")
     st.html(laycan_track(case) + '<div class="timeline">'+''.join(f'<div class="stop"><b>{e(s["label"])}</b><small>{e(stamp(s["time"]))}</small><small>{e(s["detail"])}</small></div>' for s in case["timeline"])+'</div>')
 
 
@@ -170,12 +183,12 @@ def laycan_track(case):
     order = [i for i in range(len(stops)) if i != 1] + [1]
     ticks = "".join(f'<i class="tick{" arrival" if i == 1 else ""}" style="left:{at(stops[i]):.2f}%"></i>' for i in order)
     return (f'<div class="laycan-track {"late" if slack < 0 else ""}" role="img" aria-label="Laycan {e(window)}; load arrival {e(stamp(case["timeline"][1]["time"]))}; {laycan_display.format_slack(slack)} to laycan close">'
-            f'<span class="laycan-band" style="left:{left:.2f}%;width:{max(right - left, 0.6):.2f}%"><em class="{edge}">Laycan {e(window)} · {laycan_display.format_slack(slack)} slack</em></span>'
+            f'<span class="laycan-band" style="left:{left:.2f}%;width:{max(right - left, 0.6):.2f}%"><em class="{edge}">Laycan {e(window)}, {laycan_display.format_slack(slack)} slack</em></span>'
             f'{ticks}</div>')
 
 
 def requirements_notice():
-    st.html('<div class="gap-note"><b>Analysis coverage</b> · managed and chartered-in market vessels for any cargo. Market hire and freight are stated assumptions. Stress rankings use the stated scenario. Fleet allocation is on the Overview.</div>')
+    st.html('<div class="gap-note"><b>Analysis coverage.</b> Managed and chartered-in market vessels for any cargo. Market hire and freight are stated assumptions. Stress rankings use the stated scenario. Fleet allocation is on the Overview.</div>')
 
 
 def result_frame(case):

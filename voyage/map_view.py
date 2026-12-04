@@ -126,6 +126,7 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
             <strong></strong><span class="port-location"></span><span class="port-detail"></span>
             {cargo_action}
           </div>
+          <div class="globe-skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
         </section></div>''',
         css=_globe_asset("port_globe.css"),
         js=_globe_bundle(),

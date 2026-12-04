@@ -167,7 +167,7 @@ if(samples.length){
 if(candidates.length){
   const key=document.getElementById('tce-key');
   key.hidden=false;
-  key.textContent=feasible.length?'Feasible TCE · USD/day':'No feasible candidates';
+  key.textContent=feasible.length?'Feasible TCE, USD/day':'No feasible candidates';
   if(feasible.length){
     const ramp=document.createElement('div'), labels=document.createElement('div');
     ramp.className='ramp'; labels.className='bounds';
@@ -182,7 +182,7 @@ points.forEach((p,i)=>{
   if(p.tce!==undefined){
     const colour=p.feasible?'rgb('+heatColour(p.tce).join(',')+')':'#8292a1';
     const label=document.createElement('span');
-    label.textContent=p.name+' · '+dollars.format(p.tce)+'/day'+(p.feasible?'':' · infeasible');
+    label.textContent=p.name+': '+dollars.format(p.tce)+'/day'+(p.feasible?'':' (infeasible)');
     L.circleMarker(coords[i],{radius:p.focused?8:6,color:p.focused?'#ffffff':colour,weight:2,fillColor:colour,fillOpacity:.95})
       .addTo(map).bindPopup(label);
     return;

@@ -199,6 +199,9 @@
     filter: drop-shadow(0 1px 2px #071b2b);
 }
 .globe-port-step:hover { color: #a4eaf1; }
+/* A Left or Right key press shows on the arrow it drives. */
+.globe-port-step.is-pressed { color: #a4eaf1; transform: translateY(-50%) scale(.9); transition: transform 120ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .globe-port-step.is-pressed { transform: translateY(-50%); } }
 .globe-port-step[data-port-step="-1"] { left: 6px; }
 .globe-port-step[data-port-step="1"] { right: 6px; }
 .globe-port-step:disabled { visibility: hidden; }
@@ -206,6 +209,53 @@
 .port-globe:focus-visible { outline: 2px solid #734a33; outline-offset: -3px; }
 .port-globe button:focus-visible { outline: 2px solid white; outline-offset: 2px; box-shadow: 0 0 0 4px #071b2b; }
 .port-globe [hidden] { display: none !important; }
+
+/* Loading: a skeleton of the horizon and a few beacon placeholders covers the map until the
+   relief and route beacons are ready, so the flat first frame never shows. A soft band sweeps
+   across it from left to right. It fades out once the root is marked ready. */
+.globe-skeleton {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    overflow: hidden;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse 120% 95% at 50% 128%, #22303d 0 66%, #2c3b48 66.4%, #142636 67.5%, transparent 70%),
+        #071b2b;
+    transition: opacity 280ms ease, visibility 0s linear 280ms;
+}
+.globe-skeleton span {
+    position: absolute;
+    bottom: 34%;
+    width: 7px;
+    height: 16%;
+    border-radius: 4px;
+    background: #2f4152;
+}
+.globe-skeleton span:nth-child(1) { left: 14%; bottom: 46%; height: 9%; }
+.globe-skeleton span:nth-child(2) { left: 27%; bottom: 52%; height: 12%; }
+.globe-skeleton span:nth-child(3) { left: 41%; bottom: 40%; height: 18%; }
+.globe-skeleton span:nth-child(4) { left: 52%; bottom: 58%; height: 22%; }
+.globe-skeleton span:nth-child(5) { left: 66%; bottom: 48%; height: 11%; }
+.globe-skeleton span:nth-child(6) { left: 81%; bottom: 40%; height: 14%; }
+.globe-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 30%, rgb(164 234 241 / 9%) 45%, rgb(255 255 255 / 13%) 50%,
+        rgb(164 234 241 / 9%) 55%, transparent 70%);
+    transform: translateX(-100%);
+    animation: globe-skeleton-sweep 1.3s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+@keyframes globe-skeleton-sweep {
+    to { transform: translateX(100%); }
+}
+.port-globe.is-ready .globe-skeleton { opacity: 0; visibility: hidden; }
+.port-globe.is-ready .globe-skeleton::after { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+    .globe-skeleton::after { animation: none; transform: none; opacity: .5; }
+    .globe-skeleton { transition: none; }
+}
 
 .globe-frame { position: relative; container-type: inline-size; }
 .port-globe .globe-help-trigger {

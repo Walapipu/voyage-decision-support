@@ -29,7 +29,7 @@ def _header(unit):
 
 def _section(kind, title, unit, group, field, step, fmt, shown, version):
     entries = market_rates()[group]
-    heading(title, f"{len(entries)} items · {unit}")
+    heading(title, f"{len(entries)} items in {unit}")
     _header(unit)
     proposed = {}
     for key, entry in entries.items():

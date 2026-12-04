@@ -109,7 +109,7 @@ class VoyagesTests(unittest.TestCase):
         self.assertIn("Best per vessel", body)  # suggested lift: each vessel at its own best lift
         self.assertIn("Best lift <span class=\"num\">170,600</span> t", body)  # MF-01's own best, not the winner's
         self.assertIn("Highest contribution after hire", body)
-        self.assertIn("Voyage timeline · MF-04", body)
+        self.assertIn("Voyage timeline for MF-04", body)
         self.assertIn("Fuel diagnostic and port draft checks", [panel.label for panel in app.expander])
         displayed = json.loads(app.json[-1].value)["result"]
         self.assertEqual((displayed["vessel_id"], displayed["selected_lift_tonnes"]), ("MF-04", 169100))
@@ -132,7 +132,7 @@ class VoyagesTests(unittest.TestCase):
         self.assertEqual(app.session_state.selected_lift, 165000)
         body = html(app)
         self.assertNotIn("Best per vessel", body)
-        self.assertIn("CC-01 · 165,000 t", body)  # a typed lift applies to every vessel
+        self.assertIn("CC-01 with 165,000 t", body)  # a typed lift applies to every vessel
         app.button(key="use_suggested_lift").click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state.selected_lift, 169100)
@@ -159,7 +159,7 @@ class VoyagesTests(unittest.TestCase):
         body = html(app)
         for text in ("$21,612/day", "$186,749", "+2.78 days", "Laycan missed", "Baltic C5", "+$44,987"):
             self.assertIn(text, body)
-        self.assertIn("Focused: MF-02 (top ranked) · top 3 of 15 on map", body)
+        self.assertIn("Focused: MF-02 (top ranked), top 3 of 15 on map", body)
 
     def test_select_vessel_and_feasible_filter(self):
         app = open_voyages()
@@ -420,7 +420,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(payload["routeColors"]["laden"], "#ffbcdf")
         for kind in {leg["kind"] for leg in payload["legs"]}:
             self.assertIn(f'class="{kind}" style="--route-color:{payload["routeColors"][kind]}"', html(app))
-        self.assertIn("Focused: MF-03 · top 3 of 15 on map", html(app))  # the picked vessel is drawn as well
+        self.assertIn("Focused: MF-03, top 3 of 15 on map", html(app))  # the picked vessel is drawn as well
 
     def test_top_bar_cargo_change_ends_a_search(self):
         app = open_voyages()

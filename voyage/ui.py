@@ -34,15 +34,15 @@ def compact_evidence(output, key):
     lead_eligible = lead.get("ranking_eligible", lead["feasible"])
     if ranking:
         if lead_eligible:
-            st.html(f'<div class="report-head"><b>{escape(label)} · {escape(lead["vessel_id"])} / {escape(lead["cargo_id"])}</b>'
-                    f'<span>{lead["selected_lift_tonnes"]:,.0f} t · {escape(lead["bunker_price_period"])}</span></div>')
+            st.html(f'<div class="report-head"><b>{escape(label)}: {escape(lead["vessel_id"])} / {escape(lead["cargo_id"])}</b>'
+                    f'<span>{lead["selected_lift_tonnes"]:,.0f} t at {escape(lead["bunker_price_period"])} bunkers</span></div>')
             ranking_caption(ranking["status_display"], ranking)
         else:
             st.caption("No voyage passes the checks for this objective.")
         if objective == "stress_contribution":
             scenario = output["stress_scenario"]
-            st.caption(f'Stress case · bunkers +{scenario["bunker_increase"]:.0%} · '
-                       f'port charges +{scenario["port_cost_increase"]:.0%} · '
+            st.caption(f'Stress case: bunkers +{scenario["bunker_increase"]:.0%}, '
+                       f'port charges +{scenario["port_cost_increase"]:.0%} and '
                        f'{scenario["idle_delay_days"]:g} extra idle days at loading')
     body = []
     for row in rows:
@@ -59,7 +59,7 @@ def compact_evidence(output, key):
             f'<th class="num">Slack</th><th>Note</th></tr></thead><tbody>{"".join(body)}</tbody></table>')
     with st.container(key=f"answer_{key}"):
         st.button("Open in Voyages", icon=":material/arrow_forward:", key=key, on_click=open_in_voyages, args=(lead,))
-        st.caption(f'Voyage engine · {lead["cargo_id"]} at {lead["selected_lift_tonnes"]:,.0f} t · {lead["bunker_price_period"]} bunkers')
+        st.caption(f'Voyage engine: {lead["cargo_id"]} at {lead["selected_lift_tonnes"]:,.0f} t with {lead["bunker_price_period"]} bunkers')
 
 
 def pairing_evidence(output, key):
@@ -79,7 +79,7 @@ def pairing_evidence(output, key):
         if lead:
             st.button("Open in Voyages", icon=":material/arrow_forward:", key=key, on_click=open_in_voyages, args=(lead,))
         months = ", ".join(sorted({row["bunker_price_period"] for row in rows}))
-        st.caption(f'Voyage engine · contract quantities unless a lift was given · {months} bunkers')
+        st.caption(f'Voyage engine: contract quantities unless a lift was given, with {months} bunkers')
 
 
 def render_evidence(evidence, key_prefix="analysis", compact=False):
@@ -110,7 +110,7 @@ def render_evidence(evidence, key_prefix="analysis", compact=False):
                 label = ranking["label"]
                 note = ranking["status_display"]
                 if ranking["runner_up"]:
-                    note += f' · {ranking["unit"]} {ranking["difference"]:,.0f} ahead of {ranking["runner_up"]}'
+                    note += f'. {ranking["unit"]} {ranking["difference"]:,.0f} ahead of {ranking["runner_up"]}'
                 ranking_caption(note, ranking)
             if not facts["feasible_count"]:
                 st.warning("No option passes the feasibility checks for this ranking. Figures below are hypothetical.")
@@ -119,15 +119,15 @@ def render_evidence(evidence, key_prefix="analysis", compact=False):
             for warning in focus['warnings']:
                 st.info(warning)
             margin = f'{facts["focus_margin_pct"]:.1f}%' if facts["focus_margin_pct"] is not None else "—"
-            st.html(f'<div class="report-head"><b>{escape(label)} · {escape(focus["vessel_id"])} / {escape(focus["cargo_id"])}</b>'
-                    f'<span>{focus["selected_lift_tonnes"]:,.0f} t · {escape(focus["bunker_price_period"])}</span></div>'
+            st.html(f'<div class="report-head"><b>{escape(label)}: {escape(focus["vessel_id"])} / {escape(focus["cargo_id"])}</b>'
+                    f'<span>{focus["selected_lift_tonnes"]:,.0f} t at {escape(focus["bunker_price_period"])} bunkers</span></div>'
                     f'<div class="report-metrics"><div><small>Contribution</small><strong style="color:{colour}">${focus["voyage_contribution_usd"]:,.0f}</strong></div>'
                     f'<div><small>Profit margin</small><strong style="color:{colour}">{margin}</strong></div>'
                     f'<div><small>Feasible options</small><strong>{facts["feasible_count"]} / {facts["evaluated_count"]}</strong></div></div>')
             if ranking and ranking["objective"] == "stress_contribution":
                 scenario = output["stress_scenario"]
-                st.caption(f'Stress case · bunkers +{scenario["bunker_increase"]:.0%} · '
-                           f'port charges +{scenario["port_cost_increase"]:.0%} · '
+                st.caption(f'Stress case: bunkers +{scenario["bunker_increase"]:.0%}, '
+                           f'port charges +{scenario["port_cost_increase"]:.0%} and '
                            f'{scenario["idle_delay_days"]:g} extra idle days at loading')
             tabs = st.tabs(["Earnings", "Cost drivers", "Voyage time"])
             config = {"displaylogo": False, "displayModeBar": "hover", "scrollZoom": False}

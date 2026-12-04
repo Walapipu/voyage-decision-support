@@ -18,7 +18,7 @@ class UITests(unittest.TestCase):
             context = chat.call_args.args[0][-2]['content']
             self.assertIn("'selected_vessel': None", context)
             self.assertEqual(len(app.chat_message), 2)
-            for page in ('Voyages', 'Analytics', 'Reports', 'Fleet', 'Freight', 'Ports', 'Documents', 'Settings'):
+            for page in ('Voyages', 'Analytics', 'Reports', 'Dataset', 'Documents', 'Settings'):
                 next(r for r in app.radio if r.label == 'Navigation').set_value(page).run()
                 self.assertFalse(app.exception, page)
             app.radio(key="page").set_value("Reports").run()
@@ -212,7 +212,7 @@ class UITests(unittest.TestCase):
         next(r for r in app.radio if r.label == "Navigation").set_value("Voyages").run()
         app.selectbox(key="selected_vessel").set_value("MF-01").run()
         self.assertEqual(app.selectbox(key="selected_vessel").value, "MF-01")
-        for page in ["AI Assistant", "Voyages", "Fleet", "Freight", "Ports", "Analytics", "Reports", "Documents", "Settings"]:
+        for page in ["AI Assistant", "Voyages", "Analytics", "Dataset", "Reports", "Documents", "Settings"]:
             next(r for r in app.radio if r.label == "Navigation").set_value(page).run()
             self.assertFalse(app.exception, page)
             uses_selection = page in ("AI Assistant", "Voyages", "Analytics", "Reports")
@@ -262,12 +262,44 @@ class UITests(unittest.TestCase):
         self.assertFalse(app.session_state.logged_out)
         self.assertFalse(app.exception)
 
+    def test_help_lists_hotkeys_as_keycaps(self):
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
+        app.button(key="hotkeys_help").click().run()
+        self.assertFalse(app.exception)
+        self.assertTrue(app.session_state.show_hotkeys)
+        sheet = next(h.proto.body for h in app.get("html") if "hk-sheet" in h.proto.body)
+        for text in ("Anywhere", "Overview", "Voyages", "<kbd>Shift</kbd>", "<kbd>Tab</kbd>", "<kbd>Space</kbd>", "profile menu"):
+            self.assertIn(text, sheet)
+
+    def test_dataset_page_switches_fleet_freight_and_ports(self):
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
+        self.assertEqual(app.radio(key="page").options,
+                         ["Overview", "AI Assistant", "Voyages", "Analytics", "Dataset", "Reports", "Documents", "Settings"])
+        app.radio(key="page").set_value("Dataset").run()
+        headings = lambda: "".join(h.proto.body for h in app.get("html"))
+        self.assertIn("Fleet data", headings())
+        self.assertIn("Market Vessels", [s.value for s in app.subheader])
+        for view, table in (("Freight", "Market Cargoes"), ("Ports", "Ports")):
+            app.segmented_control(key="dataset_view").set_value(view).run()
+            self.assertFalse(app.exception, view)
+            self.assertIn(f"{view} data", headings())
+            self.assertIn(table, [s.value for s in app.subheader])
+        self.assertEqual(len(app.info), 0)  # Ports has no market-rate note
+        app.radio(key="page").set_value("Overview").run()
+        app.radio(key="page").set_value("Dataset").run()
+        self.assertEqual(app.session_state.dataset_view, "Ports")
+        # An old page name, such as a chat shortcut to Freight, opens that view of Dataset.
+        app.session_state.goto_page = "Freight"
+        app.run()
+        self.assertEqual(app.session_state.page, "Dataset")
+        self.assertEqual(app.segmented_control(key="dataset_view").value, "Freight")
+
 
 class RankingCaptionTests(unittest.TestCase):
     def test_tce_caption_carries_gap_definition_as_hover_tip_only(self):
         from voyage.ui import ranking_caption
         with patch('voyage.ui.st') as st:
-            ranking_caption('Trade-off · near tie (0.9% contribution gap)', {'objective': 'tce'})
+            ranking_caption('Trade-off, with a near tie (0.9% contribution gap)', {'objective': 'tce'})
         st.caption.assert_not_called()
         html = st.html.call_args.args[0]
         self.assertIn('data-tip="Ranked by TCE before hire.', html)

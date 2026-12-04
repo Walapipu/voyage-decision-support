@@ -219,6 +219,46 @@
   color: var(--onblue);
 }
 .plan-edit-footer-actions [data-apply]:disabled { opacity: .55; cursor: default; }
+/* Switch orb chip: the swap icon and replacement vessel apply the switch */
+.plan-switch-chip:has(.plan-switch-apply) { padding: 0; }
+.plan-switch-apply {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: 0;
+  padding: 2px var(--s1);
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease);
+}
+.plan-switch-apply:hover { background: var(--greenwash); }
+.plan-switch-apply:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.plan-switch-apply:disabled { cursor: progress; opacity: .7; }
+/* Alternative plan marker and restore button in the plan card header */
+.st-key-plan_status { flex-wrap: nowrap !important; min-width: 0; }
+.st-key-plan_status [data-testid="stElementContainer"]:has(.plan-note) { flex: 0 1 auto !important; min-width: 0 !important; }
+.st-key-plan_status [data-testid="stElementContainer"]:has(.st-key-plan_restore),
+.st-key-plan_status .st-key-plan_restore { flex: 0 0 auto !important; width: auto !important; }
+.st-key-plan_status .plan-note small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-key-plan_status .plan-note small:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.st-key-plan_restore button {
+  min-height: 28px !important;
+  padding: 0 var(--s1) !important;
+  color: var(--text2) !important;
+}
+.st-key-plan_restore button p { font-size: 12px; }
+.st-key-plan_restore button:hover { color: var(--text) !important; }
+.st-key-plan_restore button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 410px) {
   .plan-impose-menu, .plan-impose-menu.plan-impose-left {
     position: static;

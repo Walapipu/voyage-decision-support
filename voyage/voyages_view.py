@@ -56,38 +56,43 @@ def _ranks(rows):
     return {r["vessel_id"]: i for i, r in enumerate((r for r in rows if r["ranking_eligible"]), 1)}
 
 
-def check_reasons(row):
-    """Why a voyage fails, one line per failed check, with the figures behind it."""
+def check_reasons(row, mark=False):
+    """Why a voyage fails, one line per failed check, with the figures behind it.
+
+    With mark=True each figure that fails the check is wrapped in ** so the tooltip (app.py)
+    can set it in bold; the script builds the bold text as DOM text, never as HTML."""
+    def b(figure):
+        return f"**{figure}**" if mark else figure
     lines = []
     for check in row["failed_checks"]:
         if check == "quantity":
-            lines.append(f'Lift {row["selected_lift_tonnes"]:,.0f} t is outside the cargo quantity range')
+            lines.append(f'Lift {b(f"{row["selected_lift_tonnes"]:,.0f} t")} is outside the cargo quantity range')
         elif check == "laycan":
-            lines.append(f'Laycan missed: arrives {_when(row["arrival_at_load_utc"])}, '
-                         f'{laycan_display.format_slack(abs(row["laycan_slack_days"]), places=2)} after the laycan closes')
+            late = laycan_display.format_slack(abs(row["laycan_slack_days"]), places=2)
+            lines.append(f'Laycan missed: arrives {_when(row["arrival_at_load_utc"])}, {b(late)} after the laycan closes')
         elif check == "deadweight":
-            lines.append(f'Over deadweight by {abs(row["deadweight_margin_tonnes"]):,.0f} t')
+            lines.append(f'Over deadweight by {b(f"{abs(row["deadweight_margin_tonnes"]):,.0f} t")}')
         elif check == "draft":
-            lines.append(f'Summer-draft headroom {row["draft_margin_m"]:.2f} m, needs {row["required_summer_draft_margin_m"]:.2f} m')
+            lines.append(f'Summer-draft headroom {b(f"{row["draft_margin_m"]:.2f} m")}, needs {row["required_summer_draft_margin_m"]:.2f} m')
         elif check == "fuel":
             lines.append(f'Fuel: {row.get("fuel_status", "not covered")}')
         elif check == "port_draft":
             for port in row.get("port_draft_checks", []):
                 if not port["passes"]:
                     lines.append(f'{port["port_role"].title()} port {port["port_code"]} draft headroom '
-                                 f'{port["headroom_m"]:.2f} m, needs {port["required_margin_m"]:.2f} m')
+                                 f'{b(f"{port["headroom_m"]:.2f} m")}, needs {port["required_margin_m"]:.2f} m')
         else:
             lines.append(CHECK_NAMES.get(check, check))
     return lines
 
 
 def check_dot(row):
-    """Green dot when every check passes; red dot whose tooltip (app.py) lists each failure."""
+    """Green dot when every check passes; red dot whose tooltip (app.py) lists each failure,
+    with the failing figures in bold (data-tip-bold)."""
     if row["feasible"]:
         return '<span class="check-dot good" tabindex="0" data-tip="Passes every check" aria-label="Passes every check"></span>'
-    reasons = check_reasons(row)
-    return (f'<span class="check-dot bad" tabindex="0" data-tip="{e(chr(10).join(reasons))}" '
-            f'aria-label="Fails: {e("; ".join(reasons))}"></span>')
+    return (f'<span class="check-dot bad" tabindex="0" data-tip="{e(chr(10).join(check_reasons(row, mark=True)))}" data-tip-bold '
+            f'aria-label="Fails: {e("; ".join(check_reasons(row)))}"></span>')
 
 
 def rank_tag(rank):
@@ -138,10 +143,10 @@ def ranking_basis_changed():
 
 
 GUIDE = [
-    ("Map", "Scroll to zoom out. Select a loading port and choose View cargoes to open its results. The left and right arrows visit ports to the west and east. In results, nearby route ports draw the map toward them. Use the crosshair to return to your selected port at the current zoom. The selected port is orange. Other route cylinders match the legend. Escape or Back restores your previous view."),
+    ("Map", "Scroll to zoom out. Select a loading port and choose View cargoes to open its results. The left and right arrows visit ports to the west and east. Use the crosshair to return to your selected port at the current zoom. Escape or Back restores your previous view."),
     ("Search", "Find voyages by port, country, cargo ID or commodity."),
     ("Cargo", "The only pick you need. Every ship that could carry it is priced and ranked."),
-    ("Rank by", "What counts as best: profit after hire, daily earnings before hire, or profit if costs rise"),
+    ("Rank by", "Order ships by profit after hire, daily earnings before hire, or profit if costs rise."),
     ("Lift", "Filled with each ship's most profitable cargo size. Type tonnes to compare every ship at one size."),
     ("Vessel", "Optional. Adds one ship's economics, fuel and draft checks and schedule below the ranking."),
     ("Date", "Choose a year and month for bunker prices, or use each cargo’s laycan month."),
@@ -156,16 +161,16 @@ def rank_method_picker():
 def stem_card(cc):
     cargo, ports = cc["cargo"], cc["ports"]
     load, discharge = ports[cargo["load_port"]], ports[cargo["discharge_port"]]
-    place = " · ".join(dict.fromkeys([load["country"], load["region"]]))
-    rows = [("Cargo", f'{cargo["cargo_id"]} · {cargo["commodity"].replace("_", " ")}'),
+    place = ", ".join(dict.fromkeys([load["country"], load["region"]]))
+    rows = [("Cargo", f'{cargo["cargo_id"]} ({cargo["commodity"].replace("_", " ")})'),
             ("Discharge", f'{discharge["port_name"]} {cargo["discharge_port"]}'),
-            ("Lift", "Best per vessel" if cc["per_vessel"] else f'{cc["lift"]:,.0f} t' + (" · suggested" if cc["lift"] == cc["suggested_lift"] else "")),
+            ("Lift", "Best per vessel" if cc["per_vessel"] else f'{cc["lift"]:,.0f} t' + (" (suggested)" if cc["lift"] == cc["suggested_lift"] else "")),
             ("Permitted", f'{float(cargo["minimum_quantity_tonnes"]):,.0f}–{float(cargo["maximum_quantity_tonnes"]):,.0f} t'),
             ("Laycan", _laycan(cargo)),
             (_freight_label(cargo), f'${float(cargo["contract_freight_rate_usd_per_tonne"]):.2f}/t')]
     st.html(f'<div class="stem-card"><div class="stem-head"><span class="stem-icon"><span class="lucide icon-anchor"></span></span>'
             f'<div><b>{e(load["port_name"])} <span class="code">{e(cargo["load_port"])}</span></b>'
-            f'<small>{e(place)} · load port</small></div></div><div class="stem-grid">'
+            f'<small>Load port in {e(place)}</small></div></div><div class="stem-grid">'
             + "".join(f'<div><small>{e(a)}</small><b>{e(b)}</b></div>' for a, b in rows) + '</div></div>')
 
 
@@ -201,10 +206,10 @@ def candidate_card(row, cc, rank, focus_id):
               f'<span class="tag bad">{e(", ".join(CHECK_NAMES.get(c, c) for c in row["failed_checks"]))}</span>')
     head = (f'<div class="cand-head"><span class="cand-id"><i class="dot {"good" if feasible else "bad"}"></i>'
             f'{vessel_link(row["vessel_id"])}{tags}</span>{status}</div>'
-            f'<p class="cand-spec">{"Chartered in" if hired else "Capesize"} · <span class="num">{float(vessel["dwt_tonnes"]):,.0f}</span> DWT · '
-            + (f'Best lift <span class="num">{row["selected_lift_tonnes"]:,.0f}</span> t · ' if cc["per_vessel"] else "") +
-            f'Open {e(port)} · {e(_utc(vessel["available_from_utc"]).strftime("%d %b"))}'
-            + (f' · hire <span class="num">{e(usd(float(vessel["hire_rate_usd_per_day"])))}</span>/day assumed' if hired else "") + '</p>')
+            f'<p class="cand-spec"><span>{"Chartered in" if hired else "Capesize"}</span><span><span class="num">{float(vessel["dwt_tonnes"]):,.0f}</span> DWT</span>'
+            + (f'<span>Best lift <span class="num">{row["selected_lift_tonnes"]:,.0f}</span> t</span>' if cc["per_vessel"] else "") +
+            f'<span>Open at {e(port)} from {e(_utc(vessel["available_from_utc"]).strftime("%d %b"))}</span>'
+            + (f'<span>Hire <span class="num">{e(usd(float(vessel["hire_rate_usd_per_day"])))}</span>/day assumed</span>' if hired else "") + '</p>')
     margin = 100 * row["voyage_contribution_usd"] / row["freight_revenue_usd"] if row["freight_revenue_usd"] else None
     if feasible:
         cells = [("TCE before hire", f'{usd(row["tce_usd_per_day"])}/day', _sign_style(row["tce_usd_per_day"])),
@@ -234,7 +239,7 @@ def candidate_card(row, cc, rank, focus_id):
     with st.container(border=True, key=f'cand_{row["vessel_id"]}'):
         st.html(f'<div class="cand{" cand-focus" if focus else ""}">' + head + metrics + foot + note + '</div>')
         if row["vessel_id"] == st.session_state.get("selected_vessel"):
-            st.html('<p class="cand-selected"><i class="dot info"></i>Selected · shown on the map and below</p>')
+            st.html('<p class="cand-selected"><i class="dot info"></i>Selected, shown on the map and below</p>')
         else:
             # Hidden: the vessel code in the card head and in the specifications table clicks it.
             st.button(f'Select {row["vessel_id"]}', key=f'pick_{row["vessel_id"]}', on_click=select_vessel, args=(row["vessel_id"],))
@@ -247,14 +252,14 @@ def ticker_items(cc, focus, rank=None):
     vid = focus["vessel_id"]
     status = "FEASIBLE" if focus["feasible"] else "FAILS " + ", ".join(CHECK_NAMES.get(c, c) for c in focus["failed_checks"]).upper()
     return [
-        f'{vid} · {f"RANK {rank}" if rank else "NOT RANKED"} · {status}',
+        f'{vid} {f"RANK {rank}" if rank else "NOT RANKED"}, {status}',
         f'{vid} OPEN {ports[vessel["current_port"]]["port_name"].upper()} {_utc(vessel["available_from_utc"]).strftime("%d %b").upper()}',
         f'{vid} {ports[cargo["load_port"]]["port_name"].upper()} TO {ports[cargo["discharge_port"]]["port_name"].upper()}',
         f'{vid} BALLAST {focus["ballast_distance_nm"]:,.0f} NM + LADEN {focus["laden_distance_nm"]:,.0f} NM',
         f'{vid} ECONOMICAL SPEED {vessel["economical_ballast_speed_knots"]} / {vessel["economical_laden_speed_knots"]} KN',
-        f'{vid} LOAD ETA {_when(focus["arrival_at_load_utc"]).upper()} · SLACK {laycan_display.format_slack(focus["laycan_slack_days"], places=2, signed=True).upper()}',
-        f'{vid} VOYAGE {focus["voyage_days"]:.1f} DAYS · LIFT {focus["selected_lift_tonnes"]:,.0f} T',
-        f'{vid} TCE {usd(focus["tce_usd_per_day"])}/DAY · CONTRIBUTION {usd(focus["voyage_contribution_usd"])}',
+        f'{vid} LOAD ETA {_when(focus["arrival_at_load_utc"]).upper()}, SLACK {laycan_display.format_slack(focus["laycan_slack_days"], places=2, signed=True).upper()}',
+        f'{vid} VOYAGE {focus["voyage_days"]:.1f} DAYS, LIFT {focus["selected_lift_tonnes"]:,.0f} T',
+        f'{vid} TCE {usd(focus["tce_usd_per_day"])}/DAY, CONTRIBUTION {usd(focus["voyage_contribution_usd"])}',
         f'{vid} SUMMER-DRAFT HEADROOM {focus["draft_margin_m"]:.2f} M',
     ]
 
@@ -263,7 +268,7 @@ def ticker(items):
     # Ticker board: the run is doubled so the scroll loops seamlessly; the copy is hidden from screen readers.
     # The motion is a transform-only animation, so the compositor runs it without restyling the page.
     run = "".join(f'<span>{e(item)}</span>' for item in items)
-    return (f'<div class="ticker" aria-label="{e(" · ".join(items))}">'
+    return (f'<div class="ticker" aria-label="{e(", ".join(items))}">'
             f'<div class="ticker-track"><div class="ticker-run">{run}</div><div class="ticker-run" aria-hidden="true">{run}</div></div></div>')
 
 
@@ -275,7 +280,7 @@ def matrix(rows, cc, ranks, focus_id):
         slack_style = _sign_style(r["laycan_slack_days"])
         pick = "" if r["vessel_id"] == st.session_state.get("selected_vessel") else f' data-pick="{e(r["vessel_id"])}"'
         body += (f'<tr class="{"selected" if r["vessel_id"] == focus_id else ""}"{pick}>'
-                 f'<td><span class="matrix-id">{vessel_link(r["vessel_id"])}{rank_tag(ranks.get(r["vessel_id"]))}</span><small>{float(v["dwt_tonnes"]):,.0f} DWT · {e(port)}{f" · lift {r['selected_lift_tonnes']:,.0f} t" if cc["per_vessel"] else ""}</small></td>'
+                 f'<td><span class="matrix-id">{vessel_link(r["vessel_id"])}{rank_tag(ranks.get(r["vessel_id"]))}</span><small>{float(v["dwt_tonnes"]):,.0f} DWT, {e(port)}{f", lift {r['selected_lift_tonnes']:,.0f} t" if cc["per_vessel"] else ""}</small></td>'
                  f'<td class="num">{e(_when(r["arrival_at_load_utc"]))}<small class="signed-metric" style="{slack_style}"><strong>{laycan_display.format_slack(r["laycan_slack_days"], places=2, signed=True)} slack</strong></small></td>'
                  f'<td class="num">{r["ballast_days"]:.1f} / {r["laden_days"]:.1f} days<small>{r["ballast_distance_nm"]:,.0f} / {r["laden_distance_nm"]:,.0f} nm</small></td>'
                  f'<td class="num">{r["voyage_days"]:.1f} days<small>wait {r["laycan_wait_days"]:.1f} days</small></td>'
@@ -312,7 +317,7 @@ def market_strip(cc):
         b = cc["baltic"]
         items.append(f'Baltic {e(b["route"])} {e(b["name"])} ({e(b["period"])}) <b>${b["usd_per_tonne"]:.2f}/t</b>, market context only')
     if cc["bunker_prices"]:
-        items.append(f'VLSFO <b>${cc["bunker_prices"].get("VLSFO", 0):,.0f}/t</b> · MGO <b>${cc["bunker_prices"].get("MGO", 0):,.0f}/t</b> '
+        items.append(f'VLSFO <b>${cc["bunker_prices"].get("VLSFO", 0):,.0f}/t</b>, MGO <b>${cc["bunker_prices"].get("MGO", 0):,.0f}/t</b> '
                      f'({e(cc["pricing_location"])}, {e(cc["period"])})')
     best = cc["best"]
     if best:
@@ -520,7 +525,7 @@ def voyages_page(cc):
             with st.container(border=True, key="voyage_map_panel"):
                 note = f'Focused: {focus["vessel_id"]}' + ("" if focus["vessel_id"] == selected else " (top ranked)" if cc["best"] else " (none feasible)")
                 if len(drawn) < len(rows):
-                    note += f' · top {MAP_LIMIT} of {len(rows)} on map'
+                    note += f', top {MAP_LIMIT} of {len(rows)} on map'
                 heading("Ballast and laden legs", note)
                 render_candidate_map(cc["cargo"], drawn, focus["vessel_id"], cc["ports"], cc["vessels"],
                                      _on_globe_port, **globe_options)
@@ -528,7 +533,7 @@ def voyages_page(cc):
             with st.container(border=True, key="matrix_panel"):
                 title, action = st.columns([1, .28], vertical_alignment="center")
                 with title:
-                    heading("Voyage specifications and feasibility", f'{cc["cargo"]["cargo_id"]} · {"best lift per vessel" if cc["per_vessel"] else f"{cc['lift']:,.0f} t"} · {cc["period"]} prices · USD')
+                    heading("Voyage specifications and feasibility", f'{cc["cargo"]["cargo_id"]} with {"best lift per vessel" if cc["per_vessel"] else f"{cc['lift']:,.0f} t"} at {cc["period"]} prices, in USD')
                 with action, st.container(horizontal=True, gap="small", key="voyages_exports"):
                     st.download_button("Export CSV", export_frame(shown, cc).to_csv(index=False).encode("utf-8"),
                         file_name=f'{cc["cargo"]["cargo_id"]}_{cc["period"]}_vessels.csv', mime="text/csv",

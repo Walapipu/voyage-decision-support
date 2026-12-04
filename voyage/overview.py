@@ -13,12 +13,12 @@ from voyage.map_view import _coordinates, _draw, locations
 from voyage.analytics_charts import CHECKS
 from voyage.data import load_tables
 from voyage.market import all_cargoes, all_vessels
-from voyage.plan import (TIGHT_SLACK_DAYS, _changes, _row as plan_row, alternatives, assignment_gap,
-                         best_voyage, build_plan, plan_gap_breakdown, plan_voyage, set_charter_policy,
-                         unassigned_cargo, what_if, why_not)
+from voyage.plan import (DEFAULT_CONTROLS, TIGHT_SLACK_DAYS, _changes, _row as plan_row, alternatives,
+                         assignment_gap, best_voyage, build_plan, plan_gap_breakdown, plan_voyage,
+                         set_charter_policy, unassigned_cargo, what_if, why_not)
 from voyage.plan_insight import (NOTES_KEY, assignment, changed_from_recommendation, describe, note_status,
                                  recommended_assignment, save_note, switch_candidates)
-from voyage.plan_session import active_controls, apply_plan_action
+from voyage.plan_session import active_controls, apply_plan_action, apply_plan_actions
 from voyage.voyages_view import check_reasons
 
 STAGE_NAMES = {"ballast": "Ballast", "wait": "Wait", "load": "Load", "laden": "Laden", "discharge": "Discharge"}
@@ -34,6 +34,13 @@ _EDITOR = st.components.v2.component(
     isolate_styles=False,
 )
 _EDITOR_CSS = Path(__file__).with_name("plan_editor.css")
+# Overview selection keys and fleet timeline picks: mounted with the timeline, so it only lives on
+# the Overview page and goes away with it.
+_KEYS = st.components.v2.component(
+    "overview_keys",
+    js=Path(__file__).with_name("overview_keys.js").read_text(encoding="utf8"),
+    isolate_styles=False,
+)
 
 
 def e(value):
@@ -95,6 +102,29 @@ def focus_row(vessel_id, cargo_id, lift):
     state.map_view = "Selected"
 
 
+def _pick_action():
+    """A fleet timeline click toggles focus exactly like a plan row click. The Up and Down keys only
+    move the focus, so a repeated key press never clears it."""
+    payload = st.session_state.overview_keys.pick
+    if not isinstance(payload, dict):
+        return
+    vessel, cargo = payload.get("vessel_id"), payload.get("cargo_id")
+    plan = build_plan(st.session_state.get("price_period"), controls=active_controls())
+    voyage = plan_voyage(plan, vessel)
+    if not voyage or voyage["cargo_id"] != cargo:
+        return
+    if payload.get("mode") == "select":
+        state = st.session_state
+        if tuple(state.get("plan_focus") or ()) == (vessel, cargo):
+            return
+    focus_row(vessel, cargo, voyage["lift"])
+
+
+def is_alternative(plan):
+    """True when the session's edits give a different assignment from the recommendation."""
+    return assignment(plan) != recommended_assignment(plan["period"])
+
+
 def header(plan, pricing_control):
     with st.container(key="overview_head"):
         title, label, pricing, ask = st.columns([1, .08, .16, .14], vertical_alignment="center", gap="small")
@@ -103,7 +133,8 @@ def header(plan, pricing_control):
         else:
             stamp = plan["computed"].astimezone(timezone.utc).strftime("%d %b, %H:%M UTC")
             prices = (datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "laycan-month") + " prices"
-            name = "Full plan infeasible" if plan["uncovered"] else "Recommended Plan"
+            name = ("Full plan infeasible" if plan["uncovered"] else
+                    "Alternative Plan" if is_alternative(plan) else "Recommended Plan")
             title.html(f'<div class="overview-title"><h1>{name}</h1><span class="computed">'
                        f'Computed {e(stamp)}<br>{e(prices)}</span></div>')
         label.html('<span class="pricing-label">Pricing</span>')
@@ -174,6 +205,9 @@ def _plan_action():
     if action == "note":
         _note_action(payload.get("vessel_id"), payload.get("text"))
         return
+    if action == "switch":
+        _switch_action(payload.get("vessel_id"), payload.get("other_vessel"), payload.get("cargo_id"))
+        return
     if action not in {"pin", "swap", "rule", "unpin", "charter_rule", "reset"}:
         return
     try:
@@ -183,6 +217,24 @@ def _plan_action():
         state.overview_plan_feedback = (False, str(exc))
     else:
         state.overview_plan_feedback = (True, result["message"])
+
+
+def _switch_action(vessel_id, challenger, cargo_id):
+    """Apply a switch orb's suggestion: pin the challenger to the cargo, as the plan editor does
+    for a manual reassignment, and re-plan the rest. A pin holding the cargo on the current vessel
+    is released first, since the cargo moves."""
+    state = st.session_state
+    pins = dict(active_controls().pins)
+    edits = [dict(action="unpin", vessel_id=v) for v, c in pins.items() if c == cargo_id and v != challenger]
+    edits.append(dict(action="pin", vessel_id=challenger, cargo_id=cargo_id))
+    try:
+        if vessel_id not in all_vessels():
+            raise ValueError("Choose a vessel from the plan.")
+        apply_plan_actions(edits)
+    except ValueError as exc:
+        state.overview_plan_feedback = (False, str(exc))
+    else:
+        state.overview_plan_feedback = (True, f"{challenger} now carries {cargo_id} instead of {vessel_id}.")
 
 
 def _note_action(vessel_id, text):
@@ -225,11 +277,16 @@ def _switch_orb(candidate):
     if not candidate:
         return ""
     label, tip, aria = describe(candidate)
-    chip = f'plan-switch-{candidate["vessel_id"]}'
+    vessel, other, cargo = candidate["vessel_id"], candidate["challenger"], candidate["cargo_id"]
+    chip = f'plan-switch-{vessel}'
+    tip = f"{tip}\nSelect to give {cargo} to {other} and re-plan the rest."
     return (f'<button type="button" class="plan-switch-orb" aria-expanded="false" aria-controls="{e(chip)}" '
             f'aria-label="{e(aria)}"></button>'
-            f'<span class="plan-switch-chip" id="{e(chip)}" tabindex="0" hidden data-tip="{e(tip)}" '
-            f'aria-description="{e(tip)}"><i class="lucide icon-swap" aria-hidden="true"></i>{e(label)}</span>')
+            f'<span class="plan-switch-chip" id="{e(chip)}" hidden>'
+            f'<button type="button" class="plan-switch-apply" data-plan-switch="{e(other)}" '
+            f'data-plan-switch-from="{e(vessel)}" data-plan-switch-cargo="{e(cargo)}" data-tip="{e(tip)}" '
+            f'aria-description="{e(tip)}">'
+            f'<i class="lucide icon-swap" aria-hidden="true"></i>{e(label)}</button></span>')
 
 
 def _row_actions(vessel):
@@ -271,11 +328,38 @@ def _plan_editor(plan, controls, tables, original, notes):
     )
 
 
+def _restore_recommended():
+    try:
+        result = apply_plan_action("reset")
+    except ValueError as exc:
+        st.session_state.overview_plan_feedback = (False, str(exc))
+    else:
+        st.session_state.overview_plan_feedback = (True, result["message"])
+
+
+def _alternative_badge(plan, current, original):
+    """Marks an edited plan whose assignment differs from the recommendation, with the moves and
+    the contribution difference in its tooltip. The Plan view adds a button that restores it."""
+    if current == original:
+        return ""
+    recommended = build_plan(plan["period"], controls=DEFAULT_CONTROLS)["contribution"]
+    delta = plan["contribution"] - recommended
+    tip = "\n".join([
+        "This is an alternative, not the recommended plan. Your edits changed the assignment.",
+        f"Moves from the recommendation: {_moves(_changes(original, current))}",
+        f"Contribution {_dollars(plan['contribution'])} against {_dollars(recommended)} recommended, {signed(delta)}",
+        "Restore recommended clears every plan edit and returns to the recommendation.",
+    ])
+    return (f'<span class="tag warn plan-alt-badge" tabindex="0" data-tip="{e(tip)}" '
+            f'aria-description="{e(tip)}">Alternative plan</span>')
+
+
 def plan_table(plan, focus, chosen=None):
     """chosen is the focus the user picked; focus may also be the default first voyage."""
     with st.container(key="plan_panel"):
         title, switch, note = st.columns([.3, .5, 1], vertical_alignment="center", gap="small")
-        title.html('<div class="panel-head"><h3>The plan</h3></div>')
+        current, original = assignment(plan), recommended_assignment(plan["period"])
+        title.html(f'<div class="panel-head plan-title"><h3>The plan</h3>{_alternative_badge(plan, current, original)}</div>')
         with switch:
             view = st.segmented_control("Plan view", ["Plan", "Alternatives", "Unassigned"], key="plan_view",
                                         format_func=lambda v: f"Unassigned ({len(plan['unassigned'])})" if v == "Unassigned" else v,
@@ -289,16 +373,20 @@ def plan_table(plan, focus, chosen=None):
         controls = active_controls()
         tables = load_tables()
         rules, pins = dict(controls.rules), dict(controls.pins)
-        current, original = assignment(plan), recommended_assignment(plan["period"])
         notes = st.session_state.get(NOTES_KEY) or {}
         candidates = switch_candidates(plan["period"], controls)
         feedback = st.session_state.pop("overview_plan_feedback", None)
-        if feedback:
-            ok, message = feedback
-            note.html(f'<div class="panel-head plan-note" role="{"status" if ok else "alert"}">'
-                      f'<small>{e(message)}</small></div>')
-        else:
-            note.html('<div class="panel-head plan-note"><small>Select a row to focus. Right-click or use ⋯ to edit.</small></div>')
+        alternative = current != original
+        if feedback or alternative:
+            with note.container(key="plan_status", horizontal=True, horizontal_alignment="right",
+                                vertical_alignment="center", gap="small"):
+                if feedback:
+                    ok, message = feedback
+                    st.html(f'<div class="panel-head plan-note" role="{"status" if ok else "alert"}">'
+                            f'<small tabindex="0" data-tip="{e(message)}">{e(message)}</small></div>')
+                if alternative:
+                    st.button("Restore recommended", key="plan_restore", type="tertiary", icon=":material/undo:",
+                              on_click=_restore_recommended)
         with st.container(key="plan_scroll"):
             st.html('<div class="plan-grid plan-head plan-edit-row"><span>Vessel</span><span>Cargo</span><span>Route</span>'
                     '<span class="num">TCE /day</span><span class="num">Contribution</span><span class="num">Status</span>'
@@ -397,13 +485,18 @@ def fleet_timeline(plan, focus):
             picked = focus is not None and focus["vessel_id"] == v["vessel_id"]
             label = (f'{v["vessel_id"]} → {v["cargo_id"]}: available {day(v["start"])}, laycan {day(opens)} to {day(closes)}, '
                      f'free {day(v["end"])}, {laycan_display.format_slack(v["slack"])} slack')
-            rows.append(f'<div class="tl-row{" picked" if picked else ""}" role="img" aria-label="{e(label)}">'
+            rows.append(f'<div class="tl-row{" picked" if picked else ""}" role="button" tabindex="0" '
+                        f'aria-pressed="{"true" if picked else "false"}" data-tl-vessel="{e(v["vessel_id"])}" '
+                        f'aria-label="{e(label)}">'
                         f'<b>{e(v["vessel_id"])} <span>→ {e(v["cargo_id"])}</span></b>'
                         f'<div class="tl-track"><i class="tl-start" style="left:{at(v["start"]):.2f}%"></i>{"".join(segments)}'
                         f'<i class="tl-laycan" style="left:{at(opens):.2f}%;width:{at(closes) - at(opens):.2f}%"></i></div>'
                         f'<em class="{"warn" if v["tight"] else "good"}">{laycan_display.format_slack(v["slack"])}</em></div>')
         st.html(f'<div class="tl"><div class="tl-axis"><b>Vessel → cargo</b><div>{"".join(ticks)}</div><em>Slack</em></div>'
                 f'<div class="tl-body">{"".join(rows)}</div></div>')
+        _KEYS(key="overview_keys", on_pick_change=_pick_action,
+              data={"rows": [{"vessel_id": v["vessel_id"], "cargo_id": v["cargo_id"]} for v in plan["voyages"]],
+                    "picked": focus["vessel_id"] if focus else None})
 
 
 def _availability(plan):

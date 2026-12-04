@@ -25,11 +25,17 @@ export default function render({ data, parentElement, setTriggerValue }) {
 
     const selected = data.period ? parseDate(data.period + "-01") : undefined;
     const children = (...elements) => ({ default: () => elements });
+    // The view box is cropped to the stroke, so the chevron's ink meets the edge of the month grid.
+    const chevron = d => h("svg", {
+      class: "reka-month-chevron", viewBox: "8 4 8 16", width: 10, height: 20, fill: "none", stroke: "currentColor",
+      "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true",
+    }, [h("path", { d })]);
     const rows = (date) => Array.from({ length: 3 }, (_, row) =>
       h(MonthPickerGridRow, { key: row }, children(
         ...Array.from({ length: 4 }, (_, column) => {
           const month = date.set({ month: 4 * row + column + 1, day: 1 });
-          return h(MonthPickerCell, { key: month.toString(), month }, children(
+          // The cell takes its month as `date`; only the trigger inside takes `month`.
+          return h(MonthPickerCell, { key: month.toString(), date: month }, children(
             h(MonthPickerCellTrigger, { class: "reka-month-cell", month }),
           ));
         }),
@@ -48,9 +54,9 @@ export default function render({ data, parentElement, setTriggerValue }) {
       }, {
         default: ({ date }) => [
           h(MonthPickerHeader, { class: "reka-month-header" }, children(
-            h(MonthPickerPrev, { "aria-label": "Previous year" }, children("‹")),
+            h(MonthPickerPrev, { "aria-label": "Previous year" }, children(chevron("m15 18-6-6 6-6"))),
             h(MonthPickerHeading, { class: "reka-month-year" }, children(String(date.year))),
-            h(MonthPickerNext, { "aria-label": "Next year" }, children("›")),
+            h(MonthPickerNext, { "aria-label": "Next year" }, children(chevron("m9 18 6-6-6-6"))),
           )),
           h(MonthPickerGrid, { class: "reka-month-grid" }, children(
             h(MonthPickerGridBody, {}, children(...rows(date))),

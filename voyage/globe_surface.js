@@ -347,6 +347,21 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode, rout
     const prismPositions = prism.attributes.position;
     const topVertices = Array.from({length: prismPositions.count}, (_, index) => prismPositions.getY(index) === 1);
     const prismMaterial = new THREE.MeshStandardMaterial({roughness: .95, flatShading: true});
+    // Rise: 0 to 1 while the map first appears. Each column starts by its screen x, so the
+    // relief grows from left to right; at 1 the columns are drawn at full height.
+    const rise = {value: 1};
+    prismMaterial.onBeforeCompile = shader => {
+        shader.uniforms.clayRise = rise;
+        shader.vertexShader = "uniform float clayRise;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+            #include <begin_vertex>
+            if (clayRise < 1.0) {
+                vec4 riseClip = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+                float riseX = clamp(riseClip.x / riseClip.w * .5 + .5, 0.0, 1.0);
+                float riseLocal = clamp((clayRise - riseX * ${clayRiseStagger.toFixed(3)}) / ${(1 - clayRiseStagger).toFixed(3)}, 0.0, 1.0);
+                transformed.y *= 1.0 - pow(1.0 - riseLocal, 3.0);
+            }
+        `);
+    };
     const tiles = new Map();
     let activeTiles = [];
     const [forward, right, up, normal, west, north, position] = Array.from({length: 7}, () => new THREE.Vector3());
@@ -464,14 +479,15 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode, rout
         const sightline = forward.toArray();
         for (const {port, shaft, radial, u, v} of beacons) {
             const style = clayBeaconStyle(port, view, routeMode, routeColors);
-            const size = style.radius / radius, length = style.height / radius;
             basePosition.copy(radial).multiplyScalar(terrain.radiusAt(u, v, relief) + .35 / radius);
-            shaft.material = beaconMaterial(style);
-            shaft.position.copy(basePosition).addScaledVector(radial, length / 2);
-            shaft.scale.set(size, length, size);
             screen.copy(basePosition).project(camera);
             port.baseX = (screen.x + 1) * width / 2;
             port.baseY = (1 - screen.y) * height / 2;
+            const grown = clayRiseAt(rise.value, port.baseX / width);
+            const size = style.radius / radius, length = Math.max(1e-5, grown * style.height / radius);
+            shaft.material = beaconMaterial(style);
+            shaft.position.copy(basePosition).addScaledVector(radial, length / 2);
+            shaft.scale.set(size, length, size);
             headPosition.copy(basePosition).addScaledVector(radial, length);
             screen.copy(headPosition).project(camera);
             port.x = (screen.x + 1) * width / 2;
@@ -523,6 +539,9 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode, rout
         pick(x, y, touch) {
             return clayPickBeacon(ports, x, y, touch);
         },
+        setRise(value) {
+            rise.value = value;
+        },
         destroy() {
             for (const mesh of tiles.values()) mesh?.dispose();
             for (const resource of [overview, material, sphere.geometry, prism, prismMaterial, post]) resource.dispose();
@@ -530,6 +549,14 @@ function createClayWebGL(THREE, canvas, context, terrain, ports, routeMode, rout
             renderer.dispose();
         },
     };
+}
+
+// The share of the rise spent waiting for a column's turn; the rest is its own growth.
+const clayRiseStagger = .55;
+function clayRiseAt(progress, x) {
+    if (progress >= 1) return 1;
+    const local = Math.max(0, Math.min(1, (progress - Math.max(0, Math.min(1, x)) * clayRiseStagger) / (1 - clayRiseStagger)));
+    return 1 - (1 - local) ** 3;
 }
 
 function clayTone(u, v, elevation) {

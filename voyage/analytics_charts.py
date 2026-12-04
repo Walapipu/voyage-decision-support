@@ -71,11 +71,11 @@ def style(fig, dark, height):
 def _hover(row):
     status = "Feasible" if row["ranking_eligible"] else "Fails: " + failed(row)
     m = margin(row)
-    return (f"<b>{label(row)}</b> · {row['selected_lift_tonnes']:,.0f} t<br>{status}<br>"
+    return (f"<b>{label(row)}</b><br>Lift {row['selected_lift_tonnes']:,.0f} t<br>{status}<br>"
             f"Contribution ${row['voyage_contribution_usd']:,.0f}" + (f" ({m:.1f}%)" if m is not None else "") +
             f"<br>Stressed contribution ${row['stress_contribution_usd']:,.0f}"
-            f"<br>TCE ${row['tce_usd_per_day']:,.0f}/day · {row['voyage_days']:.1f} days"
-            f"<br>Laycan slack {laycan_display.format_slack(row['laycan_slack_days'], signed=True)} · draft headroom {row['limiting_draft_margin_m']:.3f} m")
+            f"<br>TCE ${row['tce_usd_per_day']:,.0f}/day<br>Voyage {row['voyage_days']:.1f} days"
+            f"<br>Laycan slack {laycan_display.format_slack(row['laycan_slack_days'], signed=True)}<br>Draft headroom {row['limiting_draft_margin_m']:.3f} m")
 
 
 def _mix(a, b, t):
@@ -247,20 +247,37 @@ def heatmap(rows, vessels, cargoes, focus, dark, objective="contribution"):
             note = f"<b>{short(r[metric])}{suffix}</b>"
             if not compact:
                 note += f'<br>{r["selected_lift_tonnes"] / 1e3:,.1f}k t'
-            fig.add_annotation(x=cg, y=v, text=note, showarrow=False, font=dict(size=10 if compact else 11, color=colour))
-    fig.add_trace(go.Heatmap(z=z, x=cargoes, y=vessels, customdata=hover, hovertemplate="%{customdata}<extra></extra>",
+            fig.add_annotation(x=cargoes.index(cg), y=vessels.index(v), text=note, showarrow=False, font=dict(size=10 if compact else 11, color=colour))
+    fig.add_trace(go.Heatmap(z=z, x=list(range(len(cargoes))), y=list(range(len(vessels))), hoverinfo="skip",
                              colorscale=[[i / (len(scale) - 1), h] for i, h in enumerate(scale)],
                              zmid=0 if diverging else None, zmin=None if diverging else low, zmax=None if diverging else high,
                              xgap=3, ygap=3, hoverongaps=False, showscale=bool(values),
                              colorbar=dict(thickness=8, len=.9, outlinewidth=0, tickprefix="$", tickformat="~s",
                                            tickfont=dict(size=10, color=c["muted"]), title=dict(text=unit, side="top"))))
     if len(values) < len(rows):
-        fig.add_trace(go.Heatmap(z=failures, x=cargoes, y=vessels, customdata=hover,
+        fig.add_trace(go.Heatmap(z=failures, x=list(range(len(cargoes))), y=list(range(len(vessels))), hoverinfo="skip",
                                  colorscale=[[0, c["field"]], [1, c["field"]]], zmin=0, zmax=1,
                                  xgap=3, ygap=3, hoverongaps=False, showscale=False,
                                  text=[["✕" if value else "" for value in row] for row in failures],
                                  texttemplate="%{text}", textfont=dict(size=14, color=c["text2"]),
-                                 hovertemplate="%{customdata}<extra></extra>"))
+                                 ))
+    # Plotly cannot select heat-map cells, so an invisible grid of points over each cell takes the hover and the
+    # click. Points are 0.2 cell apart, so the nearest one always lies in the cell under the pointer.
+    px, py, pick, tip = [], [], [], []
+    for yi, v in enumerate(vessels):
+        for xi, cg in enumerate(cargoes):
+            if (v, cg) not in cell:
+                continue
+            for dx in (-.4, -.2, 0, .2, .4):
+                for dy in (-.33, 0, .33):
+                    px.append(xi + dx)
+                    py.append(yi + dy)
+                    pick.append(f"{v}|{cg}")
+                    tip.append(hover[yi][xi])
+    fig.add_trace(go.Scatter(x=px, y=py, mode="markers", customdata=pick, hovertext=tip, hovertemplate="%{hovertext}<extra></extra>",
+                             marker=dict(size=14, opacity=0), selected=dict(marker=dict(opacity=0)),
+                             unselected=dict(marker=dict(opacity=0)), showlegend=False))
+    fig.update_layout(clickmode="event+select", dragmode=False, hoverdistance=-1)
     focused = bool(focus) and focus in cell
     if focused:
         # Same accent as the focused bubble in the TCE chart, so the two read as one selection.
@@ -272,7 +289,8 @@ def heatmap(rows, vessels, cargoes, focus, dark, objective="contribution"):
                       line=dict(color=c["surface"], width=1.5))
 
     def ticks(ids, hot):
-        return dict(type="category", categoryorder="array", categoryarray=ids, tickmode="array", tickvals=ids,
+        # Linear axes with named ticks, so the selection overlay can sit between cell centres.
+        return dict(type="linear", tickmode="array", tickvals=list(range(len(ids))),
                     ticktext=[f'<span style="color:{c["accent"]}"><b>{i}</b></span>' if focused and i == hot else i for i in ids])
 
     fig.update_yaxes(range=[len(vessels) - .5, -.5], showgrid=False, tickfont=dict(family="Source Code Pro, monospace", size=11, color=c["text"]),
@@ -357,13 +375,13 @@ def cost_share(rows, dark):
         share = [100 * r[key] / r["freight_revenue_usd"] if r["freight_revenue_usd"] else 0 for r in rows]
         fig.add_trace(go.Bar(y=y, x=share, name=name, orientation="h", meta={"grow_on_view": True},
                              marker=dict(color=colour, line_width=0),
-                             customdata=[r[key] for r in rows], hovertemplate=name + " %{x:.1f}% · $%{customdata:,.0f}<extra>%{y}</extra>"))
+                             customdata=[r[key] for r in rows], hovertemplate=name + " %{x:.1f}%<br>$%{customdata:,.0f}<extra>%{y}</extra>"))
     share = [margin(r) or 0 for r in rows]
     fig.add_trace(go.Bar(y=y, x=[max(s, 0) for s in share], name="Contribution", orientation="h",
                          marker=dict(color=c["track"], line_width=0),
                          text=[f"{s:.1f}%" for s in share], textposition="inside", insidetextanchor="end",
                          textfont=dict(color=c["text"], size=11), customdata=[r["voyage_contribution_usd"] for r in rows],
-                         hovertemplate="Contribution %{text} · $%{customdata:,.0f}<extra>%{y}</extra>"))
+                         hovertemplate="Contribution %{text}<br>$%{customdata:,.0f}<extra>%{y}</extra>"))
     _bar_track(fig, y, [sum(trace.x[i] for trace in fig.data) for i in range(len(rows))], c["track"])
     _stacked_layout(fig, dark, len(rows))
     fig.update_xaxes(ticksuffix="%", range=[0, max(100, max((100 - s for s in share), default=100) + 5)], title_text="Share of freight revenue")

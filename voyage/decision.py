@@ -169,8 +169,9 @@ def ranking_evidence(ranked, objective, objective_winners, near_tie_pct=1.0):
     if runner and winner[basis]:
         gap_pct = 100 * (winner[basis] - runner[basis]) / abs(winner[basis])
     near_tie = gap_pct is not None and abs(gap_pct) <= near_tie_pct
-    display = status + (f' · near tie ({gap_pct:.1f}% contribution gap)' if near_tie else "") + (
-        f' · draft-limited lift ({winner["limiting_draft_margin_m"]:.3f} m limiting margin)' if draft_limited else "")
+    notes = ([f'a near tie ({gap_pct:.1f}% contribution gap)'] if near_tie else []) + (
+        [f'a draft-limited lift ({winner["limiting_draft_margin_m"]:.3f} m limiting margin)'] if draft_limited else [])
+    display = status + (", with " + " and ".join(notes) if notes else "")
     return {"objective": objective, "label": label, "status": status,
             "draft_limited": draft_limited, "status_display": display,
             "winner": winner["vessel_id"], "lift_tonnes": winner["selected_lift_tonnes"],

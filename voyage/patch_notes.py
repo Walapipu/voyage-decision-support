@@ -16,6 +16,41 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.64", "2026-12-05 03:30", "Dataset tab, keyboard shortcuts and one-click switches", "", [
+        ("GLOBAL", [("Navigation", [
+            "Fleet, Freight and Ports are combined into one Dataset tab with a button for each view",
+            "The sidebar is grouped with dividers: Overview, AI Assistant, Voyages and Analytics; then Dataset and Reports; then Documents and Settings",
+            ("Keyboard shortcuts", ["Hold Shift and press Tab for the next tab; hold Tab and press Shift for the previous tab, which opens the profile menu from Overview",
+                                    "Help in the profile menu lists every shortcut with keycaps"]),
+        ]), ("UI/UX", [
+            "The profile menu is 25% narrower",
+            "The laycan month picker drops the box around its arrows, lines them up with Jan and Apr, and uses larger year and month text",
+            "Dot separators are replaced with plain wording across every tab, and faded notes beside ? icons are folded into their tooltips",
+        ]), ("Bug fixes", [
+            "The laycan month picker now loads its calendar view instead of falling back to the plain list",
+        ])]),
+        ("OVERVIEW", [("Fleet plan", [
+            "Clicking the swap in a switch alert applies it and re-plans the rest; the plan is then marked Alternative plan with a Restore recommended button",
+            "Clicking a vessel in the fleet timeline focuses it, as in the plan card",
+            "Up and Down move through the plan rows",
+            "The select-a-row hint above the plan is removed",
+        ]), ("Bug fixes", [
+            "Opening a row menu after a rerun no longer raises a page error",
+        ])]),
+        ("VOYAGES", [("UI/UX", [
+            "The globe shows a skeleton with a left-to-right ripple while loading, then the route columns rise from left to right",
+            "Left and Right step between ports, Space opens the shown port, and Down moves to the search box and then the ranking menu",
+            "KPI figures match the Overview size, with fuel and stage days in a panel beside them",
+            "The red check tooltip puts the failing figures in bold",
+            "How to use is shorter",
+        ])]),
+        ("ANALYTICS", [("UI/UX", [
+            "Feasible only turns blue when active",
+            "KPI figures match the Overview size, with their details in a panel beside them",
+            "Heat-map cells are clickable and focus the pairing, in step with the TCE bubbles",
+            "The filter labels sit on one line, and waterfall amounts sit inside their columns where they fit",
+        ])]),
+    ]),
     ("1.63", "2026-12-05 00:10", "Switch alerts, trader reasons and rate overrides", "", [
         ("OVERVIEW", [("Fleet plan", [
             ("Switch alerts", ["A pulsing green dot marks a planned voyage whose vessel could change if fuel moves within ±20% or a delay of up to 5 days occurs",

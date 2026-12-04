@@ -1,4 +1,10 @@
+// A rerun can render again without first calling the returned cleanup; the previous render's
+// listeners would then act on a menu that is no longer in the page.
+let previousCleanup = null;
+
 export default function render({ data, parentElement, setTriggerValue }) {
+  previousCleanup?.();
+  previousCleanup = null;
   const view = document.createElement("div");
   view.className = "plan-editor-ui";
   view.innerHTML = `
@@ -267,7 +273,7 @@ export default function render({ data, parentElement, setTriggerValue }) {
   for (const vessel of data.vessels) {
     const node = makeButton(vessel.id, () => selectVessel(vessel.id), vesselList);
     metadata(node, [vessel.owned ? "Owned" : "Market", vessel.cargo ? "" : "Available",
-      vessel.rule !== "any" ? data.rules[vessel.rule] : "", vessel.pinned ? "Pinned" : ""].filter(Boolean).join(" · "));
+      vessel.rule !== "any" ? data.rules[vessel.rule] : "", vessel.pinned ? "Pinned" : ""].filter(Boolean).join(", "));
     vesselNodes.set(vessel.id, node);
     listen(node, "dragover", event => {
       if (!dragged) return;
@@ -386,6 +392,16 @@ export default function render({ data, parentElement, setTriggerValue }) {
   listen(panel, "click", event => {
     const trigger = event.target.closest("[data-plan-actions]");
     if (trigger) anchoredMenu(trigger);
+    // A switch orb's chip applies its suggestion: the challenger takes the cargo and the rest re-plans.
+    const switcher = event.target.closest("[data-plan-switch]");
+    if (switcher && !switcher.disabled) {
+      switcher.disabled = true;
+      switcher.setAttribute("aria-busy", "true");
+      submit({
+        action: "switch", vessel_id: switcher.dataset.planSwitchFrom,
+        other_vessel: switcher.dataset.planSwitch, cargo_id: switcher.dataset.planSwitchCargo,
+      });
+    }
   });
   listen(panel, "contextmenu", event => {
     const trigger = actionsFrom(event.target);
@@ -409,10 +425,13 @@ export default function render({ data, parentElement, setTriggerValue }) {
   rowsObserver.observe(panel, { childList: true, subtree: true });
   const diagramObserver = new ResizeObserver(drawConnections);
   diagramObserver.observe(diagram);
-  return () => {
+  const cleanup = () => {
     controller.abort();
     rowsObserver.disconnect();
     diagramObserver.disconnect();
     view.remove();
+    if (previousCleanup === cleanup) previousCleanup = null;
   };
+  previousCleanup = cleanup;
+  return cleanup;
 }

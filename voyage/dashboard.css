@@ -88,6 +88,19 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .st-key-sidebar_foot [data-testid="stPopover"] button:hover{background:var(--field)!important;}
 .st-key-profile_actions [data-testid="stButton"] button,
 .st-key-profile_actions [data-testid="stButton"] button>div{justify-content:flex-start;text-align:left;}
+/* Profile menu: 75% of Streamlit's 271px popover. */
+[data-testid="stPopoverBody"]:has(.st-key-profile_actions){width:203px!important;min-width:203px!important;max-width:203px!important;}
+/* Keyboard shortcuts dialog: keys drawn as keycaps, grouped by page. */
+.hk-sheet{display:flex;flex-direction:column;gap:var(--s3);}
+.hk-group h4{margin:0 0 var(--s1);font-size:14px;font-weight:600;color:var(--text);}
+.hk-group dl{display:grid;grid-template-columns:minmax(132px,max-content) 1fr;align-items:center;gap:var(--s1) var(--s3);margin:0;padding:0;}
+.hk-group dt{margin:0;padding:0;}
+.hk-group dd{margin:0;font-size:13px;line-height:1.4;color:var(--text2);}
+.hk-keys{display:inline-flex;align-items:center;gap:var(--s1);white-space:nowrap;}
+.hk-join{font-size:12px;color:var(--muted);}
+.hk-keys kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 var(--s1);box-sizing:border-box;
+ border:1px solid var(--linestrong);border-bottom-width:3px;border-radius:6px;background:var(--field);
+ font-family:inherit;font-size:13px;font-weight:500;line-height:1;color:var(--text);}
 [data-testid="stSidebarHeader"]{height:0!important;min-height:0!important;padding:0!important;margin:0!important;}
 [data-testid="stSidebar"]>div{padding:0!important;}
 [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p{color:var(--text2);}
@@ -102,6 +115,8 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 [data-testid="stSidebar"] [data-testid="stRadioOption"]{display:flex;align-items:center;gap:var(--s1);}
 [data-testid="stSidebar"] [data-testid="stRadioOption"]:before{content:'';position:absolute;left:11px;top:9px;width:18px;height:18px;background:var(--muted);mask-repeat:no-repeat;mask-position:center;mask-size:contain;}
 [data-testid="stSidebar"] [data-testid="stRadioOption"][data-selected="true"]:before{background:var(--blue);}
+/* Nav groups: Overview to Analytics, then Dataset and Reports, then Documents and Settings. */
+[data-testid="stSidebar"] [role="radiogroup"]>div:is(:nth-child(5),:nth-child(7)){margin-top:var(--s1);padding-top:var(--s1);border-top:1px solid var(--line);}
 .brand{display:flex;align-items:center;gap:var(--s1);height:32px;margin:0 0 var(--s2);padding:0 40px 0 0;}
 .brand>div{min-width:0;}
 .brand b,.brand small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -322,7 +337,16 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .tl-axis span:first-child{transform:none;}
 .tl-body{flex:1 1 0;min-height:0;overflow:auto;scrollbar-width:thin;}
 .tl-row{height:36px;}
+/* A timeline row selects its voyage like a plan row; the hidden component handles clicks and Up/Down */
+.tl-row[data-tl-vessel]{cursor:pointer;transition:background-color 150ms var(--ease);}
+.tl-row[data-tl-vessel]:hover{background:var(--field);}
+.tl-row[data-tl-vessel]:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;}
+.st-key-timeline_panel_home [data-testid="stElementContainer"]:has(.overview-keys-mount),.overview-keys-mount,.st-key-timeline_panel_home .st-key-overview_keys{position:absolute!important;width:0!important;height:0!important;min-height:0!important;overflow:hidden!important;pointer-events:none;}
 .tl-row.picked{background:var(--field);box-shadow:inset 2px 0 0 var(--blue);}
+/* Plan card title: marks a plan whose assignment differs from the recommendation */
+.plan-title{justify-content:flex-start;flex-wrap:nowrap;}
+.plan-alt-badge{cursor:default;}
+.plan-alt-badge:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
 .tl-row b{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--text);white-space:nowrap;}
 .tl-row b span{color:var(--muted);}
 .tl-row em{font-style:normal;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;}
@@ -534,6 +558,22 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .mini{display:flex;flex-direction:column;gap:var(--s1);padding:var(--s2);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);}
 .mini small,.mini em{margin:0;font-size:12px;line-height:1.4;color:var(--muted);font-style:normal;}
 .mini strong{margin:0;font-size:20px;font-weight:600;line-height:1.2;color:var(--text);font-variant-numeric:tabular-nums;}
+/* Voyages details: the four KPIs at the Overview KPI size, with fuel and stage days beside them. */
+.voyage-kpi-row{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);gap:var(--s1);align-items:stretch;}
+.st-key-voyage_details .mini{padding:var(--s1) var(--s2);justify-content:center;}
+.st-key-voyage_details .mini strong{font-size:clamp(22px,1.85vw,32px);white-space:nowrap;}
+.voyage-facts{display:grid;align-content:center;gap:var(--s2);padding:var(--s1) var(--s2);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);}
+.facts-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums;}
+.facts-table th,.facts-table td{padding:2px 0 2px var(--s1);text-align:right;white-space:nowrap;}
+.facts-table th:first-child,.facts-table td:first-child{padding-left:0;}
+.facts-table thead th{font-weight:500;color:var(--muted);}
+.facts-table thead th:first-child{text-align:left;font-weight:600;color:var(--text);}
+.facts-table tbody th{font-weight:400;text-align:left;color:var(--text2);}
+.facts-table tbody td{color:var(--text);font-weight:500;}
+.facts-table tbody tr+tr>*{border-top:1px solid var(--line);}
+.stage-days :is(th,td):not(:first-child){text-align:left;}
+.stage-days i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px;vertical-align:1px;}
+@media(max-width:1100px){.voyage-kpi-row{grid-template-columns:1fr;}}
 .details{display:grid;grid-template-columns:1fr 1fr;gap:var(--s1) var(--s2);margin:var(--s2) 0;}
 .detail{display:flex;justify-content:space-between;gap:var(--s1);border-bottom:1px solid var(--line);padding:var(--s1) 0;font-size:12px;}
 .detail span{color:var(--text2);}
@@ -624,7 +664,7 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .tag.rank.bronze{color:var(--bronze);background:var(--bronzewash);font-weight:600;}
 .matrix-id{display:flex;align-items:center;gap:var(--s1);}
 .matrix-id .tag{padding:0 var(--s1);font-size:11px;}
-.cand-spec{margin:var(--s1) 0 var(--s1);font-size:12px;line-height:1.4;color:var(--text2);}
+.cand-spec{display:flex;flex-wrap:wrap;gap:0 var(--s2);margin:var(--s1) 0 var(--s1);font-size:12px;line-height:1.4;color:var(--text2);}
 .cand-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s1) var(--s2);padding:var(--s1) var(--s2);background:var(--field);border-radius:var(--r-md);}
 .cand-metrics small{display:block;font-size:12px;line-height:1.4;color:var(--muted);}
 .cand-metrics strong{display:block;font-size:16px;font-weight:600;line-height:1.3;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -725,6 +765,9 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .kf-tip{position:fixed;inset:auto;margin:0;overflow:visible;z-index:1000300;max-width:320px;padding:var(--s1) var(--s1);border:1px solid var(--linestrong);border-radius:var(--r-md);
  background:var(--raised);color:var(--text);font-size:12px;line-height:1.5;white-space:pre-line;box-shadow:0 8px 24px rgba(0,0,0,.28);pointer-events:none;}
 .kf-tip[hidden]{display:none;}
+.kf-tip b{font-weight:700;font-variant-numeric:tabular-nums;}
+/* Voyages hotkeys: Down focuses the search box, then Rank by, with a visible ring. */
+.kf-key-target:focus-visible{outline:2px solid var(--blue)!important;outline-offset:2px;}
 .matrix-wrap{height:100%;overflow:auto;scrollbar-width:thin;}
 .matrix-table thead th{position:sticky;top:0;background:var(--panel);z-index:1;}
 .matrix-table td small{color:var(--muted);}
@@ -862,11 +905,22 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 [class*="st-key-an_"] [data-testid="stPlotlyChart"]{margin-top:0;}
 .st-key-an_row1 [data-testid="stColumn"]>div,.st-key-an_row2 [data-testid="stColumn"]>div,.st-key-an_row3 [data-testid="stColumn"]>div{height:100%;}
 .st-key-an_heat,.st-key-an_tce,.st-key-an_costs,.st-key-an_time,.st-key-an_months,.st-key-an_lift{height:100%;}
+/* KPI cards on the left, the detail behind them on the right; value size matches the Overview. */
+.an-kpis{display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr);gap:var(--s2);align-items:stretch;}
+.an-kpis .kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+.an-kpis .kpi h4{font-size:15px;font-weight:600;margin-bottom:3px;}
+.an-kpis .kpi strong{font-size:clamp(22px,1.85vw,32px);white-space:nowrap;}
+.an-kpi-details{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;gap:var(--s1) var(--s2);margin:0;padding:var(--s1) var(--s2);
+ background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);font-size:13px;line-height:1.4;}
+.an-kpi-details dt{color:var(--muted);}
+.an-kpi-details dd{margin:0;color:var(--text);font-variant-numeric:tabular-nums;}
+@container analytics (max-width:840px){.an-kpis{grid-template-columns:minmax(0,1fr);}}
 .an-facts{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s1);}
 .an-facts dl{display:grid;grid-template-columns:auto 1fr;gap:var(--s1) var(--s2);margin:0;font-size:13px;}
 .an-facts dt{color:var(--muted);}
 .an-facts dd{margin:0;color:var(--text);font-variant-numeric:tabular-nums;}
-.an-filter-label{display:flex;align-items:center;gap:var(--s1);margin-bottom:var(--s1);font-size:12px;color:var(--text2);}
+.st-key-an_filters>div>[data-testid="stVerticalBlock"]{gap:0!important;}
+.an-filter-label{display:flex;align-items:center;gap:var(--s1);height:24px;margin-bottom:4px;font-size:12px;color:var(--text2);}
 :is(.chart-help,.filter-help){display:inline-grid;place-items:center;vertical-align:middle;width:18px;height:18px;
  border:1px solid var(--muted);border-radius:50%;color:var(--text2);font-family:inherit;font-size:12px;font-weight:600;line-height:1;cursor:help;}
 :is(.chart-help,.filter-help):is(:hover,:focus-visible){color:var(--blue);border-color:currentColor;}
@@ -884,7 +938,7 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 :is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:is(:focus-visible,[data-focus-visible]){outline:2px solid currentColor;outline-offset:-4px;}
 .st-key-an_filters button[data-variant="pills"]{min-width:64px;justify-content:center;border-radius:6px!important;background:transparent!important;border:1px solid var(--linestrong)!important;color:var(--muted)!important;}
 .st-key-an_filters button[data-variant="pills"]:hover{color:var(--text)!important;background:var(--field)!important;}
-.st-key-an_filters button[data-variant="pills"][data-selected="true"]{background:var(--raised)!important;border-color:var(--linestrong)!important;color:var(--text)!important;}
+.st-key-an_filters button[data-variant="pills"][data-selected="true"]{background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
 :is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:is([aria-checked="true"],[aria-pressed="true"],[data-selected]:not([data-selected="false"])){
  background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
 /* Vessel and cargo codes stay in mono, as in the charts and table. */
@@ -1013,11 +1067,15 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-price_month_grid button:not([kind="primary"]):hover{background:var(--raised);}
 .st-key-price_month_header,.reka-month-header{display:grid!important;grid-template-columns:36px minmax(0,1fr) 36px;
  align-items:center;gap:var(--s1)!important;}
-.st-key-price_month_header button{width:36px;height:36px;padding:0!important;}
+.st-key-price_month_header button{width:36px;height:36px;padding:0!important;border:0!important;background:transparent!important;color:var(--text2)!important;}
+.st-key-price_month_header button:enabled:hover{color:var(--text)!important;}
+.st-key-price_year_previous button{justify-content:flex-start;}
+.st-key-price_year_next button{justify-content:flex-end;}
+.st-key-price_month_grid button p{font-size:16px!important;}
 .st-key-price_month_header [data-testid="stButton"] p{position:absolute;width:1px;height:1px;
  overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 .st-key-price_month_header [data-testid="stNumberInputContainer"]{background:transparent!important;border-color:transparent!important;}
-.st-key-price_month_header [data-testid="stNumberInputField"]{text-align:center;font-size:16px!important;font-weight:600;
+.st-key-price_month_header [data-testid="stNumberInputField"]{text-align:center;font-size:20px!important;font-weight:600;
  background:transparent!important;color:var(--text)!important;}
 .st-key-price_month_header :is([data-testid="stNumberInputStepUp"],[data-testid="stNumberInputStepDown"]){display:none!important;}
 .st-key-price_month_header [data-testid="stNumberInputContainer"]:focus-within{border-color:var(--blue)!important;}
@@ -1035,17 +1093,36 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
  [data-testid="stLayoutWrapper"]:has(>.st-key-price_month_fallback),.st-key-price_month_fallback){display:none!important;}
 .st-key-price_month_panel [data-testid="stElementContainer"]:has(.reka-month-ready) {width:100%;}
 .reka-month-ready{color:var(--text);font:inherit;}
-.reka-month-header{margin-bottom:var(--s1);}
-.reka-month-year{margin:0;text-align:center;font-size:16px;font-weight:600;line-height:1.25;}
-.reka-month-header button{display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:var(--r-md);
- font-size:22px;font-weight:400;line-height:1;color:inherit;background:var(--field);cursor:pointer;}
+/* The year arrows are bare icons at the two ends of the month grid: the header is inset by the
+   grid's border spacing, so the left arrow starts with Jan and the right arrow ends with Apr. */
+.reka-month-header{margin-bottom:var(--s1);padding:0 5px;}
+.reka-month-year{margin:0;text-align:center;font-size:20px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums;}
+.reka-month-header button{display:grid;align-items:center;width:36px;height:36px;padding:0;border:0;border-radius:var(--r-md);
+ line-height:1;color:var(--text2);background:transparent;cursor:pointer;transition:color 150ms var(--ease);}
+.reka-month-chevron{display:block;}
+.reka-month-header button:first-child{justify-items:start;}
+.reka-month-header button:last-child{justify-items:end;}
 .reka-month-header button:disabled{opacity:.45;cursor:default;}
+.reka-month-header button:enabled:hover{color:var(--text);}
 .reka-month-grid{width:100%;border-spacing:4px;table-layout:fixed;}
-.reka-month-cell{display:grid;place-items:center;min-height:40px;border-radius:var(--r-md);cursor:pointer;}
-.reka-month-header button:enabled:hover,.reka-month-cell:hover{background:var(--raised);}
+.reka-month-cell{display:grid;place-items:center;min-height:40px;border-radius:var(--r-md);cursor:pointer;font-size:16px;}
+.reka-month-cell:hover{background:var(--raised);}
 .reka-month-cell[data-selected]{background:var(--blue);color:var(--onblue);}
 .reka-month-cell[data-today]:not([data-selected]){box-shadow:inset 0 0 0 1px var(--line);}
 .reka-month-header button:focus-visible,.reka-month-cell:focus-visible{outline:2px solid var(--blue);outline-offset:1px;}
+
+/* Dataset page: Fleet, Freight and Ports as one joined segmented control, like the Analytics filters. */
+.st-key-dataset_view{margin-bottom:var(--s1);}
+.st-key-dataset_view button[data-variant="segmented_control"]{min-width:88px;justify-content:center;padding:0 var(--s2)!important;border-radius:0!important;
+ background:var(--panel)!important;border-color:var(--linestrong)!important;color:var(--text2)!important;
+ transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease)!important;}
+.st-key-dataset_view button[data-variant="segmented_control"]:first-of-type{border-radius:6px 0 0 6px!important;}
+.st-key-dataset_view button[data-variant="segmented_control"]:last-of-type{border-radius:0 6px 6px 0!important;}
+.st-key-dataset_view button[data-variant="segmented_control"]:hover{color:var(--text)!important;background:var(--field)!important;}
+.st-key-dataset_view button[data-variant="segmented_control"] *{color:inherit!important;}
+.st-key-dataset_view button[data-variant="segmented_control"]:is(:focus-visible,[data-focus-visible]){outline:2px solid currentColor;outline-offset:-4px;}
+.st-key-dataset_view button[data-variant="segmented_control"]:is([aria-checked="true"],[aria-pressed="true"],[data-selected]:not([data-selected="false"])){
+ background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
 
 :is(.st-key-selection,.st-key-overview_head) [data-testid="stColumn"]:has(.st-key-pricing_controls){
  flex-basis:188px!important;

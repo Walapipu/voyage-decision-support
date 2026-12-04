@@ -412,7 +412,7 @@ export default function render({parentElement, data, setTriggerValue}) {
             tip.dataset.canOpen = String(canOpen);
             tipPort = port;
             tipName.textContent = port.name;
-            tipLocation.textContent = port.country + " · " + port.code;
+            tipLocation.textContent = port.country + " (" + port.code + ")";
             const cargoHint = resultsMode ? "" : canOpen ? "Click the beacon again to view cargoes." :
                 port.hasCargo ? "Open loading cargo available" : "No open cargoes load here";
             tipDetails.textContent = [cargoHint, port.detail].filter(Boolean).join("\n");
@@ -1055,43 +1055,175 @@ export default function render({parentElement, data, setTriggerValue}) {
         e.preventDefault();
         e.stopPropagation();
     });
-    draw();
-    function loadImage(src) {
-        return new Promise(resolve => {
-            const image = new Image();
-            image.addEventListener("load", () => resolve(image), {once: true});
-            image.addEventListener("error", () => resolve(null), {once: true});
-            image.src = src;
-        });
+    // Voyages hotkeys. The globe is on the Voyages page whenever that page shows, and only then,
+    // so its listener scopes the keys to the page and leaves with it.
+    // Left and Right press the map's port arrows; Space opens the port they show.
+    // Down focuses the search box, then the Rank by menu; Space types in or opens the focused one.
+    // Up steps back, and Escape leaves either. Keys are left alone while typing or in a dialog.
+    const keyTargets = () => [".st-key-voyage_search", ".st-key-ranking_objective"]
+        .map(key => document.querySelector(key + ' .react-aria-ComboBox [role="group"], ' + key + ' [data-baseweb="select"] > div'))
+        .filter(Boolean);
+    const typingIn = el => Boolean(el?.closest?.("input, textarea, select, [contenteditable=''], [contenteditable=true]"));
+    const keysPaused = () => document.body.classList.contains("shippy-open") ||
+        Boolean(document.querySelector('[data-testid="stDialog"], dialog[open], [data-testid="stSelectboxVirtualDropdown"], ' +
+                                       '.react-aria-Popover, [data-baseweb="popover"]'));
+    const interactive = el => el?.closest?.('button, a[href], input, select, textarea, summary, [role="button"], [role="radio"], ' +
+        '[role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [role="slider"]');
+    function focusTarget(target) {
+        target.tabIndex = -1;
+        target.classList.add("kf-key-target");
+        target.focus({focusVisible: true});
+        target.scrollIntoView({block: "nearest"});
+        listen(target, "blur", () => target.classList.remove("kf-key-target"), {once: true});
     }
-    Promise.all([loadImage(clayElevationSource), typeof clayCoastSource === "string" ? loadImage(clayCoastSource) : null])
-    .then(([image, coast]) => {
-        if (cancelled) return;
-        if (image || coast) {
-            terrain = clayTerrain(data.countries, image, coast);
-            if (centered && !animation && !gesture) {
-                const port = byCode(centered);
-                if (port) ({longitude, latitude, offsetRatio} = centerTarget(port, zoom, offsetRatio));
-            }
-            fallback.destroy();
-            fallback = createClayFallback(fallbackCanvas, terrain);
-            surface = fallback;
+    function openTarget(target, index) {
+        const input = target.querySelector("input");
+        if (index === 0) {
+            input?.focus();
+            return;
         }
+        // The menu opens through its own Open button, as with a click.
+        input?.focus();
+        target.querySelector('button[aria-haspopup="listbox"]')?.click();
+    }
+    function pressStep(direction) {
+        const button = [...stepButtons].find(b => b.dataset.portStep === String(direction));
+        if (!button || button.disabled || !root.isConnected || !root.offsetParent) return false;
+        button.click();
+        button.classList.add("is-pressed");
+        setTimeout(() => button.classList.remove("is-pressed"), 160);
+        return true;
+    }
+    function openShown() {
+        const port = byCode(closePort) || byCode(centered);
+        if (!port || opening || !root.isConnected) return false;
+        if (!resultsMode) {
+            activate(port);
+            return true;
+        }
+        if (!port.hasCargo || port.code === data.selected) return false;
+        stop();
+        opening = true;
+        setTriggerValue("port", {code: port.code, camera: {view: readCamera(), history}});
+        return true;
+    }
+    listen(document, "keydown", e => {
+        if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Escape"].includes(e.key)) return;
+        const active = document.activeElement;
+        const targets = keyTargets();
+        const index = targets.indexOf(active);
+        if (index < 0 && (typingIn(active) || keysPaused())) {
+            // Escape from the search box or menu input leaves it once no menu is open.
+            if (e.key === "Escape" && !keysPaused() && targets.some(t => t.contains(active))) {
+                e.preventDefault();
+                active.blur();
+            }
+            return;
+        }
+        const path = e.composedPath();
+        const onGlobe = path.includes(root);
+        const plain = !interactive(active);
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            // Radios, sliders and the focused globe keep their own arrow keys.
+            if (onGlobe || (index < 0 && !plain)) return;
+            if (pressStep(e.key === "ArrowLeft" ? -1 : 1)) e.preventDefault();
+        } else if (e.key === "ArrowDown") {
+            if (onGlobe || (index < 0 && !plain)) return;
+            const next = targets[Math.min(index + 1, targets.length - 1)];
+            if (!next) return;
+            e.preventDefault();
+            if (next !== active) focusTarget(next);
+        } else if (e.key === "ArrowUp") {
+            if (index < 0) return;
+            e.preventDefault();
+            if (index > 0) focusTarget(targets[index - 1]);
+            else active.blur();
+        } else if (e.key === " ") {
+            if (index >= 0) {
+                e.preventDefault();
+                openTarget(active, index);
+            } else if (plain && openShown()) e.preventDefault();
+        } else if (e.key === "Escape" && index >= 0) {
+            e.preventDefault();
+            active.blur();
+        }
+    }, {capture: true});
+    draw();
+    // The relief and route beacons need the elevation images and WebGL. The first time they load,
+    // a skeleton covers the flat placeholder frame; then the columns rise from left to right.
+    // Once the detailed terrain is cached, a later mount draws them at once.
+    let riseFrame;
+    function mountSurface() {
         const context = sceneCanvas.getContext("webgl2", {alpha: true, antialias: true});
         if (context) {
             clayThree ??= clayThreeLibrary();
             webgl = createClayWebGL(clayThree, sceneCanvas, context, terrain, ports, routeMode, data.routeColors);
             surface = webgl;
         }
-        draw();
-        if (webgl) root.classList.add("has-webgl");
-    }).catch(() => {
+    }
+    function riseColumns() {
+        if (!webgl || reducedMotion.matches) return;
+        const start = performance.now(), duration = 1100;
+        webgl.setRise(0);
+        function frame(now) {
+            const progress = Math.min(1, (now - start) / duration);
+            webgl?.setRise(progress);
+            if (radius) drawPorts();
+            riseFrame = progress < 1 && !cancelled ? requestAnimationFrame(frame) : undefined;
+        }
+        frame(start);
+    }
+    function failSurface() {
         webgl?.destroy();
         webgl = null;
         surface = fallback;
         root.classList.remove("has-webgl");
         if (!cancelled) draw();
-    });
+    }
+    const cachedTerrain = clayTerrainCache?.detailed === terrain;
+    root.classList.toggle("is-ready", cachedTerrain);
+    if (cachedTerrain) {
+        try {
+            mountSurface();
+            draw();
+            if (webgl) root.classList.add("has-webgl");
+        } catch {
+            failSurface();
+        }
+    } else {
+        function loadImage(src) {
+            return new Promise(resolve => {
+                const image = new Image();
+                image.addEventListener("load", () => resolve(image), {once: true});
+                image.addEventListener("error", () => resolve(null), {once: true});
+                image.src = src;
+            });
+        }
+        Promise.all([loadImage(clayElevationSource), typeof clayCoastSource === "string" ? loadImage(clayCoastSource) : null])
+        .then(([image, coast]) => {
+            if (cancelled) return;
+            if (image || coast) {
+                terrain = clayTerrain(data.countries, image, coast);
+                if (centered && !animation && !gesture) {
+                    const port = byCode(centered);
+                    if (port) ({longitude, latitude, offsetRatio} = centerTarget(port, zoom, offsetRatio));
+                }
+                fallback.destroy();
+                fallback = createClayFallback(fallbackCanvas, terrain);
+                surface = fallback;
+            }
+            mountSurface();
+            webgl?.setRise(reducedMotion.matches ? 1 : 0);
+            draw();
+            if (webgl) root.classList.add("has-webgl");
+            root.classList.add("is-ready");
+            riseColumns();
+        }).catch(() => {
+            failSurface();
+            root.classList.add("is-ready");
+        });
+    }
     listen(sceneCanvas, "webglcontextlost", event => {
         event.preventDefault();
         if (!webgl) return;
@@ -1117,6 +1249,7 @@ export default function render({parentElement, data, setTriggerValue}) {
     return () => {
         cancelled = true;
         stop();
+        cancelAnimationFrame(riseFrame);
         observer.disconnect();
         vesselObserver.disconnect();
         syncVesselMotion();

@@ -35,7 +35,7 @@ class TourTests(unittest.TestCase):
         script = next(h.proto.body for h in app.get("html") if "kfTour.start" in h.proto.body)
         self.assertIn('window.kfTour.start("Voyages", ', script)
         self.assertIn(json.dumps(TOURS["Voyages"][0][0]), script)
-        for page in ("Voyages", "Fleet"):
+        for page in ("Voyages", "Dataset"):
             app.radio(key="page").set_value(page).run()
             app.session_state.profile_menu = True
             app.button(key="replay_tour").click().run()

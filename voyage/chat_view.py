@@ -99,7 +99,7 @@ def selection_label():
     parts = [state.get("selected_vessel"), state.get("selected_cargo"),
              f"{lift:,.0f} t" if lift else None, state.get("price_period")]
     chosen = [p for p in parts if p]
-    return "Voyage inputs" + (" · " + " · ".join(chosen) if chosen else "")
+    return "Voyage inputs" + (": " + ", ".join(chosen) if chosen else "")
 
 
 def ask(text):

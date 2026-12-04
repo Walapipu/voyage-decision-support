@@ -19,6 +19,11 @@ def html(app):
     return "".join(h.proto.body for h in app.get("html"))
 
 
+
+def _names(axis):
+    """Tick labels without the focus highlight markup."""
+    return [re.sub(r"<[^>]+>", "", t) for t in axis["ticktext"]]
+
 class AnalyticsDataTests(unittest.TestCase):
     def test_sensitivity_fills_switch_at_crossings_and_respect_gaps(self):
         fig = go.Figure()
@@ -159,11 +164,11 @@ class AnalyticsPageTests(unittest.TestCase):
         self.assertEqual(set(guides), {
             "Contribution after hire by vessel and cargo", "TCE against laycan slack",
             "Where the freight revenue goes", "Voyage time by stage", "Bunker-month sensitivity",
-            "Lift sensitivity · CC-01", "Revenue to contribution",
+            "Lift sensitivity for CC-01", "Revenue to contribution",
         })
         self.assertEqual(len(set(guides.values())), 7)
         self.assertNotIn("How to read the charts", [e.label for e in app.expander])
-        self.assertIn("Focus · MF-04 → CC-01", html(app))  # best feasible pairing by contribution
+        self.assertIn("Focus: MF-04 → CC-01", html(app))  # best feasible pairing by contribution
 
     def test_filter_help_is_readable_in_both_themes(self):
         app = self.open()
@@ -244,18 +249,18 @@ class AnalyticsPageTests(unittest.TestCase):
         self.assertFalse(app.get("plotly_chart"))
         app.pills(key="an_show").set_value(None).run()
         heat = json.loads(app.get("plotly_chart")[0].proto.spec)
-        values, failures = heat["data"]
+        values, failures, picker = heat["data"]
         self.assertFalse(values["showscale"])
-        self.assertEqual(heat["layout"]["xaxis"]["categoryarray"], data.committed_ids())
-        self.assertEqual(heat["layout"]["yaxis"]["categoryarray"], data.vessel_ids())
+        self.assertEqual(_names(heat["layout"]["xaxis"]), data.committed_ids())
+        self.assertEqual(_names(heat["layout"]["yaxis"]), data.vessel_ids())
         self.assertEqual(heat["layout"]["xaxis"]["range"], [-.5, 2.5])
         self.assertEqual(heat["layout"]["yaxis"]["range"], [3.5, -.5])
         self.assertEqual(failures["text"], [["✕"] * 3] * 4)
         self.assertEqual(failures["z"], [[1] * 3] * 4)
-        for row in failures["customdata"]:
-            for tip in row:
-                self.assertIn("Fails:", tip)
-                self.assertIn("deadweight, draft", tip)
+        self.assertEqual(len(set(picker["customdata"])), 12)
+        for tip in picker["hovertext"]:
+            self.assertIn("Fails:", tip)
+            self.assertIn("deadweight, draft", tip)
         app.pills(key="an_show").set_value("Feasible only").run()
         self.assertIn(">0 of 12<", html(app))
         self.assertIn("No pairing passes every check", app.info[-1].value)
@@ -297,12 +302,14 @@ class AnalyticsPageTests(unittest.TestCase):
                 self.assertFalse(app.exception)
                 self.assertEqual(app.number_input(key="selected_lift").value, 164125.5)
                 self.assertIn(label + " by vessel and cargo", html(app))
-                heat = next(json.loads(item.proto.spec)["data"][0] for item in app.get("plotly_chart")
+                spec = next(json.loads(item.proto.spec) for item in app.get("plotly_chart")
                             if json.loads(item.proto.spec)["data"][0]["type"] == "heatmap")
+                heat, layout = spec["data"][0], spec["layout"]
                 self.assertEqual(heat["colorbar"]["title"]["text"], unit)
                 rows = compare_vessels("CC-02", 164125.5, objective=objective)["rows"]
                 for row in rows:
-                    value = heat["z"][heat["y"].index(row["vessel_id"])][heat["x"].index("CC-02")]
+                    names = (_names(layout["yaxis"]), _names(layout["xaxis"]))
+                    value = heat["z"][names[0].index(row["vessel_id"])][names[1].index("CC-02")]
                     expected = row[metric] if row["ranking_eligible"] else None
                     self.assertEqual(value, expected)
                 self.assertEqual(set(app.dataframe[-1].value["Lift t"]), {164125.5})
@@ -311,7 +318,7 @@ class AnalyticsPageTests(unittest.TestCase):
         app = self.open()
         app.selectbox(key="selected_vessel").set_value("MF-01").run()
         app.selectbox(key="selected_cargo").set_value("CC-02").run()
-        self.assertIn("Focus · MF-01 → CC-02", html(app))
+        self.assertIn("Focus: MF-01 → CC-02", html(app))
 
 
 if __name__ == "__main__":

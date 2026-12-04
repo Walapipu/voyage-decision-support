@@ -26,7 +26,7 @@ from voyage.month_picker import month_picker, unavailable_message
 from voyage.profile import toggle_theme, profile_menu
 from voyage.tour import tour
 
-st.set_page_config(page_title="KingFish · Voyage Decision Support", page_icon=str(Path(__file__).resolve().parent / "assets/oceanflow-crown.png"), layout="wide", initial_sidebar_state="auto")
+st.set_page_config(page_title="KingFish: Voyage Decision Support", page_icon=str(Path(__file__).resolve().parent / "assets/oceanflow-crown.png"), layout="wide", initial_sidebar_state="auto")
 if st.session_state.get("logged_out"):
     st.title("Session ended")
     st.write("Your profile and conversation were cleared for this session.")
@@ -34,14 +34,17 @@ if st.session_state.get("logged_out"):
         st.session_state.logged_out = False
         st.rerun()
     st.stop()
+NAV_PAGES = ["Overview", "AI Assistant", "Voyages", "Analytics", "Dataset", "Reports", "Documents", "Settings"]
+DATASET_VIEWS = ["Fleet", "Freight", "Ports"]
 SELECTION_DEFAULTS = dict.fromkeys(("selected_vessel", "selected_cargo", "selected_lift", "price_period"))
 for key, value in {**SELECTION_DEFAULTS, "dark_mode":True, "map_view":"Selected",
-                   "ranking_objective":"contribution", "laycan_unit":"Days", "an_show":FEASIBLE_ONLY}.items():
+                   "ranking_objective":"contribution", "laycan_unit":"Days", "an_show":FEASIBLE_ONLY,
+                   "dataset_view":"Fleet"}.items():
     if key not in st.session_state:
         st.session_state[key] = value
 # The Overview has no vessel, cargo or lift widgets; re-assigning keeps these values when
 # their widgets are not drawn on a run instead of letting Streamlit discard them.
-for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period", "map_view", "ranking_objective", "laycan_unit", "an_show"):
+for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period", "map_view", "ranking_objective", "laycan_unit", "an_show", "dataset_view"):
     st.session_state[key] = st.session_state[key]
 
 # Apply chat results before Streamlit instantiates the bound selector widgets.
@@ -56,6 +59,10 @@ if selection_from_chat:
 # A chat shortcut such as /voyages switches page; this must happen before the navigation radio exists.
 if goto_page := st.session_state.pop("goto_page", None):
     st.session_state.page = goto_page
+# Fleet, Freight and Ports are views inside the Dataset page; an old page name opens that view.
+if st.session_state.get("page") in DATASET_VIEWS:
+    st.session_state.dataset_view = st.session_state.page
+    st.session_state.page = "Dataset"
 if st.session_state.pop("close_voyage_selectors", False):
     st.session_state.voyage_selectors = False
 
@@ -72,7 +79,7 @@ def reset_lift():
 
 with st.sidebar:
     st.html(f'<div class="brand"><img class="brandmark" src="{brand_logo_uri()}" alt="KingFish crown"/><div><b>KingFish</b><small>Voyage planner</small></div></div>')
-    page = st.radio("Navigation", ["Overview", "AI Assistant", "Voyages", "Fleet", "Freight", "Ports", "Analytics", "Reports", "Documents", "Settings"], label_visibility="collapsed", key="page")
+    page = st.radio("Navigation", NAV_PAGES, label_visibility="collapsed", key="page")
     with st.container(key="sidebar_foot"):
         user_col, theme_col = st.columns([1, .22], vertical_alignment="center", gap="small")
         with user_col:
@@ -226,7 +233,13 @@ st.html("""<script>(() => {
       if (canPop) tip.popover = 'manual';
       body.append(tip);
     }
-    tip.textContent = el.dataset.tip; tip.hidden = false;
+    // data-tip-bold: figures wrapped in ** show in bold. Built as text nodes, so the tip never parses HTML.
+    if (el.hasAttribute('data-tip-bold')) tip.replaceChildren(...el.dataset.tip.split('**').map((part, i) => {
+      if (!(i % 2)) return document.createTextNode(part);
+      const b = document.createElement('b'); b.textContent = part; return b;
+    }));
+    else tip.textContent = el.dataset.tip;
+    tip.hidden = false;
     if (canPop) { if (tip.matches(':popover-open')) tip.hidePopover(); tip.showPopover(); }
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
     const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
@@ -389,6 +402,42 @@ st.html("""<script>(() => {
   };
   new MutationObserver(watchCharts).observe(document.body, {childList: true, subtree: true});
   watchCharts();
+})();
+(() => {
+  // Page hotkeys, by the order keys go down. Hold Shift and press Tab for the next page; hold Tab
+  // and press Shift for the previous one (from Overview, the profile menu). A Tab alone still moves
+  // focus as usual. Paused while typing in a text box or while a dialog is open.
+  if (window.__kingfishPageKeys) return; window.__kingfishPageKeys = true;
+  const held = [];
+  let combo = false;  // a combo fired while Tab is down: its key repeats must not move focus
+  const typing = el => !!el && (el.isContentEditable || el.matches('textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="button"])'));
+  const paused = () => typing(document.activeElement) || document.body.classList.contains('shippy-open')
+    || !!document.querySelector('[data-testid="stDialog"]');
+  const go = step => {
+    const options = [...document.querySelectorAll('[data-testid="stSidebar"] [data-testid="stRadioOption"]')];
+    if (!options.length) return;
+    const at = Math.max(0, options.findIndex(o => o.querySelector('input')?.checked));
+    if (step < 0 && at === 0) {
+      document.querySelector('.st-key-sidebar_foot [data-testid="stPopover"] button')?.click();
+      return;
+    }
+    options[(at + step + options.length) % options.length].click();
+  };
+  const release = key => { const i = held.indexOf(key); if (i >= 0) held.splice(i, 1); if (key === 'Tab') combo = false; };
+  document.addEventListener('keydown', event => {
+    const key = event.key;
+    if (key !== 'Tab' && key !== 'Shift') return;
+    if (event.repeat) { if (key === 'Tab' && combo) event.preventDefault(); return; }
+    if (!held.includes(key)) held.push(key);
+    if (event.ctrlKey || event.altKey || event.metaKey || paused()) return;
+    if (key === 'Tab' && held[0] === 'Shift') {
+      event.preventDefault(); combo = true; go(1);
+    } else if (key === 'Shift' && held[0] === 'Tab') {
+      event.preventDefault(); combo = true; go(-1);
+    }
+  }, true);
+  document.addEventListener('keyup', event => release(event.key), true);
+  addEventListener('blur', () => { held.length = 0; combo = false; });
 })();</script>""".replace("__COMMANDS__", json.dumps(COMMANDS)), unsafe_allow_javascript=True)
 
 
@@ -556,12 +605,14 @@ with (home if on_overview else content):
         page_heading(page)
         st.info("Select a vessel, cargo and tonnage to view voyage results.")
 
-    elif page in ("Fleet", "Freight", "Ports"):
-        page_heading(page + " data", "Vessels, cargoes and ports")
-        table_names = {"Fleet":["managed_vessels","market_vessels"], "Freight":["committed_cargoes","market_cargoes"], "Ports":["ports"]}[page]
-        if page in ("Fleet", "Freight"):
+    elif page == "Dataset":
+        view = st.session_state.dataset_view or "Fleet"
+        page_heading(view + " data", "Vessels, cargoes and ports")
+        st.segmented_control("Dataset view", DATASET_VIEWS, key="dataset_view", required=True, label_visibility="collapsed")
+        table_names = {"Fleet":["managed_vessels","market_vessels"], "Freight":["committed_cargoes","market_cargoes"], "Ports":["ports"]}[view]
+        if view in ("Fleet", "Freight"):
             st.info("Market hire offers and freight quotes are not in the data pack. The assumed values shown are ours, derived from the pack's FFA references; see Documents › Market rate assumptions."
-                    + (" No booking or completion statuses are supplied." if page == "Freight" else ""))
+                    + (" No booking or completion statuses are supplied." if view == "Freight" else ""))
         for name in table_names:
             st.subheader(name.replace("_", " ").title())
             frame = pd.DataFrame(tables[name])

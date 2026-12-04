@@ -30,8 +30,8 @@ def _notes_section(notes, e):
             continue
         cargo, original = note.get("cargo"), note.get("original_cargo")
         voyage = f"{cargo or 'Idle'}" + (f" (plan: {original or 'Idle'})" if original != cargo else "")
-        saved = f' · saved {e(note["saved_at"])}' if note.get("saved_at") else ""
-        items.append(f'<li><b>{e(vessel)}</b> · {e(voyage)}{saved}<br>{e(str(note["text"]).strip())}</li>')
+        saved = f', saved {e(note["saved_at"])}' if note.get("saved_at") else ""
+        items.append(f'<li><b>{e(vessel)}</b> on {e(voyage)}{saved}<br>{e(str(note["text"]).strip())}</li>')
     return f'<h3>Trader notes</h3><ul>{"".join(items)}</ul>' if items else ""
 
 
@@ -82,7 +82,7 @@ def analytics_report(case, plan_notes=None):
         focus_label = ranking["label"]
     stress_note = ""
     if ranking and ranking["winner"]:
-        stress_note = (f'<p>{e(ranking["status_display"])} · Stressed contribution '
+        stress_note = (f'<p>{e(ranking["status_display"])}. Stressed contribution '
                        f'USD {focus["stress_contribution_usd"]:,.2f}.</p>')
         if ranking["objective"] == "tce":
             stress_note += f'<p>{e(TCE_GAP_NOTE)}</p>'
@@ -114,10 +114,10 @@ h1{{margin:0;font-size:30px}}h2{{font-size:20px;margin:24px 0 12px}}h3{{font-siz
 li{{margin:8px 0}}pre{{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}}section{{break-inside:avoid}}
 @media(max-width:600px){{main{{margin:0;padding:16px;border-radius:0}}}}@media print{{body{{background:white}}main{{margin:0;padding:0;max-width:none}}.modebar{{display:none!important}}}}
 </style></head><body><main>
-<header><p class="muted">KingFish · Voyage Decision Support</p><h1>Analytics report</h1><p class="muted">Generated {generated}</p></header>
-<p><b>{e(focus['cargo_id'])}</b> · {e(cargo['load_port'])} → {e(cargo['discharge_port'])} · {focus['selected_lift_tonnes']:,.0f} tonnes · Bunker price month {e(focus['bunker_price_period'])}</p>
+<header><p class="muted">KingFish Voyage Decision Support</p><h1>Analytics report</h1><p class="muted">Generated {generated}</p></header>
+<p><b>{e(focus['cargo_id'])}</b>: {e(cargo['load_port'])} → {e(cargo['discharge_port'])}, {focus['selected_lift_tonnes']:,.0f} tonnes, bunker price month {e(focus['bunker_price_period'])}</p>
 <p>Selected vessel: {e(case['row']['vessel_id'])}. {e(comparison['scope'])}</p>
-<div class="summary"><b>{e(focus_label)}</b><p>{e(focus['vessel_id'])} · Contribution USD {focus['voyage_contribution_usd']:,.2f} · TCE USD {focus['tce_usd_per_day']:,.2f}/day · {facts['feasible_count']} / {facts['evaluated_count']} feasible options</p></div>
+<div class="summary"><b>{e(focus_label)}</b><p>{e(focus['vessel_id'])}: contribution USD {focus['voyage_contribution_usd']:,.2f} and TCE USD {focus['tce_usd_per_day']:,.2f}/day. {facts['feasible_count']} of {facts['evaluated_count']} options are feasible.</p></div>
 <p>TCE is before hire; contribution is after hire for the whole voyage. Voyage durations differ, so contribution ranking is not a fleet allocation plan.</p>
 <h2>Vessel comparison</h2><div class="table-wrap">{table}</div>
 <h2>Feasibility and planning notes</h2><ul>{''.join(warnings) or '<li>No additional engine warnings.</li>'}</ul>

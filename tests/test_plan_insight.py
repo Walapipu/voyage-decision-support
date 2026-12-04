@@ -90,6 +90,22 @@ class NoteTests(unittest.TestCase):
             overview._plan_action()
             self.assertEqual(state["plan_notes"], {})
 
+    def test_switch_orb_action_pins_the_challenger_and_marks_an_alternative(self):
+        from voyage import overview
+        state = State(fleet_controls=DEFAULT_CONTROLS, price_period=None)
+        fake = SimpleNamespace(session_state=state)
+        with patch("voyage.overview.st", fake), patch("voyage.plan_session.st", fake):
+            state["overview_plan_editor"] = SimpleNamespace(action={"action": "switch", "vessel_id": "MF-01",
+                                                                     "other_vessel": "MV-06", "cargo_id": "MC-02"})
+            overview._plan_action()
+            self.assertTrue(state["overview_plan_feedback"][0])
+            self.assertIn(("MV-06", "MC-02"), state["fleet_controls"].pins)
+            plan = build_plan(None, controls=state["fleet_controls"])
+            self.assertEqual(assignment(plan)["MV-06"], "MC-02")
+            self.assertTrue(overview.is_alternative(plan))
+            self.assertTrue(changed_from_recommendation("MV-06", assignment(plan), recommended_assignment(None)))
+            self.assertFalse(overview.is_alternative(build_plan(None)))
+
 
 class SwitchCandidateTests(unittest.TestCase):
     def test_mf01_could_switch_to_mv06_on_mc02_with_a_small_fuel_rise(self):
