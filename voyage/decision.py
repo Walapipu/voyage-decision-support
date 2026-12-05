@@ -315,10 +315,13 @@ def switch_point(cargo_id, leader, challenger, factor="bunker_increase", period=
     ("challenger infeasible", after which the leader stands unopposed). The cause and the failed
     checks are returned so a switch is never reported after the leader has already become infeasible
     (Clarifications - Round 2, answer 6: what would change the decision; answer 5: a delay before
-    arrival needs a fresh laycan check). Each vessel keeps its best baseline lift, to the nearest
-    100 t, so this answers "how much would the price or delay have to move for an agreed quantity".
-    direction=1 searches increases, -1 decreases (bunker and port cost only). Returns None when the
-    leader does not lead at the base case, or when nothing changes across the range."""
+    arrival needs a fresh laycan check). At every stress level each vessel carries its largest lift
+    that is legal under that stress, to the nearest 100 t, so a vessel counts as infeasible only when
+    no lift in the contract range passes the checks, not when its base-case lift no longer fits (a
+    discharge delay adds fuel carried at departure). The comparison is between these two vessels
+    only; compare_vessels ranks the whole fleet. direction=1 searches increases, -1 decreases (bunker
+    and port cost only). Returns None when the leader does not lead at the base case, or when nothing
+    changes across the range."""
     if factor not in SWITCH_FACTORS:
         raise ValueError("Choose one of: " + ", ".join(SWITCH_FACTORS))
     policy = policy or load_policy()
@@ -326,18 +329,22 @@ def switch_point(cargo_id, leader, challenger, factor="bunker_increase", period=
     cargo = all_cargoes()[cargo_id]
     low_q, high_q = Decimal(cargo["minimum_quantity_tonnes"]), Decimal(cargo["maximum_quantity_tonnes"])
 
-    def lift_for(vessel_id):
+    def lift_for(vessel_id, scenario):
         fits = lambda q: within_load_limits(calculate_from_tables(tables, vessel_id, cargo_id, q, period, policy,
-                                                                  "economical", BASE))
+                                                                  "economical", scenario))
         return max_loadable_lift(fits, low_q, high_q)
 
-    lifts = {v: lift_for(v) for v in (leader, challenger)}
-    if None in lifts.values():
+    vessels = (leader, challenger)
+    if any(lift_for(v, BASE) is None for v in vessels):
         return None
 
     def state(x):
-        rows = {v: present(calculate_from_tables(tables, v, cargo_id, lifts[v], period, policy, "economical",
-                                                 _switch_scenario(tables, v, factor, x))) for v in lifts}
+        rows = {}
+        for v in vessels:
+            scenario = _switch_scenario(tables, v, factor, x)
+            # Lowest contract lift when none fits, so the row reports which check fails.
+            lift = lift_for(v, scenario) or low_q
+            rows[v] = present(calculate_from_tables(tables, v, cargo_id, lift, period, policy, "economical", scenario))
         if not rows[leader]["feasible"]:
             return "leader infeasible", rows
         if not rows[challenger]["feasible"]:
@@ -362,5 +369,6 @@ def switch_point(cargo_id, leader, challenger, factor="bunker_increase", period=
     return {"cargo_id": cargo_id, "leader": leader, "challenger": challenger, "factor": factor,
             "switch_at": float(end), "cause": cause, "failed_checks": failed,
             "new_choice": leader if cause == "challenger infeasible" else challenger,
-            "lifts": {v: float(q) for v, q in lifts.items()},
+            "lifts": {v: float(base_rows[v]["selected_lift_tonnes"]) for v in vessels},
+            "lifts_at_switch": {v: float(r["selected_lift_tonnes"]) for v, r in rows.items()},
             "baseline_gap_usd": base_rows[leader]["voyage_contribution_usd"] - base_rows[challenger]["voyage_contribution_usd"]}

@@ -108,6 +108,18 @@ class ScenarioEngineTests(unittest.TestCase):
 class ReviewFindingsTests(unittest.TestCase):
     """Findings from Ian's review of the crossover, breakdown and stressed-lift logic (4 Dec 2026)."""
 
+    def test_switch_point_reloads_instead_of_dropping_a_ship(self):
+        """A discharge delay adds fuel carried at departure, so a ship at its base-case limit no longer
+        fits; it should carry a little less, not drop out. MF-03 stays ahead of MF-02 on CC-01 through
+        30 days of discharge delay (it was wrongly reported as infeasible on draft at 4.54 days)."""
+        self.assertIsNone(switch_point("CC-01", "MF-03", "MF-02", "discharge_delay_days"))
+        policy, late = load_policy(), VoyageScenario(discharge_delay_days=5)
+        too_full = present(calculate("MF-03", "CC-01", 171400, None, policy, scenario=late))
+        self.assertIn("draft", too_full["failed_checks"])
+        ranked = compare_vessels("CC-01", objective="stress_contribution", stress=late, vessel_ids={"MF-03"})["rows"][0]
+        self.assertTrue(ranked["ranking_eligible"])
+        self.assertLess(ranked["selected_lift_tonnes"], 171400)
+
     def test_switch_point_reports_a_lost_laycan_before_any_economic_crossover(self):
         """CC-01: MF-03 leads MF-02, but a delay before arrival makes MF-03 miss the laycan at about
         2.62 days, before any economic crossover. The switch is reported there, with its cause."""
