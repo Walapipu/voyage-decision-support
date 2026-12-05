@@ -301,9 +301,16 @@ def _switch_scenario(tables, vessel_id, factor, value):
     economical ballast speed, so every vessel loses the same time."""
     if factor != "ballast_delay_days":
         return VoyageScenario(**{factor: value})
+    return VoyageScenario(additional_ballast_nm=ballast_delay_nm(tables, vessel_id, value))
+
+
+def ballast_delay_nm(tables, vessel_id, days):
+    """A delay before arrival of `days`, as extra ballast miles at the vessel's economical
+    ballast speed: the voyage engine models it as extra sailing, so laycan is rechecked."""
     vessel = index(tables["managed_vessels"] + tables["market_vessels"], "vessel_id")[vessel_id]
     knots = Decimal(str(vessel["economical_ballast_speed_knots"]))
-    return VoyageScenario(additional_ballast_nm=Decimal(value) * knots * 24)
+    days = Decimal(str(days)) if isinstance(days, float) else Decimal(days)
+    return days * knots * 24
 
 
 def switch_point(cargo_id, leader, challenger, factor="bunker_increase", period=None, policy=None,

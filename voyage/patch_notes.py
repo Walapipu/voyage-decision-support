@@ -16,6 +16,19 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.69", "2026-12-05 21:00", "Scenario conditions in the plan card", "", [
+        ("OVERVIEW", [("Scenarios", [
+            ("A fourth plan card view, Scenarios, sits after Unassigned", [
+                "Add a condition for one vessel, managed or market, or for the whole fleet: a fuel price change, a port cost change and extra days before arrival at the load port, waiting at the load port, slower loading or waiting at discharge",
+                "Each condition has Edit and Remove buttons; a vessel's condition can also be applied to the whole fleet",
+                "A vessel's own condition replaces the whole-fleet values only for the fields it sets",
+                "A delay before arrival is sailed as extra ballast at the vessel's economical ballast speed, so laycan is checked again",
+            ]),
+            "The fleet is re-planned under the conditions with the active rules and pins, lifts searched again, and compared with the current plan: contribution after hire, commitments covered, assignments that change and each affected vessel's voyage with any failed check",
+            "Cargill's Round 2 stress tests follow as a table: fuel -20% to +20%, 1 to 5 days waiting at the load port or at discharge, and fuel +10% with one day at the load port, each saying when the delay occurs",
+            "Shippy's context includes the active conditions and the re-planned result",
+        ])]),
+    ]),
     ("1.68", "2026-12-05 19:00", "Market vessels in Analytics", "", [
         ("ANALYTICS", [("UI/UX", [
             "The Vessels filter lists the market vessels (MV) after the managed fleet; only the four managed vessels are selected at first",

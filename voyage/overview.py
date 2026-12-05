@@ -7,7 +7,7 @@ from html import escape
 from pathlib import Path
 
 import streamlit as st
-from voyage import laycan_display
+from voyage import laycan_display, scenario_view
 
 from voyage.map_view import _coordinates, _draw, locations, route_leg
 from voyage.analytics_charts import CHECKS
@@ -366,9 +366,13 @@ def plan_table(plan, focus, chosen=None):
         current, original = assignment(plan), recommended_assignment(plan["period"])
         title.html(f'<div class="panel-head plan-title"><h3>The plan</h3>{_alternative_badge(plan, current, original)}</div>')
         with switch:
-            view = st.segmented_control("Plan view", ["Plan", "Alternatives", "Unassigned"], key="plan_view",
+            view = st.segmented_control("Plan view", ["Plan", "Alternatives", "Unassigned", "Scenarios"], key="plan_view",
                                         format_func=lambda v: f"Unassigned ({len(plan['unassigned'])})" if v == "Unassigned" else v,
                                         default="Plan", label_visibility="collapsed", required=True)
+        st.session_state.pop(scenario_view.PENDING, None)
+        if view == "Scenarios":
+            scenario_view.scenarios_view(plan, note)
+            return
         if view == "Unassigned":
             unassigned_view(plan)
             return
@@ -907,6 +911,11 @@ def alternatives_view(plan, focus, note):
             '<li class="off note"><span>Fewer than two planned voyages</span></li>'
         idle = f'<p>Idle owned vessels: {e(", ".join(alts["idle"]))}</p>' if alts["idle"] else ""
         st.html(f'<div class="avail alts-view"><h4>Swap assigned cargoes</h4><ol class="alts">{swaps}</ol>{idle}{FOOT}</div>')
+
+
+def finish_deferred():
+    """Work the plan card left for the end of the run (the Scenarios view's Round 2 table)."""
+    scenario_view.finish_deferred()
 
 
 def next_availability(plan):

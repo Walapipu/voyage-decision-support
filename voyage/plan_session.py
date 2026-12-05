@@ -13,6 +13,11 @@ def active_controls():
     return st.session_state.get("fleet_controls", DEFAULT_CONTROLS)
 
 
+def active_conditions():
+    """The plan card's scenario conditions (voyage.scenarios.Condition), oldest first."""
+    return tuple(st.session_state.get("scenario_conditions", ()))
+
+
 def _edit(period, controls, action, vessel_id=None, *, cargo_id=None, other_vessel=None, rule=None):
     if action not in {"reset", "charter_rule"} and vessel_id not in all_vessels():
         raise ValueError("Choose a vessel from the plan editor.")
@@ -56,7 +61,7 @@ def apply_plan_actions(edits):
         descriptions.append(description)
     plan = build_plan(period, controls=updated)
     state.fleet_controls = updated
-    state.plan_context = assistant_context(plan)
+    state.plan_context = assistant_context(plan, active_conditions())
     focus = state.get("plan_focus")
     if focus:
         row = plan_voyage(plan, focus[0])

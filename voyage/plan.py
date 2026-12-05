@@ -10,7 +10,8 @@ contributes zero; the comparison does not put voyages of different lengths on a 
 Every function takes an optional engine.VoyageScenario (bunker price change, load-port idle or
 working delay, discharge-port delay, extra ballast, port-cost change). The scenario is applied
 to every voyage and the plan is re-optimised, lifts included: Clarifications - Round 2, answer 5.
-The default (None) is the base case.
+A FleetScenario instead gives chosen vessels their own VoyageScenario, so a delay to one vessel
+re-plans the fleet with only that vessel's voyages repriced. The default (None) is the base case.
 """
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -66,15 +67,45 @@ def _utc(value):
 _cargoes, _vessels = all_cargoes, all_vessels
 
 
+@dataclass(frozen=True)
+class FleetScenario:
+    """Stress cases that differ by vessel. by_vessel gives listed vessels their own
+    engine.VoyageScenario; every other vessel uses default (None is the base case). An entry
+    replaces default for its vessel; voyage.scenarios.fleet_scenario builds the entries from the
+    desk's conditions, combining a vessel's own condition with the whole-fleet one field by field.
+    Hashable, so plans under it are cached like plans under a single VoyageScenario."""
+
+    default: VoyageScenario | None = None
+    by_vessel: tuple[tuple[str, VoyageScenario], ...] = ()
+
+    def for_vessel(self, vessel_id):
+        return dict(self.by_vessel).get(vessel_id, self.default)
+
+
+def vessel_scenario(scenario, vessel_id):
+    """The engine.VoyageScenario one vessel's voyages run under: a plain VoyageScenario (or None)
+    applies to every vessel; a FleetScenario may give this vessel its own."""
+    return scenario.for_vessel(vessel_id) if isinstance(scenario, FleetScenario) else scenario
+
+
 @derived
 @lru_cache(maxsize=8192)
-def _row(vessel_id, cargo_id, lift, period, scenario=None):
+def _voyage_row(vessel_id, cargo_id, lift, period, scenario=None):
     return present(calculate(vessel_id, cargo_id, lift, period, load_policy(), scenario=scenario))
+
+
+def _row(vessel_id, cargo_id, lift, period, scenario=None):
+    return _voyage_row(vessel_id, cargo_id, lift, period, vessel_scenario(scenario, vessel_id))
+
+
+def best_voyage(vessel_id, cargo_id, period, scenario=None):
+    """_best_voyage under the scenario this vessel's voyages run under (see vessel_scenario)."""
+    return _best_voyage(vessel_id, cargo_id, period, vessel_scenario(scenario, vessel_id))
 
 
 @derived
 @lru_cache(maxsize=1024)
-def best_voyage(vessel_id, cargo_id, period, scenario=None):
+def _best_voyage(vessel_id, cargo_id, period, scenario=None):
     """Highest-contribution feasible lift inside the contract range, or None.
 
     Deadweight and draft only tighten as the lift grows, so the largest lift that
@@ -148,7 +179,8 @@ def optimise(period, exclude=frozenset(), force=None, scenario=None, *, controls
     """Best assignment {vessel_id: cargo_id} with its score (committed covered, total contribution).
 
     exclude: pairings that may not be used. force: one (vessel, cargo) pairing that must be used.
-    scenario: an engine.VoyageScenario applied to every voyage; the rules and pins still hold.
+    scenario: an engine.VoyageScenario applied to every voyage, or a FleetScenario that varies by
+    vessel; the rules and pins still hold.
     Returns None when the pins and any forced pairing cannot be satisfied together."""
     options, owned, hired, committed = _options(period, scenario)
     usable = {pair: row for pair, row in options.items() if pair not in exclude}
@@ -477,18 +509,30 @@ def round2_scenarios():
     return out
 
 
+ROUND2_TIMING = {
+    "base": "No change",
+    "fuel price": "Every tonne of fuel burned on the voyage",
+    "loading delay": "Waiting at the load port after arrival, idle fuel and hire",
+    "discharge delay": "Waiting at the discharge port, idle fuel and hire; fuel carried from laden departure",
+    "combined": "Fuel on every leg, plus one day waiting at the load port after arrival",
+}
+
+
+@derived
+@lru_cache(maxsize=8)
 def scenario_table(period=None, *, controls=DEFAULT_CONTROLS):
     """The base plan re-optimised under each Round 2 scenario, with what moved.
 
     Three outcomes are kept apart: the change in contribution, whether the allocation changes,
-    and whether committed-cargo coverage changes."""
+    and whether committed-cargo coverage changes. Each row states when its delay occurs.
+    Cached: the 19 re-plans take several seconds."""
     base = build_plan(period, controls=controls)
     base_assign = {v["vessel_id"]: v["cargo_id"] for v in base["voyages"]}
     rows = []
     for label, kind, scenario in round2_scenarios():
         plan = build_plan(period, scenario, controls=controls)
         assign = {v["vessel_id"]: v["cargo_id"] for v in plan["voyages"]}
-        rows.append({"scenario": label, "kind": kind, "contribution": plan["contribution"],
+        rows.append({"scenario": label, "kind": kind, "when": ROUND2_TIMING[kind], "contribution": plan["contribution"],
                      "change": plan["contribution"] - base["contribution"],
                      "change_pct": 100 * (plan["contribution"] - base["contribution"]) / base["contribution"],
                      "committed_covered": plan["committed"] - len(plan["uncovered"]), "uncovered": plan["uncovered"],

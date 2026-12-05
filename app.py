@@ -13,7 +13,7 @@ from voyage.voyages_view import voyages_page, apply_suggested_lift, lift_edited,
 from voyage.dashboard import apply_theme, page_heading, comparison_table, result_frame
 from voyage.plan import DEFAULT_CONTROLS, build_plan
 from voyage.plan_insight import assistant_context
-from voyage.plan_session import active_controls, apply_plan_action
+from voyage.plan_session import active_conditions, active_controls, apply_plan_action
 from voyage import overview, patch_notes
 from voyage.chat_view import render_chat, start_new_chat
 from voyage.commands import COMMANDS
@@ -273,8 +273,14 @@ st.html("""<script>(() => {
     });
   });
   // A row whose full-size select button covers it (Overview alternatives) takes the row's tip.
+  // Icon-only buttons (Scenarios view) show their visually hidden label as the tip.
+  const iconTip = t => {
+    const button = t.closest('[class*="st-key-scn_act_"] button');
+    if (button && !button.dataset.tip) button.dataset.tip = (button.querySelector('[data-testid="stMarkdownContainer"]')?.textContent || '').trim();
+    return button;
+  };
   const tipOf = t => t.closest && (t.closest('[data-tip]')
-    || t.closest('[class*="st-key-plan_row_alt_"]')?.querySelector('[data-tip]'));
+    || t.closest('[class*="st-key-plan_row_alt_"]')?.querySelector('[data-tip]') || iconTip(t));
   document.addEventListener('pointerover', event => { const el = tipOf(event.target); if (el) showTip(el); });
   document.addEventListener('pointerout', event => { if (tipOf(event.target)) hideTip(); });
   document.addEventListener('focusin', event => { const el = tipOf(event.target); if (el) showTip(el); else hideTip(); });
@@ -532,7 +538,7 @@ with (home if on_overview else content):
                 st.rerun()
             st.stop()
         focus, chosen = overview.focus_voyage(plan), overview.focus_voyage(plan, default=False)
-        st.session_state.plan_context = assistant_context(plan)
+        st.session_state.plan_context = assistant_context(plan, active_conditions())
         overview.header(plan, pricing_control)
         overview.kpis(plan)
         with st.container(key="overview_main"):
@@ -547,6 +553,7 @@ with (home if on_overview else content):
                 overview.fleet_timeline(plan, focus)
             with right:
                 overview.next_availability(plan)
+        overview.finish_deferred()
 
     elif page == "AI Assistant":
         with st.container(key="assistant_full"):

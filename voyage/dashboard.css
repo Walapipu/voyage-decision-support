@@ -997,6 +997,39 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .avail ol.alts li.total b,.avail ol.alts li.total em{font-weight:600;}
 .avail ol.alts.whole+p{margin-top:var(--s1);}
 @media(max-width:1250px){.tl-axis span.mid{display:none;}}
+/* Scenarios view (voyage/scenario_view.py): conditions with icon actions, the re-planned fleet, Round 2 table */
+.st-key-plan_panel>[data-testid="stLayoutWrapper"]:has(>.st-key-scenario_scroll){flex:1 1 0!important;min-height:0!important;}
+.st-key-scenario_scroll{height:100%;min-height:0;overflow:auto;gap:0!important;scrollbar-width:thin;}
+.st-key-scenario_scroll .avail{height:auto;overflow:visible;}
+.st-key-scenario_scroll .avail h4 .filter-help{margin-left:var(--s1);}
+[class*="st-key-scn_cond_"]{padding:2px var(--s1);border-bottom:1px solid var(--line);flex-wrap:nowrap!important;}
+[class*="st-key-scn_cond_"]>[data-testid="stElementContainer"]:first-child{flex:1 1 auto;min-width:0;width:auto!important;}
+.scn-cond{display:flex;gap:var(--s2);align-items:baseline;min-width:0;font-size:12px;line-height:1.4;}
+.scn-cond b{font-family:var(--mono);font-weight:500;color:var(--text);white-space:nowrap;}
+.scn-cond span{color:var(--text2);overflow-wrap:anywhere;}
+[class*="st-key-scn_act_"]{width:auto!important;flex:0 0 auto;}
+[class*="st-key-scn_act_"] button{min-height:28px!important;height:28px;width:28px;padding:0!important;justify-content:center;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--text2)!important;transition:color 150ms var(--ease);}
+[class*="st-key-scn_act_"] button [data-testid="stMarkdownContainer"]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+[class*="st-key-scn_act_"] button:hover{color:var(--text)!important;}
+[class*="st-key-scn_act_"] button:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+.st-key-scn_add{width:auto!important;margin-left:auto;}
+.st-key-scn_add button{min-height:28px!important;padding:0 var(--s1)!important;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--text2)!important;transition:color 150ms var(--ease);}
+.st-key-scn_add button p{font-size:12px;}
+.st-key-scn_add button:hover{color:var(--text)!important;}
+.st-key-scn_add button:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+.scn-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.4;color:var(--text2);}
+.scn-table :is(th,td){padding:var(--s1);text-align:left;vertical-align:baseline;border-bottom:1px solid var(--line);}
+.scn-table thead th{font-size:11px;font-weight:500;color:var(--muted);}
+.scn-table tbody th{font-weight:500;color:var(--text);}
+.scn-table small{display:block;font-size:11px;font-weight:400;color:var(--muted);}
+.scn-table .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.scn-table .bad{color:var(--red);}
+.scn-dialog-head{display:flex;align-items:center;gap:var(--s1);font-size:14px;color:var(--text2);}
+/* While the Round 2 table computes, rows left from the previous view stay stale until the run ends; hide them so the conditions show */
+.st-key-plan_panel:has(.st-key-scenario_scroll [data-stale="false"])>[data-testid="stLayoutWrapper"]:has(>:is(.st-key-plan_scroll,.st-key-alt_scroll,.st-key-alt_scroll_whole,.st-key-unassigned_scroll,.st-key-alt_switch)){display:none!important;}
+.st-key-plan_panel:has(.st-key-scenario_scroll [data-stale="false"]) [data-testid="stElementContainer"][data-stale="true"]:not(.st-key-scenario_scroll *){display:none!important;}
+/* Streamlit reuses the previous view's scroll box for this one, so its leftover rows sit inside it; none of these exist in the Scenarios view */
+.st-key-scenario_scroll :is([data-testid="stLayoutWrapper"]:has(>:is([class*="st-key-plan_row_"],[data-testid="stExpander"])),.st-key-overview_plan_editor,[data-testid="stElementContainer"]:has(.plan-grid)){display:none!important;}
 
 /* ---------- First-visit product tour (voyage/tour.py) ----------
    A raised panel with a sea-blue edge, and a blue ring around the element it describes.

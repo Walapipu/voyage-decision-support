@@ -245,9 +245,11 @@ def shippy_suggestions(plan, focus=None, candidates=None, alternative=False, lim
     return picks[:limit]
 
 
-def assistant_context(plan):
+def assistant_context(plan, conditions=()):
     """plan_summary plus what the drawer's suggestions ask about: switch alerts, how an edited
-    plan compares with the recommendation, and market cargoes left unassigned."""
+    plan compares with the recommendation, and market cargoes left unassigned. conditions are the
+    plan card's scenario conditions (voyage.scenarios); when set, one line gives them and the
+    fleet re-planned under them."""
     from voyage.plan import plan_summary
     controls = plan.get("controls", DEFAULT_CONTROLS)
     lines = [plan_summary(plan)]
@@ -268,4 +270,7 @@ def assistant_context(plan):
     market = [_cargo_id(c) for c in plan.get("unassigned") or () if _cargo_id(c) not in uncovered]
     if market:
         lines.append(f"Market cargoes left unassigned: {', '.join(market)}")
+    if conditions:
+        from voyage.scenarios import context_line
+        lines.append(context_line(plan["period"], tuple(conditions), controls))
     return "; ".join(lines)
