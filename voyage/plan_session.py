@@ -3,9 +3,10 @@ import streamlit as st
 
 from voyage.market import all_vessels
 from voyage.plan import (
-    DEFAULT_CONTROLS, RULES, build_plan, pin_assignment, plan_summary,
+    DEFAULT_CONTROLS, RULES, build_plan, pin_assignment,
     plan_voyage, set_charter_policy, set_vessel_rule, swap_assignments,
 )
+from voyage.plan_insight import assistant_context
 
 
 def active_controls():
@@ -55,7 +56,7 @@ def apply_plan_actions(edits):
         descriptions.append(description)
     plan = build_plan(period, controls=updated)
     state.fleet_controls = updated
-    state.plan_context = plan_summary(plan)
+    state.plan_context = assistant_context(plan)
     focus = state.get("plan_focus")
     if focus:
         row = plan_voyage(plan, focus[0])

@@ -190,3 +190,82 @@ def describe(candidate):
         tip = (f"{lead} That is within the {threshold} near-tie alert. No fuel change within ±20% or delay "
                f"up to 5 days reverses the ranking on its own. Both ships are feasible.{busy}")
     return label, tip, f"{vessel} could switch to {other} on {cargo}"
+
+
+def _cargo_id(cargo):
+    return cargo if isinstance(cargo, str) else cargo["cargo_id"]
+
+
+def shippy_suggestions(plan, focus=None, candidates=None, alternative=False, limit=3):
+    """Questions for the Ask Shippy drawer, led by what currently needs attention in the plan.
+
+    Order: why the selected voyage (and its own switch alert, if any); then an uncovered committed
+    cargo, a plan the desk has changed from the recommendation, the nearest switch alert, the
+    tightest laycan and an unassigned market cargo; routine questions about the selected or tightest
+    voyage fill any space left. Everything is
+    read from the current plan, so the questions follow new data, pins and applied switches."""
+    candidates = candidates or {}
+    voyages = plan["voyages"]
+    if not voyages:
+        return ["Which committed cargoes can the owned fleet cover?"]
+    picks = []
+
+    def add(question):
+        if question and question not in picks:
+            picks.append(question)
+
+    def switch_question(c):
+        if c.get("near_tie"):
+            return f'How close is {c["challenger"]} to {c["vessel_id"]} on {c["cargo_id"]}?'
+        return f'What would make {c["challenger"]} take {c["cargo_id"]} from {c["vessel_id"]}?'
+
+    if focus:
+        add(f'Why is {focus["cargo_id"]} on {focus["vessel_id"]}?')
+        if focus["vessel_id"] in candidates:
+            add(switch_question(candidates[focus["vessel_id"]]))
+    for cargo in plan.get("uncovered") or ():
+        add(f"Why is {_cargo_id(cargo)} not covered by the plan?")
+        break
+    if alternative:
+        add("How does my plan compare with the recommended plan?")
+    if candidates:
+        nearest = min(candidates.values(), key=lambda c: (not c.get("near_tie"), abs(c.get("move") or 0)))
+        add(switch_question(nearest))
+    tight = plan.get("tightest")
+    if tight and tight.get("tight"):
+        add(f'How much delay can {tight["vessel_id"]} absorb before the {tight["cargo_id"]} laycan closes?')
+    uncovered = {_cargo_id(c) for c in plan.get("uncovered") or ()}
+    for cargo in plan.get("unassigned") or ():
+        if _cargo_id(cargo) not in uncovered:
+            add(f"Why is {_cargo_id(cargo)} left unassigned?")
+            break
+    base = focus or tight or voyages[0]
+    add(f'Why is {base["cargo_id"]} on {base["vessel_id"]}?')
+    add(f'Compare all options for {base["cargo_id"]} at {base["lift"]:,.0f} t')
+    return picks[:limit]
+
+
+def assistant_context(plan):
+    """plan_summary plus what the drawer's suggestions ask about: switch alerts, how an edited
+    plan compares with the recommendation, and market cargoes left unassigned."""
+    from voyage.plan import plan_summary
+    controls = plan.get("controls", DEFAULT_CONTROLS)
+    lines = [plan_summary(plan)]
+    if plan["voyages"]:
+        alerts = [describe(c)[1] for c in switch_candidates(plan["period"], controls).values()]
+        if alerts:
+            lines.append("Switch alerts: " + " ".join(alerts))
+    recommended = build_plan(plan["period"], controls=DEFAULT_CONTROLS)
+    current, original = assignment(plan), assignment(recommended)
+    if current != original:
+        moves = [f"{v} {original.get(v) or 'idle'} to {current.get(v) or 'idle'}"
+                 for v in sorted(set(current) | set(original)) if current.get(v) != original.get(v)]
+        lines.append(f"This is an alternative plan edited by the desk, not the recommendation. Moves from the "
+                     f"recommended plan: {', '.join(moves)}. Contribution after hire ${plan['contribution']:,.0f} "
+                     f"against ${recommended['contribution']:,.0f} recommended "
+                     f"({plan['contribution'] - recommended['contribution']:+,.0f})")
+    uncovered = set(plan.get("uncovered") or ())
+    market = [_cargo_id(c) for c in plan.get("unassigned") or () if _cargo_id(c) not in uncovered]
+    if market:
+        lines.append(f"Market cargoes left unassigned: {', '.join(market)}")
+    return "; ".join(lines)

@@ -16,7 +16,7 @@ from voyage.market import all_cargoes, all_vessels
 from voyage.plan import (DEFAULT_CONTROLS, TIGHT_SLACK_DAYS, _changes, _row as plan_row, alternatives,
                          assignment_gap, best_voyage, build_plan, plan_gap_breakdown, plan_voyage,
                          set_charter_policy, unassigned_cargo, what_if, why_not)
-from voyage.plan_insight import (NOTES_KEY, assignment, changed_from_recommendation, describe, note_status,
+from voyage.plan_insight import (NOTES_KEY, shippy_suggestions, assignment, changed_from_recommendation, describe, note_status,
                                  recommended_assignment, save_note, switch_candidates)
 from voyage.plan_session import active_controls, apply_plan_action, apply_plan_actions
 from voyage.voyages_view import check_reasons
@@ -916,13 +916,9 @@ def next_availability(plan):
 
 
 def suggestions(plan, focus):
-    voyage = focus or plan["tightest"]
-    if not voyage:
-        return ["Which committed cargoes can the owned fleet cover?"]
-    others = [v for v in plan["voyages"] if v is not voyage]
-    return [f'Why is {voyage["cargo_id"]} on {voyage["vessel_id"]}?',
-            f'Compare all options for {voyage["cargo_id"]} at {voyage["lift"]:,.0f} t',
-            f'What drives {others[0]["vessel_id"]}\'s TCE on {others[0]["cargo_id"]}?' if others else "Which voyage has the least laycan slack?"]
+    """Drawer questions led by what needs attention now (see plan_insight.shippy_suggestions)."""
+    candidates = switch_candidates(plan["period"], active_controls()) if plan["voyages"] else {}
+    return shippy_suggestions(plan, focus, candidates, is_alternative(plan))
 
 
 def shippy_drawer(drawer, plan, focus, render_chat, start_new_chat):

@@ -11,7 +11,8 @@ from voyage.rates_view import rate_overrides_panel
 from voyage.dashboard_data import dashboard_case, candidates_case, suggested_lift
 from voyage.voyages_view import voyages_page, apply_suggested_lift, lift_edited, ranking_basis_changed
 from voyage.dashboard import apply_theme, page_heading, comparison_table, result_frame
-from voyage.plan import DEFAULT_CONTROLS, build_plan, plan_summary
+from voyage.plan import DEFAULT_CONTROLS, build_plan
+from voyage.plan_insight import assistant_context
 from voyage.plan_session import active_controls, apply_plan_action
 from voyage import overview, patch_notes
 from voyage.chat_view import render_chat, start_new_chat
@@ -531,7 +532,7 @@ with (home if on_overview else content):
                 st.rerun()
             st.stop()
         focus, chosen = overview.focus_voyage(plan), overview.focus_voyage(plan, default=False)
-        st.session_state.plan_context = plan_summary(plan)
+        st.session_state.plan_context = assistant_context(plan)
         overview.header(plan, pricing_control)
         overview.kpis(plan)
         with st.container(key="overview_main"):

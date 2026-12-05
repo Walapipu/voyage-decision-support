@@ -16,6 +16,15 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.67", "2026-12-05 18:30", "Shippy suggestions follow the plan", "", [
+        ("OVERVIEW", [("Ask Shippy", [
+            ("Suggestions react to the plan", [
+                "After the selected voyage, the questions lead with what needs attention: an uncovered committed cargo, an edited plan, the nearest switch alert, the tightest laycan or an unassigned market cargo",
+                "They update when new data, pins, rules or an applied switch change the plan",
+            ]),
+            "Shippy's context now includes the switch alerts, how an edited plan compares with the recommendation, and the market cargoes left unassigned, so it can answer those questions",
+        ])]),
+    ]),
     ("1.66", "2026-12-05 16:00", "Ballast arcs and a sharper switch search", "", [
         ("VOYAGES", [("Route map", [
             "Ballast legs are drawn as arcs again: the data pack's ballast distances are great-circle estimates, so the line now matches the distance the calculation uses. Laden legs keep their sea lanes",

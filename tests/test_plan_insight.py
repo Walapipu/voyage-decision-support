@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 
 from voyage.plan import DEFAULT_CONTROLS, build_plan, swap_assignments
 from voyage.plan_insight import (assignment, changed_from_recommendation, describe, note_status,
-                                 recommended_assignment, save_note, switch_candidates)
+                                 recommended_assignment, save_note, shippy_suggestions, switch_candidates)
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
@@ -177,3 +177,44 @@ class OverviewRowsAppTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShippySuggestionTests(unittest.TestCase):
+    """The drawer's questions follow what needs attention in the current plan."""
+
+    @staticmethod
+    def _plan(**extra):
+        voyages = [dict(vessel_id="MF-01", cargo_id="CC-01", lift=170000, load_port="BRTUB",
+                        route="Tubarao \u2192 Qingdao", tight=True),
+                   dict(vessel_id="MF-02", cargo_id="CC-02", lift=171200, load_port="AUPHE",
+                        route="Port Hedland \u2192 Lianyungang", tight=False)]
+        return {"voyages": voyages, "tightest": voyages[0], "uncovered": [], "unassigned": [], **extra}
+
+    def test_empty_plan_asks_about_coverage(self):
+        self.assertEqual(shippy_suggestions({"voyages": []}), ["Which committed cargoes can the owned fleet cover?"])
+
+    def test_attention_items_lead_in_priority_order(self):
+        plan = self._plan(uncovered=["CC-03"], unassigned=["CC-03", {"cargo_id": "MC-04"}])
+        switch = {"MF-02": {"vessel_id": "MF-02", "cargo_id": "CC-02", "challenger": "MV-06", "near_tie": True, "move": .1}}
+        got = shippy_suggestions(plan, None, switch, alternative=True, limit=6)
+        self.assertEqual(got, ["Why is CC-03 not covered by the plan?",
+                               "How does my plan compare with the recommended plan?",
+                               "How close is MV-06 to MF-02 on CC-02?",
+                               "How much delay can MF-01 absorb before the CC-01 laycan closes?",
+                               "Why is MC-04 left unassigned?",
+                               "Why is CC-01 on MF-01?"])
+
+    def test_selected_voyage_comes_first_then_what_needs_attention(self):
+        plan = self._plan()
+        switch = {"MF-02": {"vessel_id": "MF-02", "cargo_id": "CC-02", "challenger": "MV-06", "near_tie": False, "move": .2}}
+        self.assertEqual(shippy_suggestions(plan, plan["voyages"][1], switch),
+                         ["Why is CC-02 on MF-02?", "What would make MV-06 take CC-02 from MF-02?",
+                          "How much delay can MF-01 absorb before the CC-01 laycan closes?"])
+        self.assertEqual(shippy_suggestions(plan, plan["voyages"][1], {}, alternative=True),
+                         ["Why is CC-02 on MF-02?", "How does my plan compare with the recommended plan?",
+                          "How much delay can MF-01 absorb before the CC-01 laycan closes?"])
+
+    def test_live_plan_gives_three_distinct_questions(self):
+        got = shippy_suggestions(build_plan(), None, switch_candidates())
+        self.assertEqual(len(got), 3)
+        self.assertEqual(len(set(got)), 3)
