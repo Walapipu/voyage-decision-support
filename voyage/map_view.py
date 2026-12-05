@@ -32,10 +32,12 @@ def _coordinates(code, where):
 
 
 def route_leg(origin, destination, kind, where):
-    """A map leg between two ports. "path" is the precomputed sea lane (voyage/sea_routes.py),
-    so the line goes round land; the maps draw a schematic arc when the pair has none."""
+    """A map leg between two ports. Laden legs carry "path", the precomputed sea lane
+    (voyage/sea_routes.py), so the line goes round land as the pack's route distances do. Ballast
+    legs stay schematic arcs: the pack's ballast distances are great-circle estimates, not sea
+    routes, so drawing them round land would show a voyage the calculation does not price."""
     leg = {"from": _coordinates(origin, where), "to": _coordinates(destination, where), "kind": kind}
-    path = sea_path(origin, destination)
+    path = sea_path(origin, destination) if kind.startswith("laden") else None
     if path:
         leg["path"] = path
     return leg

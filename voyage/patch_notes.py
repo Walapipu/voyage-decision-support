@@ -16,6 +16,18 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.66", "2026-12-05 16:00", "Ballast arcs and a sharper switch search", "", [
+        ("VOYAGES", [("Route map", [
+            "Ballast legs are drawn as arcs again: the data pack's ballast distances are great-circle estimates, so the line now matches the distance the calculation uses. Laden legs keep their sea lanes",
+        ])]),
+        ("OVERVIEW", [("Bug fixes", [
+            "The switch search re-checks each ship's largest legal lift at every stress level, so a ship that needs a slightly smaller lift after a discharge delay no longer counts as dropping out (CC-01: MF-03 now holds through 30 days instead of switching at 4.54)",
+            "The fleet plan's switch point is reported to within 0.01 points (+23.11% fuel on the 9-voyage plan)",
+        ])]),
+        ("DOCUMENTS", [("Assumptions", [
+            "Market hire is described as the common March 5TC of USD 18,900/day with no fuel-efficiency adjustment (Clarifications Round 2, answer 9)",
+        ])]),
+    ]),
     ("1.65", "2026-12-05 05:30", "Sea-lane routes and a steadier globe", "", [
         ("VOYAGES", [("Route map", [
             ("Sea lanes", ["Ballast and laden legs follow precomputed shipping lanes round land instead of straight arcs, on the globe and the Overview map",

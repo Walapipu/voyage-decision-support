@@ -92,6 +92,12 @@ class SeaRouteTests(unittest.TestCase):
         self.assertEqual(leg["from"], [self.where["CNQDG"]["lon"], self.where["CNQDG"]["lat"]])
         self.assertIn("path", route_leg("BRIGI", "CNQDG", "laden", self.where))
 
+    def test_ballast_legs_stay_arcs_because_the_pack_prices_them_as_great_circles(self):
+        self.assertTrue(sea_routes.sea_path("CNRIZ", "CAVAN"))
+        for kind in ("ballast", "ballast-dim", "other", "late"):
+            self.assertNotIn("path", route_leg("CNRIZ", "CAVAN", kind, self.where))
+        self.assertIn("path", route_leg("BRIGI", "CNQDG", "laden-dim", self.where))
+
     def test_brazil_to_china_is_drawn_round_the_cape_not_across_africa(self):
         path = sea_routes.sea_path("BRIGI", "CNQDG")
         self.assertLess(min(lat for _, lat in path), -33)  # south of the Cape of Good Hope
