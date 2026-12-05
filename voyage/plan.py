@@ -565,10 +565,11 @@ PLAN_SWITCH_FACTORS = {"bunker_increase": (-0.9, 1.0), "idle_delay_days": (0.0, 
                        "discharge_delay_days": (0.0, 15.0)}
 
 
-def plan_switch_point(factor="bunker_increase", period=None, direction=1, tolerance=0.001, *, controls=DEFAULT_CONTROLS):
+def plan_switch_point(factor="bunker_increase", period=None, direction=1, tolerance=0.0001, *, controls=DEFAULT_CONTROLS):
     """Smallest change in one factor at which the recommended allocation changes, with the new plan.
 
-    Bisection on the re-optimised plan (lifts included). Returns None if the plan holds across
+    Bisection on the re-optimised plan (lifts included); switch_at is the first value found with the
+    new plan, within `tolerance` of the true threshold. Returns None if the plan holds across
     the range. Each step re-optimises the fleet, so this takes a few seconds; cache the result."""
     lo, hi = PLAN_SWITCH_FACTORS[factor]
     end = hi if direction > 0 else lo

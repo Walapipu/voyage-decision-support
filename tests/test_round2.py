@@ -198,8 +198,8 @@ class FleetScenarioTests(unittest.TestCase):
         switch = plan_switch_point("bunker_increase")
         self.assertIsNotNone(switch)
         self.assertEqual(switch["cause"], "economics")
-        self.assertGreater(switch["switch_at"], 0)
-        self.assertLess(switch["switch_at"], 1)
+        # Within 0.01 points of the true threshold: the 9-voyage plan first changes at about +23.11% fuel.
+        self.assertAlmostEqual(switch["switch_at"], 0.2311, delta=0.0002)
 
     def _check_gap(self, gap, controls):
         runner = runner_up_plan(controls=controls)
