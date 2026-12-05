@@ -16,6 +16,13 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.68", "2026-12-05 19:00", "Market vessels in Analytics", "", [
+        ("ANALYTICS", [("UI/UX", [
+            "The Vessels filter lists the market vessels (MV) after the managed fleet; only the four managed vessels are selected at first",
+            "Cargoes move to their own row, ahead of Feasible only",
+            "Rank the selected cargo is a plain disclosure line instead of a card",
+        ])]),
+    ]),
     ("1.67", "2026-12-05 18:30", "Shippy suggestions follow the plan", "", [
         ("OVERVIEW", [("Ask Shippy", [
             ("Suggestions react to the plan", [

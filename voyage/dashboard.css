@@ -895,12 +895,12 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
   .analytics-chart-motion :is(.st-key-an_costs,.st-key-an_time) .barlayer2:not(.analytics-bars-revealed) .point path{transform:scaleX(0);}
 }
 .st-key-an_focus .waterfalllayer .point path{transform-box:fill-box;}
-.st-key-an_filters{--control-height:36px;flex-wrap:wrap!important;gap:var(--s1) var(--s2)!important;padding:2px 0 var(--s1);}
-.st-key-an_filters>div{width:auto!important;max-width:100%;flex:0 1 auto!important;min-width:0;}
-.st-key-an_filters>div:has([data-testid="stSelectbox"]){flex-basis:200px!important;}
-.st-key-an_filters [data-testid="stSelectbox"] [role="group"],.st-key-an_filters [data-testid="stButtonGroup"] button[data-variant]{
+:is(.st-key-an_filters,.st-key-an_filters_2){--control-height:36px;flex-wrap:wrap!important;gap:var(--s1) var(--s2)!important;padding:2px 0 var(--s1);}
+:is(.st-key-an_filters,.st-key-an_filters_2)>div{width:auto!important;max-width:100%;flex:0 1 auto!important;min-width:0;}
+:is(.st-key-an_filters,.st-key-an_filters_2)>div:has([data-testid="stSelectbox"]){flex-basis:200px!important;}
+:is(.st-key-an_filters,.st-key-an_filters_2) [data-testid="stSelectbox"] [role="group"],:is(.st-key-an_filters,.st-key-an_filters_2) [data-testid="stButtonGroup"] button[data-variant]{
  box-sizing:border-box;height:var(--control-height)!important;min-height:var(--control-height)!important;}
-.st-key-an_filters label p{font-size:12px!important;color:var(--text2)!important;}
+:is(.st-key-an_filters,.st-key-an_filters_2) label p{font-size:12px!important;color:var(--text2)!important;}
 [class*="st-key-an_"] [data-testid="stPlotlyChart"]{margin-top:0;}
 .st-key-an_row1 [data-testid="stColumn"]>div,.st-key-an_row2 [data-testid="stColumn"]>div,.st-key-an_row3 [data-testid="stColumn"]>div{height:100%;}
 .st-key-an_heat,.st-key-an_tce,.st-key-an_costs,.st-key-an_time,.st-key-an_months,.st-key-an_lift{height:100%;}
@@ -918,30 +918,30 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .an-facts dl{display:grid;grid-template-columns:auto 1fr;gap:var(--s1) var(--s2);margin:0;font-size:13px;}
 .an-facts dt{color:var(--muted);}
 .an-facts dd{margin:0;color:var(--text);font-variant-numeric:tabular-nums;}
-.st-key-an_filters>div>[data-testid="stVerticalBlock"]{gap:0!important;}
+:is(.st-key-an_filters,.st-key-an_filters_2)>div>[data-testid="stVerticalBlock"]{gap:0!important;}
 .an-filter-label{display:flex;align-items:center;gap:var(--s1);height:24px;margin-bottom:4px;font-size:12px;color:var(--text2);}
 :is(.chart-help,.filter-help){display:inline-grid;place-items:center;vertical-align:middle;width:18px;height:18px;
  border:1px solid var(--muted);border-radius:50%;color:var(--text2);font-family:inherit;font-size:12px;font-weight:600;line-height:1;cursor:help;}
 :is(.chart-help,.filter-help):is(:hover,:focus-visible){color:var(--blue);border-color:currentColor;}
 :is(.chart-help,.filter-help):focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
 .st-key-an_report button{min-height:32px!important;height:32px!important;}
-.st-key-an_filters button[data-variant],.st-key-an_report button{padding:0 var(--s2)!important;
+:is(.st-key-an_filters,.st-key-an_filters_2) button[data-variant],.st-key-an_report button{padding:0 var(--s2)!important;
   transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease)!important;}
-.st-key-an_filters button[data-variant] p,.st-key-an_report button p{font-family:inherit!important;font-size:12px!important;font-weight:500;line-height:1;}
+:is(.st-key-an_filters,.st-key-an_filters_2) button[data-variant] p,.st-key-an_report button p{font-family:inherit!important;font-size:12px!important;font-weight:500;line-height:1;}
 /* Segmented control: one joined group, corners only on its outer ends. */
-:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]{border-radius:0!important;background:var(--panel)!important;border-color:var(--linestrong)!important;color:var(--text2)!important;}
-:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:first-of-type{border-radius:6px 0 0 6px!important;}
-:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:last-of-type{border-radius:0 6px 6px 0!important;}
-:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:hover{color:var(--text)!important;background:var(--field)!important;}
-:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"] *{color:inherit!important;}
-:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:is(:focus-visible,[data-focus-visible]){outline:2px solid currentColor;outline-offset:-4px;}
-.st-key-an_filters button[data-variant="pills"]{min-width:64px;justify-content:center;border-radius:6px!important;background:transparent!important;border:1px solid var(--linestrong)!important;color:var(--muted)!important;}
-.st-key-an_filters button[data-variant="pills"]:hover{color:var(--text)!important;background:var(--field)!important;}
-.st-key-an_filters button[data-variant="pills"][data-selected="true"]{background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
-:is(.st-key-an_filters,.st-key-laycan_unit) button[data-variant="segmented_control"]:is([aria-checked="true"],[aria-pressed="true"],[data-selected]:not([data-selected="false"])){
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]{border-radius:0!important;background:var(--panel)!important;border-color:var(--linestrong)!important;color:var(--text2)!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:first-of-type{border-radius:6px 0 0 6px!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:last-of-type{border-radius:0 6px 6px 0!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:hover{color:var(--text)!important;background:var(--field)!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"] *{color:inherit!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:is(:focus-visible,[data-focus-visible]){outline:2px solid currentColor;outline-offset:-4px;}
+:is(.st-key-an_filters,.st-key-an_filters_2) button[data-variant="pills"]{min-width:64px;justify-content:center;border-radius:6px!important;background:transparent!important;border:1px solid var(--linestrong)!important;color:var(--muted)!important;}
+:is(.st-key-an_filters,.st-key-an_filters_2) button[data-variant="pills"]:hover{color:var(--text)!important;background:var(--field)!important;}
+:is(.st-key-an_filters,.st-key-an_filters_2) button[data-variant="pills"][data-selected="true"]{background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:is([aria-checked="true"],[aria-pressed="true"],[data-selected]:not([data-selected="false"])){
  background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
 /* Vessel and cargo codes stay in mono, as in the charts and table. */
-.st-key-an_filters .st-key-an_vessels button[data-variant] p,.st-key-an_filters .st-key-an_cargoes button[data-variant] p{font-family:var(--mono)!important;}
+:is(.st-key-an_filters,.st-key-an_filters_2) .st-key-an_vessels button[data-variant] p,:is(.st-key-an_filters,.st-key-an_filters_2) .st-key-an_cargoes button[data-variant] p{font-family:var(--mono)!important;}
 .st-key-an_report button{display:inline-flex;align-items:center;justify-content:center;border-radius:6px!important;}
 .st-key-an_report button [data-has-shortcut]{display:inline-flex;align-items:center;}
 .st-key-an_report button [data-testid="stMarkdownContainer"]{display:flex;align-items:center;}
@@ -1157,3 +1157,8 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
  .st-key-candidates_panel .stem-head{display:none;}
  .st-key-candidates_panel .stem-grid{grid-template-columns:repeat(3,minmax(0,1fr));padding-top:0;border-top:0;}
 }
+/* Analytics: "Rank the selected cargo" is a plain disclosure line, not a card. */
+.st-key-an_ranking,.st-key-an_ranking [data-testid="stExpander"],.st-key-an_ranking details{border:0!important;background:transparent!important;box-shadow:none!important;}
+.st-key-an_ranking summary{background:transparent!important;padding:var(--s1)!important;width:fit-content;max-width:100%;border-radius:var(--r-md);transition:background-color 150ms var(--ease);}
+.st-key-an_ranking summary:hover{background:var(--field)!important;}
+.st-key-an_ranking [data-testid="stExpanderDetails"]{padding:var(--s1) 0 0!important;}

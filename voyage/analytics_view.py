@@ -89,8 +89,10 @@ def filters(basis, on_objective_change):
         if st.session_state.get("an_basis") not in options:
             st.session_state.an_basis = basis
         st.selectbox("Lift basis", options, format_func=data.BASES.get, key="an_basis", width=200)
-        _multi_filter("Vessels", data.vessel_ids(), data.vessel_ids(), "an_vessels",
-                      "Select one or more vessels to compare. Click a selected vessel again to remove it.")
+        _multi_filter("Vessels", data.vessel_ids(), data.managed_ids(), "an_vessels",
+                      "Select one or more vessels to compare. MF vessels are Cargill's managed fleet; MV vessels "
+                      "are market vessels chartered in at the assumed hire. Click a selected vessel again to remove it.")
+    with st.container(key="an_filters_2", horizontal=True, vertical_alignment="bottom", gap="small"):
         cargo = st.session_state.get("selected_cargo")
         defaults = data.committed_ids()
         if cargo and cargo not in defaults:

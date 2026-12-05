@@ -93,7 +93,7 @@ class AnalyticsPageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(app.selectbox(key="ranking_objective").value, "contribution")
         self.assertEqual(app.selectbox(key="an_basis").value, "best")
-        self.assertEqual(app.segmented_control(key="an_vessels").value, data.vessel_ids())
+        self.assertEqual(app.segmented_control(key="an_vessels").value, data.managed_ids())
         self.assertEqual(app.segmented_control(key="an_cargoes").value, data.committed_ids())
         self.assertIsNone(app.session_state.get("analytics_focus"))
         self.assertEqual(app.session_state.laycan_unit, "Hours")
@@ -252,7 +252,7 @@ class AnalyticsPageTests(unittest.TestCase):
         values, failures, picker = heat["data"]
         self.assertFalse(values["showscale"])
         self.assertEqual(_names(heat["layout"]["xaxis"]), data.committed_ids())
-        self.assertEqual(_names(heat["layout"]["yaxis"]), data.vessel_ids())
+        self.assertEqual(_names(heat["layout"]["yaxis"]), data.managed_ids())
         self.assertEqual(heat["layout"]["xaxis"]["range"], [-.5, 2.5])
         self.assertEqual(heat["layout"]["yaxis"]["range"], [3.5, -.5])
         self.assertEqual(failures["text"], [["✕"] * 3] * 4)
