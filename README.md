@@ -12,10 +12,10 @@ See [the architecture and Mermaid diagram](docs/architecture.md) for the four la
 
 ## Run locally in VS Code
 
-Requires Python 3.11+ (developed with 3.12).
+Requires Python 3.12. The pinned packages (numpy 2.5.4, pandas 3.1.0) have no Python 3.11 builds, so `pip install` fails on 3.11. On Windows, create the environment with the `py` launcher so the right version is used even if another Python is the default:
 
 ```powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
@@ -26,6 +26,20 @@ Copy `.streamlit/secrets.example.toml` to `.streamlit/secrets.toml` only if miss
 ```
 
 Open http://localhost:8501 or use **Terminal > Run Task > Start Streamlit chatbot**. The Voyage calculator needs no API calls. Example chat: **Compare the managed vessels for CC-02 at 164,000 tonnes.**
+
+## Reproduce Cargill's validation case
+
+No API key is needed for this. Start the app, open **Voyages**, choose cargo **CC-02** and set the lift to **164000**. MF-02 ranks first and should match Cargill's Round 2 feasible case:
+
+| Field | Cargill (Clarifications - Round 2) | KingFish |
+|---|---|---|
+| Ballast / laden distance | 2,525 / 3,525 nm | 2,525 / 3,525 nm |
+| Voyage duration | 29.1246 days | 29.12 days |
+| Bunker expense | USD 453,201.46 | $453,201 |
+| TCE before hire | USD 21,612.05/day | $21,612/day |
+| Contribution after hire | USD 186,748.50 | $186,749 |
+
+MF-01 ranks second on the same screen and matches `data/raw/validation_example.csv` (CHECK-01; 33.5 days, TCE $16,681, contribution $141,762). For the rejection case, choose cargo **MC-06** at **154800**: Feasible (0) of 15, every vessel failing the port draft at Mangalore. The Overview shows the recommended plan ($5,654,557 over 9 voyages at laycan-month prices), and its Scenarios view runs Cargill's fuel and delay stress tests. **Export CSV** and **Inputs CSV** on the Voyages page download the ranked results and their inputs.
 
 ## Verify
 
