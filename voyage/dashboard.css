@@ -929,16 +929,16 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
   transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease)!important;}
 :is(.st-key-an_filters,.st-key-an_filters_2) button[data-variant] p,.st-key-an_report button p{font-family:inherit!important;font-size:12px!important;font-weight:500;line-height:1;}
 /* Segmented control: one joined group, corners only on its outer ends. */
-:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]{border-radius:0!important;background:var(--panel)!important;border-color:var(--linestrong)!important;color:var(--text2)!important;}
-:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:first-of-type{border-radius:6px 0 0 6px!important;}
-:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:last-of-type{border-radius:0 6px 6px 0!important;}
-:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:hover{color:var(--text)!important;background:var(--field)!important;}
-:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"] *{color:inherit!important;}
-:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:is(:focus-visible,[data-focus-visible]){outline:2px solid currentColor;outline-offset:-4px;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-settings_controls) button[data-variant="segmented_control"]{border-radius:0!important;background:var(--panel)!important;border-color:var(--linestrong)!important;color:var(--text2)!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-settings_controls) button[data-variant="segmented_control"]:first-of-type{border-radius:6px 0 0 6px!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-settings_controls) button[data-variant="segmented_control"]:last-of-type{border-radius:0 6px 6px 0!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-settings_controls) button[data-variant="segmented_control"]:hover{color:var(--text)!important;background:var(--field)!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-settings_controls) button[data-variant="segmented_control"] *{color:inherit!important;}
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-settings_controls) button[data-variant="segmented_control"]:is(:focus-visible,[data-focus-visible]){outline:2px solid currentColor;outline-offset:-4px;}
 :is(.st-key-an_filters,.st-key-an_filters_2) button[data-variant="pills"]{min-width:64px;justify-content:center;border-radius:6px!important;background:transparent!important;border:1px solid var(--linestrong)!important;color:var(--muted)!important;}
 :is(.st-key-an_filters,.st-key-an_filters_2) button[data-variant="pills"]:hover{color:var(--text)!important;background:var(--field)!important;}
 :is(.st-key-an_filters,.st-key-an_filters_2) button[data-variant="pills"][data-selected="true"]{background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
-:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-laycan_unit) button[data-variant="segmented_control"]:is([aria-checked="true"],[aria-pressed="true"],[data-selected]:not([data-selected="false"])){
+:is(:is(.st-key-an_filters,.st-key-an_filters_2),.st-key-settings_controls) button[data-variant="segmented_control"]:is([aria-checked="true"],[aria-pressed="true"],[data-selected]:not([data-selected="false"])){
  background:var(--blue)!important;border-color:var(--blue)!important;color:var(--onblue)!important;}
 /* Vessel and cargo codes stay in mono, as in the charts and table. */
 :is(.st-key-an_filters,.st-key-an_filters_2) .st-key-an_vessels button[data-variant] p,:is(.st-key-an_filters,.st-key-an_filters_2) .st-key-an_cargoes button[data-variant] p{font-family:var(--mono)!important;}
@@ -1195,3 +1195,5 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-an_ranking summary{background:transparent!important;padding:var(--s1)!important;width:fit-content;max-width:100%;border-radius:var(--r-md);transition:background-color 150ms var(--ease);}
 .st-key-an_ranking summary:hover{background:var(--field)!important;}
 .st-key-an_ranking [data-testid="stExpanderDetails"]{padding:var(--s1) 0 0!important;}
+/* Settings: a custom label so the shared themed help icon can sit beside it. */
+.settings-label{margin:0;font-size:14px;color:var(--text);display:flex;align-items:center;}

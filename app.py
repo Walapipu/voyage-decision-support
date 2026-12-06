@@ -10,7 +10,7 @@ from voyage.market import offer_table, quote_table, inputs_csv
 from voyage.rates_view import rate_overrides_panel
 from voyage.dashboard_data import dashboard_case, candidates_case, suggested_lift
 from voyage.voyages_view import voyages_page, apply_suggested_lift, lift_edited, ranking_basis_changed
-from voyage.dashboard import apply_theme, page_heading, comparison_table, result_frame
+from voyage.dashboard import apply_theme, help_icon, page_heading, comparison_table, result_frame
 from voyage import tce_display
 from voyage.plan import DEFAULT_CONTROLS, build_plan
 from voyage.plan_insight import assistant_context
@@ -660,10 +660,14 @@ with (home if on_overview else content):
 
     elif page == "Settings":
         page_heading("Settings and assumptions")
-        st.segmented_control("Laycan slack unit", ["Days", "Hours"], key="laycan_unit", required=True)
-        st.segmented_control("Overview Avg TCE", tce_display.BASES, key="tce_average", required=True,
-                             help="Simple mean: Σ voyage TCE ÷ number of voyages, each voyage counts equally. "
-                                  "Days-weighted: Σ cashflow before hire ÷ Σ voyage days, longer voyages count for more.")
+        # Every toggle in this container shares the themed segmented-control styling (dashboard.css).
+        with st.container(key="settings_controls"):
+            st.segmented_control("Laycan slack unit", ["Days", "Hours"], key="laycan_unit", required=True)
+            st.html('<p class="settings-label">Overview Avg TCE&nbsp;' + help_icon(
+                "Simple mean = Σ voyage TCE ÷ number of voyages; each voyage counts equally\n"
+                "Days-weighted = Σ cashflow before hire ÷ Σ voyage days; longer voyages count for more") + "</p>")
+            st.segmented_control("Overview Avg TCE", tce_display.BASES, key="tce_average", required=True,
+                                 label_visibility="collapsed")
         st.write("Use the moon button at the bottom of the sidebar to switch themes. Your selection persists for this browser session. Profile settings and local-session logout are in the name dropdown.")
         try:
             _, model = load_settings()

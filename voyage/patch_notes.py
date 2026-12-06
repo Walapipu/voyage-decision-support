@@ -29,6 +29,7 @@ PATCHES = [
                 "Days-weighted is the fleet figure Σ cashflow before hire ÷ Σ voyage days, so longer voyages count for more",
                 "Cargill defines TCE per voyage and sets no fleet average, so the simple mean stays the default",
             ]),
+            "Fixed: the Avg TCE toggle was unthemed in dark mode. Every toggle in Settings now shares the themed style, and the option has the themed ? help icon",
         ])]),
     ]),
     ("1.70", "2026-12-06 12:00", "Analytics keeps each cargo at its own lift", "", [
