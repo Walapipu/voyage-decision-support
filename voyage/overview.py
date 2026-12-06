@@ -18,6 +18,7 @@ from voyage.plan import (DEFAULT_CONTROLS, TIGHT_SLACK_DAYS, _changes, _row as p
                          set_charter_policy, unassigned_cargo, what_if, why_not)
 from voyage.plan_insight import (NOTES_KEY, shippy_suggestions, assignment, changed_from_recommendation, describe, note_status,
                                  recommended_assignment, save_note, switch_candidates)
+from voyage.plan_report import plan_csv, plan_report
 from voyage.plan_session import active_controls, apply_plan_action, apply_plan_actions
 from voyage.voyages_view import check_reasons
 
@@ -130,7 +131,7 @@ def is_alternative(plan):
 
 def header(plan, pricing_control):
     with st.container(key="overview_head"):
-        title, label, pricing, ask = st.columns([1, .08, .16, .14], vertical_alignment="center", gap="small")
+        title, label, pricing, export, ask = st.columns([1, .08, .16, .1, .14], vertical_alignment="center", gap="small")
         if plan is None:
             title.html('<div class="overview-title"><h1>Overview</h1></div>')
         else:
@@ -145,8 +146,23 @@ def header(plan, pricing_control):
             pricing_control()
         if plan is None:
             return
+        with export:
+            export_menu(plan)
         ask.html('<button type="button" class="ask-shippy" data-shippy-open aria-haspopup="dialog">'
                  '<span class="lucide icon-message-circle" aria-hidden="true"></span>Ask Shippy</button>')
+
+
+def export_menu(plan):
+    """The plan on screen, edits included, as an HTML record and a CSV of its voyages."""
+    stem = f'kingfish_plan_{plan["period"] or "laycan-month"}'
+    with st.popover("Export", icon=":material/download:", key="plan_export"):
+        with st.container(key="plan_export_menu"):
+            st.download_button("Plan report (HTML)", lambda: plan_report(
+                plan, avg_tce=tce_display.average(plan), avg_basis=tce_display.basis(),
+                notes=st.session_state.get(NOTES_KEY)), file_name=f"{stem}.html", mime="text/html",
+                on_click="ignore", key="plan_export_html", width="stretch")
+            st.download_button("Voyages (CSV)", lambda: plan_csv(plan), file_name=f"{stem}.csv", mime="text/csv",
+                               on_click="ignore", key="plan_export_csv", width="stretch")
 
 
 def kpis(plan):
@@ -199,7 +215,8 @@ def _status(voyage):
     tags = []
     if voyage["draft_limited"]:
         tags.append('<span class="tag warn">Draft at limit</span>')
-    tags.append(f'<span class="tag {"warn" if voyage["tight"] else "good"}">{laycan_display.format_slack(voyage["slack"])} slack</span>')
+    hours = " slack-hours" if laycan_display.unit() == "hours" else ""
+    tags.append(f'<span class="tag {"warn" if voyage["tight"] else "good"}{hours}">{laycan_display.format_slack(voyage["slack"])} slack</span>')
     return "".join(tags)
 
 

@@ -16,6 +16,20 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.72", "2026-12-07 03:00", "Overview export and alignment fixes", "", [
+        ("OVERVIEW", [(None, [
+            ("New Export menu beside Pricing records the plan on screen", [
+                "Plan report (HTML): plan status, pricing month, the five KPIs, every voyage, idle vessels and unassigned cargoes, desk edits (charter policy, rules, pins and swaps) with each change from the recommendation and its contribution effect, trader notes, market inputs and the method",
+                "Voyages (CSV): one row per voyage with the plan status and pricing on every line; opens cleanly in Excel",
+                "Both follow the current month and any edits, and Avg TCE follows the Settings basis",
+            ]),
+        ]), ("Bug fixes", [
+            "TCE /day and Contribution stay aligned on every plan row when laycan slack reads in hours: the status column has one fixed width, wider in hours",
+        ])]),
+        ("GLOBAL", [("Bug fixes", [
+            "The expand sidebar button on the collapsed rail is the same 40 × 36 card as the rail icons and centred with them",
+        ])]),
+    ]),
     ("1.71", "2026-12-06 22:00", "Avg TCE basis and formula tooltips", "", [
         ("OVERVIEW", [(None, [
             ("Hovering Avg TCE shows how it is calculated", [

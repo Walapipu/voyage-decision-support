@@ -131,7 +131,7 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 [data-testid="stSidebarCollapseButton"]{position:absolute!important;left:172px!important;}
 [data-testid="stSidebarCollapseButton"] button{width:32px!important;height:32px!important;margin:0!important;padding:0!important;}
 [data-testid="stSidebarCollapseButton"]:hover,[data-testid="stExpandSidebarButton"]:hover{background:var(--field)!important;}
-[data-testid="stExpandSidebarButton"]{color:var(--railtext2)!important;}
+[data-testid="stExpandSidebarButton"]{color:var(--railtext2)!important;left:12px!important;width:40px!important;height:36px!important;}
 [data-testid="stExpandSidebarButton"]::before{background:var(--railtext2)!important;}
 [data-testid="stSidebar"][data-collapsed="true"] .brand{opacity:0;}
 [data-testid="stSidebar"][data-collapsed="true"] [data-testid="stRadioOption"]{width:40px!important;padding:0!important;overflow:hidden;}
@@ -1197,3 +1197,11 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-an_ranking [data-testid="stExpanderDetails"]{padding:var(--s1) 0 0!important;}
 /* Settings: a custom label so the shared themed help icon can sit beside it. */
 .settings-label{margin:0;font-size:14px;color:var(--text);display:flex;align-items:center;}
+/* Overview export: the same field button as the pricing month, its menu buttons on the panel. */
+.st-key-overview_head [data-testid="stColumn"]:has(.st-key-plan_export){flex:0 0 auto!important;width:auto!important;min-width:0!important;}
+.st-key-plan_export button[data-testid="stPopoverButton"]{min-height:36px;background:var(--field)!important;color:var(--text)!important;
+ border:1px solid var(--line)!important;border-radius:var(--r-md);font-size:13px;white-space:nowrap;}
+.st-key-plan_export button[data-testid="stPopoverButton"] p{color:inherit!important;}
+.st-key-plan_export_menu button{background:var(--field)!important;color:var(--text)!important;border:1px solid var(--line)!important;justify-content:flex-start;}
+.st-key-plan_export_menu button:hover{border-color:var(--linestrong)!important;}
+.st-key-plan_export_menu button p{color:inherit!important;}

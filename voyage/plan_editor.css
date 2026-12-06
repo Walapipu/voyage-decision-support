@@ -1,5 +1,6 @@
 .st-key-plan_scroll .plan-edit-row {
-  grid-template-columns: 52px 44px minmax(65px, 1fr) 66px 86px minmax(85px, max-content) 27px;
+  /* Fixed status width so TCE and contribution line up on every row; hours labels are longer. */
+  grid-template-columns: 52px 44px minmax(65px, 1fr) 66px 86px var(--plan-status-w, 96px) 27px;
   gap: var(--s1);
 }
 .st-key-plan_scroll [class*="st-key-plan_row_"] { isolation: isolate; }
@@ -268,3 +269,5 @@
     box-shadow: none;
   }
 }
+.st-key-plan_scroll:has(.slack-hours) { --plan-status-w: 128px; }
+.st-key-plan_scroll .plan-row .status .tag { white-space: nowrap; }
