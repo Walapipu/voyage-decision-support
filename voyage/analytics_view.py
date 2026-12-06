@@ -207,7 +207,8 @@ def analytics_page(ranking_panel, basis, objective, on_objective_change):
     if not vessels or not cargoes:
         st.info("Select at least one vessel and one cargo to compare.")
         return
-    rows = data.grid(period, basis, vessels, cargoes, selected_lift=selected_lift, objective=objective)
+    rows = data.grid(period, basis, vessels, cargoes, selected_lift=selected_lift,
+                     selected_cargo=state.get("selected_cargo"), objective=objective)
     summary = data.summary(rows, objective)
     kpis(summary, period, objective)
     if state.get("an_show") == FEASIBLE_ONLY:
@@ -219,7 +220,8 @@ def analytics_page(ranking_panel, basis, objective, on_objective_change):
     focus = (focus_row["vessel_id"], focus_row["cargo_id"])
     shown_vessels = [v for v in vessels if any(r["vessel_id"] == v for r in rows)]
     shown_cargoes = [c for c in cargoes if any(r["cargo_id"] == c for r in rows)]
-    basis_note = f"{selected_lift:,.12g} t" if basis == "selected" else data.BASES[basis].lower()
+    basis_note = (f'{selected_lift:,.12g} t for {state.get("selected_cargo")}, best feasible lift for the others'
+                  if basis == "selected" else data.BASES[basis].lower())
 
     with st.container(key="an_row1"):
         left, right = st.columns([1, 1.15], gap="small")

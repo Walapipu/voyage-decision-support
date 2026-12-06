@@ -47,10 +47,14 @@ def _ranked(cargo_id, lift, period, objective):
     return compare_vessels(cargo_id, lift, period, objective=objective, include_market=True)["rows"]
 
 
-def grid(period, basis="best", vessels=None, cargoes=None, feasible_only=False, *, selected_lift=None, objective="contribution"):
+def grid(period, basis="best", vessels=None, cargoes=None, feasible_only=False, *, selected_lift=None,
+         selected_cargo=None, objective="contribution"):
+    """Rows for every vessel and cargo. The selected lift is one cargo's tonnage: on the "selected"
+    basis it applies to selected_cargo only, and every other cargo uses its best feasible lift."""
     rows = []
     for cargo_id in cargoes or cargo_ids():
-        lift = ranking_lift(cargo_id, basis, selected_lift)
+        own = basis != "selected" or cargo_id == selected_cargo
+        lift = ranking_lift(cargo_id, basis if own else "best", selected_lift)
         rows.extend(row for row in _ranked(cargo_id, lift, period, objective)
                     if (not vessels or row["vessel_id"] in vessels) and (not feasible_only or row["ranking_eligible"]))
     return rows

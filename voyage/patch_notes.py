@@ -16,6 +16,15 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.70", "2026-12-06 12:00", "Analytics keeps each cargo at its own lift", "", [
+        ("ANALYTICS", [("Bug fixes", [
+            ("A lift typed for the top-bar cargo now applies to that cargo only", [
+                "Before, choosing a cargo in the top bar priced every cargo in the Cargoes filter at that cargo's lift, so other cargoes could fail the quantity check or show different figures",
+                "Every other cargo keeps its best feasible lift, so its figures are the same with or without a top-bar cargo",
+                "The heat map's lift basis note names the cargo the selected lift belongs to",
+            ]),
+        ])]),
+    ]),
     ("1.69", "2026-12-05 21:00", "Scenario conditions in the plan card", "", [
         ("OVERVIEW", [("Scenarios", [
             ("A fourth plan card view, Scenarios, sits after Unassigned", [

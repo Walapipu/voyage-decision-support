@@ -65,6 +65,16 @@ class AnalyticsDataTests(unittest.TestCase):
         for r in data.grid("2026-03", "nominal", cargoes=["CC-02"]):
             self.assertEqual(r["selected_lift_tonnes"], 164000)
 
+    def test_selected_lift_applies_to_the_selected_cargo_only(self):
+        cargoes = ["CC-01", "CC-02", "MC-03"]
+        best = {(r["vessel_id"], r["cargo_id"]): r["selected_lift_tonnes"] for r in data.grid("2026-03", "best", cargoes=cargoes)}
+        rows = data.grid("2026-03", "selected", cargoes=cargoes, selected_lift=150000, selected_cargo="CC-02")
+        for r in rows:
+            if r["cargo_id"] == "CC-02":
+                self.assertEqual(r["selected_lift_tonnes"], 150000)
+            else:
+                self.assertEqual(r["selected_lift_tonnes"], best[r["vessel_id"], r["cargo_id"]])
+
     def test_filters_and_feasible_only(self):
         rows = data.grid("2026-03", "nominal", vessels=["MF-01", "MF-02"], cargoes=["CC-02"], feasible_only=True)
         self.assertEqual({r["vessel_id"] for r in rows}, {"MF-01", "MF-02"})
@@ -312,7 +322,10 @@ class AnalyticsPageTests(unittest.TestCase):
                     value = heat["z"][names[0].index(row["vessel_id"])][names[1].index("CC-02")]
                     expected = row[metric] if row["ranking_eligible"] else None
                     self.assertEqual(value, expected)
-                self.assertEqual(set(app.dataframe[-1].value["Lift t"]), {164125.5})
+                table = app.dataframe[-1].value
+                # The typed lift belongs to the selected cargo; the others keep their best feasible lift.
+                self.assertEqual(set(table[table["Cargo"] == "CC-02"]["Lift t"]), {164125.5})
+                self.assertNotIn(164125.5, set(table[table["Cargo"] != "CC-02"]["Lift t"]))
 
     def test_strip_selection_sets_the_focus(self):
         app = self.open()
