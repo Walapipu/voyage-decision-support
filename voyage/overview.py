@@ -165,7 +165,54 @@ def export_menu(plan):
                                on_click="ignore", key="plan_export_csv", width="stretch")
 
 
+def _kpi_delta(value, text, better_when_higher=True):
+    """A KPI's change against the recommended plan, for the right of its title. Empty when unchanged."""
+    if value is None or not text:
+        return ""
+    tone = "good" if (value > 0) == better_when_higher else "bad"
+    return f'<em class="kpi-delta {tone}">{e(text)}</em>'
+
+
+def _signed_whole(value, unit=""):
+    return f'{"−" if value < 0 else "+"}${abs(value):,.0f}{unit}'
+
+
+def kpi_deltas(plan):
+    """{kpi: (delta html, tooltip line)} against the unedited recommendation, or {} when the plan
+    on screen is the recommendation (no vessel replaced)."""
+    if not plan["voyages"] or not is_alternative(plan):
+        return {}
+    base = build_plan(plan["period"], controls=DEFAULT_CONTROLS)
+    out = {}
+    gap = plan["contribution"] - base["contribution"]
+    if abs(gap) >= 0.5:
+        pct = f' ({100 * gap / base["contribution"]:+.2f}%)' if base["contribution"] else ""
+        out["contribution"] = (_kpi_delta(gap, _signed_whole(gap)),
+                               f'Recommended plan: ${base["contribution"]:,.0f}. This plan: {_signed_whole(gap)}{pct}')
+    avg, base_avg = tce_display.average(plan), tce_display.average(base)
+    if avg is not None and base_avg is not None and abs(avg - base_avg) >= 0.5:
+        out["tce"] = (_kpi_delta(avg - base_avg, _signed_whole(avg - base_avg, "/day")),
+                      f"Recommended plan: ${base_avg:,.0f}/day. This plan: {_signed_whole(avg - base_avg, '/day')}")
+    covered = plan["committed"] - len(plan["uncovered"])
+    base_covered = base["committed"] - len(base["uncovered"])
+    if covered != base_covered:
+        out["covered"] = (_kpi_delta(covered - base_covered, f"{covered - base_covered:+d}"),
+                          f"Recommended plan covers {base_covered} of {base['committed']}")
+    bunker = plan["bunker_cost"] - base["bunker_cost"]
+    if abs(bunker) >= 0.5:
+        out["bunker"] = (_kpi_delta(bunker, _signed_whole(bunker), better_when_higher=False),
+                         f'Recommended plan: ${base["bunker_cost"]:,.0f}. This plan: {_signed_whole(bunker)}')
+    if plan["tightest"] and base["tightest"]:
+        diff = laycan_display.amount(plan["tightest"]["slack"]) - laycan_display.amount(base["tightest"]["slack"])
+        if abs(diff) >= 0.05:
+            text = f"{diff:+.1f} {laycan_display.unit()}".replace("-", "−")
+            out["slack"] = (_kpi_delta(diff, text),
+                            f'Recommended plan: {laycan_display.format_slack(base["tightest"]["slack"])}. This plan: {text}')
+    return out
+
+
 def kpis(plan):
+    deltas = kpi_deltas(plan)
     tightest = plan["tightest"]
     avg, fivetc = tce_display.average(plan), plan["fivetc"]
     premium = 100 * (avg - fivetc) / fivetc if avg is not None and fivetc else None
@@ -188,27 +235,32 @@ def kpis(plan):
         slack_tip = (f"Time from arrival at the loading port to laycan close. Under {threshold} leaves a tight "
                      f"arrival buffer. Exactly {threshold} is the warning threshold. Negative slack misses laycan.")
 
-    def card(label, value, note_html, tone="", tip=""):
+    def card(label, value, note_html, tone="", tip="", delta=None):
+        if delta:
+            tip = "\n".join(filter(None, (tip, delta[1])))
         attrs = (f' tabindex="0" role="group" aria-label="{e(label)}" aria-description="{e(tip)}" data-tip="{e(tip)}"'
                  if tip else "")
         note = f"<small>{note_html}</small>" if note_html else ""
-        return (f'<div class="kpi {tone}"{attrs}><h4>{e(label)}</h4><div class="kpi-reading">'
+        return (f'<div class="kpi {tone}"{attrs}><h4><span>{e(label)}</span>{delta[0] if delta else ""}</h4><div class="kpi-reading">'
                 f'<strong>{e(value)}</strong>{note}</div></div>')
 
     lead_label = "Portfolio contribution after hire"
+    lead_delta, lead_tip = deltas.get("contribution", ("", ""))
+    lead_tip = "\n".join(filter(None, (CONTRIBUTION_TIP, lead_tip)))
     tiles = [
         (f'<div class="kpi lead" tabindex="0" role="group" aria-label="{lead_label}" '
-         f'aria-description="{e(CONTRIBUTION_TIP)}" data-tip="{e(CONTRIBUTION_TIP)}"><div class="portfolio-amount"><h4>Portfolio contribution after hire</h4>'
+         f'aria-description="{e(lead_tip)}" data-tip="{e(lead_tip)}"><div class="portfolio-amount"><h4><span>{lead_label}</span>{lead_delta}</h4>'
          f'<strong>${plan["contribution"]:,.0f}</strong></div><small><b class="voyage-count">{count}</b> '
          f'{"voyage" if count == 1 else "voyages"}</small></div>'),
         card("Avg TCE", money(avg) if avg is not None else "—", e(vs),
-             "" if premium is None else "good-note" if premium > 0 else "bad-note", tce_tip),
+             "" if premium is None else "good-note" if premium > 0 else "bad-note", tce_tip, deltas.get("tce")),
         card("Committed cargoes covered", f"{covered} of {plan['committed']}", e(coverage),
-             "good-note" if not plan["uncovered"] else "warn"),
-        card("Bunker cost", f'${plan["bunker_cost"]:,.0f}', e(f"VLSFO and MGO\n{month} curve")),
-        card("Tightest laycan slack", slack_value, e(pairing), slack_tone, slack_tip),
+             "good-note" if not plan["uncovered"] else "warn", delta=deltas.get("covered")),
+        card("Bunker cost", f'${plan["bunker_cost"]:,.0f}', e(f"VLSFO and MGO\n{month} curve"), delta=deltas.get("bunker")),
+        card("Tightest laycan slack", slack_value, e(pairing), slack_tone, slack_tip, deltas.get("slack")),
     ]
-    st.html('<div class="kpi-grid">' + "".join(tiles) + "</div>")
+    # Equal card widths for the recommendation; an edited plan widens the lead card for its change.
+    st.html(f'<div class="kpi-grid{" edited" if deltas else ""}">' + "".join(tiles) + "</div>")
 
 
 def _status(voyage):

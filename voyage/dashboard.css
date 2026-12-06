@@ -246,7 +246,8 @@ input::placeholder,textarea::placeholder{color:var(--muted)!important;-webkit-te
 .ask-shippy .lucide{width:16px;height:16px;}
 
 /* Overview KPIs */
-.st-key-home .kpi-grid{grid-template-columns:minmax(max-content,1.35fr) repeat(4,minmax(0,1fr));}
+.st-key-home .kpi-grid{grid-template-columns:repeat(5,minmax(0,1fr));}
+.st-key-home .kpi-grid.edited{grid-template-columns:minmax(max-content,1.35fr) repeat(4,minmax(0,1fr));}
 .st-key-home .kpi{padding:var(--s1) var(--s2);}
 .st-key-home .kpi h4{font-size:15px;font-weight:600;margin-bottom:3px;}
 .st-key-home .kpi strong{font-size:clamp(22px,1.85vw,32px);white-space:nowrap;}
@@ -1097,7 +1098,7 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-price_month_grid button{min-height:40px;padding:var(--s1)!important;}
 .st-key-price_month_grid button:not([kind="primary"]){border-color:transparent;background:transparent;}
 .st-key-price_month_grid button:not([kind="primary"]):hover{background:var(--raised);}
-.st-key-price_month_header,.reka-month-header{display:grid!important;grid-template-columns:36px minmax(0,1fr) 36px;
+.st-key-price_month_header{display:grid!important;grid-template-columns:36px minmax(0,1fr) 36px;
  align-items:center;gap:var(--s1)!important;}
 .st-key-price_month_header button{width:36px;height:36px;padding:0!important;border:0!important;background:transparent!important;color:var(--text2)!important;}
 .st-key-price_month_header button:enabled:hover{color:var(--text)!important;}
@@ -1106,11 +1107,6 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-price_month_grid button p{font-size:16px!important;}
 .st-key-price_month_header [data-testid="stButton"] p{position:absolute;width:1px;height:1px;
  overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
-.st-key-price_month_header [data-testid="stNumberInputContainer"]{background:transparent!important;border-color:transparent!important;}
-.st-key-price_month_header [data-testid="stNumberInputField"]{text-align:center;font-size:20px!important;font-weight:600;
- background:transparent!important;color:var(--text)!important;}
-.st-key-price_month_header :is([data-testid="stNumberInputStepUp"],[data-testid="stNumberInputStepDown"]){display:none!important;}
-.st-key-price_month_header [data-testid="stNumberInputContainer"]:focus-within{border-color:var(--blue)!important;}
 .st-key-price_calendar button[data-testid="stPopoverButton"]{height:auto!important;}
 .st-key-price_calendar button[data-testid="stPopoverButton"] p{
  white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;
@@ -1120,28 +1116,9 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
  .st-key-overview_head [data-testid="stColumn"]:first-child{flex:0 0 100%!important;}
 }
 
-/* The native month controls stay available until the Reka grid has mounted. */
-.st-key-price_month_panel:has(.reka-month-ready) :is(
- [data-testid="stLayoutWrapper"]:has(>.st-key-price_month_fallback),.st-key-price_month_fallback){display:none!important;}
-.st-key-price_month_panel [data-testid="stElementContainer"]:has(.reka-month-ready) {width:100%;}
-.reka-month-ready{color:var(--text);font:inherit;}
 /* The year arrows are bare icons at the two ends of the month grid: the header is inset by the
    grid's border spacing, so the left arrow starts with Jan and the right arrow ends with Apr. */
-.reka-month-header{margin-bottom:var(--s1);padding:0 5px;}
-.reka-month-year{margin:0;text-align:center;font-size:20px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums;}
-.reka-month-header button{display:grid;align-items:center;width:36px;height:36px;padding:0;border:0;border-radius:var(--r-md);
  line-height:1;color:var(--text2);background:transparent;cursor:pointer;transition:color 150ms var(--ease);}
-.reka-month-chevron{display:block;}
-.reka-month-header button:first-child{justify-items:start;}
-.reka-month-header button:last-child{justify-items:end;}
-.reka-month-header button:disabled{opacity:.45;cursor:default;}
-.reka-month-header button:enabled:hover{color:var(--text);}
-.reka-month-grid{width:100%;border-spacing:4px;table-layout:fixed;}
-.reka-month-cell{display:grid;place-items:center;min-height:40px;border-radius:var(--r-md);cursor:pointer;font-size:16px;}
-.reka-month-cell:hover{background:var(--raised);}
-.reka-month-cell[data-selected]{background:var(--blue);color:var(--onblue);}
-.reka-month-cell[data-today]:not([data-selected]){box-shadow:inset 0 0 0 1px var(--line);}
-.reka-month-header button:focus-visible,.reka-month-cell:focus-visible{outline:2px solid var(--blue);outline-offset:1px;}
 
 /* Dataset page: Fleet, Freight and Ports as one joined segmented control, like the Analytics filters. */
 .st-key-dataset_view{margin-bottom:var(--s1);}
@@ -1205,3 +1182,17 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-plan_export_menu button{background:var(--field)!important;color:var(--text)!important;border:1px solid var(--line)!important;justify-content:flex-start;}
 .st-key-plan_export_menu button:hover{border-color:var(--linestrong)!important;}
 .st-key-plan_export_menu button p{color:inherit!important;}
+/* Month picker: the year as a heading, and months without prices in the data shown disabled. */
+.price-year{margin:0;text-align:center;font-size:20px;font-weight:600;line-height:36px;color:var(--text);font-variant-numeric:tabular-nums;}
+.st-key-price_month_grid button:disabled{background:transparent!important;border-color:transparent!important;color:var(--muted)!important;opacity:.4;cursor:not-allowed;}
+.st-key-price_month_grid button:disabled p{color:inherit!important;}
+.st-key-price_month_header button:disabled{opacity:.35;}
+/* KPI change against the recommended plan, at the right of the title in the title size. */
+.kpi h4{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s1);}
+.kpi h4>span{min-width:0;}
+.kpi-delta{flex:none;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.kpi-delta.good{color:var(--green);}
+.kpi-delta.bad{color:var(--red);}
+/* Equal-width cards: the voyage count stacks so the lead title keeps its width. */
+.st-key-home .kpi-grid:not(.edited) .kpi.lead small{flex-direction:column;justify-content:center;gap:2px;text-align:center;padding:0 var(--s2);}
+.st-key-price_month_auto button:disabled{opacity:.45;cursor:default;}

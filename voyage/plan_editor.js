@@ -18,16 +18,16 @@ export default function render({ data, parentElement, setTriggerValue }) {
       <div class="plan-extra-actions"></div>
     </div>
     <dialog class="plan-edit-dialog" aria-labelledby="plan-editor-title">
-      <header><h2 id="plan-editor-title">Replace cargo assignment</h2>
+      <header><h2 id="plan-editor-title">Replace vessel</h2>
         <button type="button" data-close aria-label="Close assignment editor">×</button>
       </header>
-      <p>Drag a cargo onto a vessel, or select a vessel and then a cargo.</p>
-      <div class="plan-diagram-head"><strong>Vessels</strong><strong>Cargo</strong></div>
+      <p>Select a cargo, then the vessel to carry it, or drag a vessel onto a cargo. Vessels that can take the cargo come first.</p>
+      <div class="plan-diagram-head"><strong>Cargo</strong><strong>Vessels</strong></div>
       <div class="plan-diagram-scroll">
         <div class="plan-diagram">
           <canvas aria-hidden="true"></canvas>
-          <div class="plan-diagram-vessels" aria-label="Vessels"></div>
           <div class="plan-diagram-cargoes" aria-label="Cargo"></div>
+          <div class="plan-diagram-vessels" aria-label="Vessels"></div>
         </div>
       </div>
       <footer>
@@ -76,7 +76,9 @@ export default function render({ data, parentElement, setTriggerValue }) {
   const cargoById = new Map(data.vessels.filter(vessel => vessel.cargo).map(vessel => [vessel.cargo, vessel]));
   const vesselNodes = new Map();
   const cargoNodes = new Map();
-  let selected;
+  let selected;        // the vessel the dialog acts on: the row it opened from, then the vessel picked
+  let selectedCargo;   // the cargo whose vessel is being replaced
+  let openedFor;       // the vessel whose row opened the dialog; it heads the vessel list
   let pending;
   let menuVessel;
   let opener;
@@ -178,33 +180,53 @@ export default function render({ data, parentElement, setTriggerValue }) {
     if (pending) for (const [vessel, cargo] of pending.changes) current.set(vessel, cargo);
     for (const [vessel, cargo] of current) {
       if (!cargo) continue;
-      const from = vesselNodes.get(vessel).getBoundingClientRect();
-      const to = cargoNodes.get(cargo).getBoundingClientRect();
+      // Cargo on the left, vessels on the right: each line runs from a cargo to its vessel.
+      const from = cargoNodes.get(cargo).getBoundingClientRect();
+      const to = vesselNodes.get(vessel).getBoundingClientRect();
       const x1 = from.right - bounds.left, x2 = to.left - bounds.left;
       const y1 = from.top + from.height / 2 - bounds.top, y2 = to.top + to.height / 2 - bounds.top;
       const middle = (x1 + x2) / 2;
       const changed = pending?.changes.some(([id]) => id === vessel);
+      const strong = changed || cargo === selectedCargo;
       context.beginPath();
       context.moveTo(x1, y1);
       context.bezierCurveTo(middle, y1, middle, y2, x2, y2);
-      context.strokeStyle = theme.getPropertyValue(changed || vessel === selected ? "--blue" : "--linestrong").trim();
-      context.lineWidth = changed || vessel === selected ? 2 : 1.4;
+      context.strokeStyle = theme.getPropertyValue(strong ? "--blue" : "--linestrong").trim();
+      context.lineWidth = strong ? 2 : 1.4;
       context.stroke();
     }
   }
 
-  function selectVessel(id) {
-    selected = id;
+  // Vessel list for the selected cargo: the row the dialog opened from, then the cargo's current
+  // vessel, then every vessel that can take the cargo, then those that cannot.
+  function orderVessels() {
+    const carrier = selectedCargo ? cargoById.get(selectedCargo)?.id : undefined;
+    const head = [...new Set([openedFor, carrier].filter(Boolean))];
+    const rest = data.vessels.map(vessel => vessel.id).filter(id => !head.includes(id));
+    const blocked = id => Boolean(selectedCargo && moveProblem(id, selectedCargo));
+    const order = [...head, ...rest.filter(id => !blocked(id)), ...rest.filter(blocked)];
+    for (const id of order) vesselList.append(vesselNodes.get(id));
+  }
+
+  function selectCargo(cargoId) {
+    selectedCargo = cargoId;
     pending = null;
-    message.textContent = `Select a cargo for ${id}.`;
+    const carrier = cargoById.get(cargoId)?.id;
+    message.textContent = carrier ? `Select the vessel to carry ${cargoId} instead of ${carrier}.`
+      : `Select the vessel to carry ${cargoId}.`;
+    orderVessels();
     syncDiagram();
   }
 
   function syncDiagram() {
-    for (const [id, node] of vesselNodes) node.setAttribute("aria-pressed", String(id === selected));
-    for (const [id, node] of cargoNodes) {
-      node.setAttribute("aria-pressed", String(id === pending?.cargo));
-      node.classList.toggle("plan-blocked-cargo", Boolean(moveProblem(selected, id)));
+    for (const [id, node] of cargoNodes) node.setAttribute("aria-pressed", String(id === selectedCargo));
+    const carrier = selectedCargo ? cargoById.get(selectedCargo)?.id : undefined;
+    for (const [id, node] of vesselNodes) {
+      node.setAttribute("aria-pressed", String(Boolean(pending) && id === selected));
+      const problem = selectedCargo && id !== carrier ? moveProblem(id, selectedCargo) : "";
+      node.classList.toggle("plan-blocked-cargo", Boolean(problem));
+      if (problem) node.dataset.tip = problem;
+      else delete node.dataset.tip;
     }
     apply.disabled = !pending;
     drawConnections();
@@ -223,10 +245,14 @@ export default function render({ data, parentElement, setTriggerValue }) {
     const destination = vesselById.get(vesselId);
     const origin = cargoById.get(cargoId);
     if (!destination || !cargoNodes.has(cargoId)) return;
+    if (selectedCargo !== cargoId) {
+      selectedCargo = cargoId;
+      orderVessels();
+    }
     selected = vesselId;
     pending = null;
     if (origin?.id === vesselId) {
-      message.textContent = `${cargoId} is already on ${vesselId}. Choose another cargo.`;
+      message.textContent = `${cargoId} is already on ${vesselId}. Choose another vessel.`;
       syncDiagram();
       return;
     }
@@ -241,13 +267,13 @@ export default function render({ data, parentElement, setTriggerValue }) {
         cargo: cargoId, changes: [[vesselId, cargoId], [origin.id, destination.cargo]],
         action: { action: "swap", vessel_id: vesselId, other_vessel: origin.id },
       };
-      message.textContent = `${vesselId} gets ${cargoId}. ` +
-        (destination.cargo ? `${origin.id} gets ${destination.cargo}.` : `${origin.id} becomes idle.`);
+      message.textContent = `${vesselId} takes ${cargoId}. ` +
+        (destination.cargo ? `${origin.id} takes ${destination.cargo}.` : `${origin.id} becomes idle.`);
     } else {
       pending = {
         cargo: cargoId, changes: [[vesselId, cargoId]], action: { action: "pin", vessel_id: vesselId, cargo_id: cargoId },
       };
-      message.textContent = `${vesselId} gets ${cargoId}. ` +
+      message.textContent = `${vesselId} takes ${cargoId}. ` +
         (destination.cargo ? `${destination.cargo} returns to the available cargo pool.` : "");
     }
     syncDiagram();
@@ -257,9 +283,19 @@ export default function render({ data, parentElement, setTriggerValue }) {
     opener = menuTrigger;
     menu.hidePopover();
     dialog.showModal();
-    selectVessel(vesselId);
+    openedFor = selected = vesselId;
+    const cargo = vesselById.get(vesselId)?.cargo;
+    if (cargo) {
+      selectCargo(cargo);
+    } else {
+      selectedCargo = undefined;
+      pending = null;
+      message.textContent = `Select a cargo for ${vesselId}, then select ${vesselId}.`;
+      orderVessels();
+      syncDiagram();
+    }
     vesselNodes.get(vesselId)?.focus({ preventScroll: true });
-    vesselNodes.get(vesselId)?.scrollIntoView({ block: "nearest" });
+    vesselList.closest(".plan-diagram-scroll").scrollTop = 0;
     drawConnections();
   }
 
@@ -270,11 +306,35 @@ export default function render({ data, parentElement, setTriggerValue }) {
     button.append(small);
   }
 
+  // Vessels are picked for a cargo: click a vessel for the selected cargo, or drag a vessel onto a cargo.
   for (const vessel of data.vessels) {
-    const node = makeButton(vessel.id, () => selectVessel(vessel.id), vesselList);
-    metadata(node, [vessel.owned ? "Owned" : "Market", vessel.cargo ? "" : "Available",
+    const node = makeButton(vessel.id, () => {
+      if (selectedCargo) {
+        stage(vessel.id, selectedCargo);
+      } else {
+        selected = vessel.id;
+        message.textContent = `Select a cargo for ${vessel.id} first.`;
+      }
+    }, vesselList);
+    metadata(node, [vessel.owned ? "Owned" : "Market", vessel.cargo ? `On ${vessel.cargo}` : "Available",
       vessel.rule !== "any" ? data.rules[vessel.rule] : "", vessel.pinned ? "Pinned" : ""].filter(Boolean).join(", "));
+    node.draggable = true;
     vesselNodes.set(vessel.id, node);
+    listen(node, "dragstart", event => {
+      dragged = vessel.id;
+      event.dataTransfer.setData("text/plain", vessel.id);
+      event.dataTransfer.effectAllowed = "move";
+    });
+    listen(node, "dragend", () => {
+      dragged = null;
+      for (const cargo of cargoNodes.values()) cargo.classList.remove("plan-drop-target");
+    });
+  }
+
+  for (const [cargo, owner] of [...cargoById, ...data.unassigned.map(cargo => [cargo, null])]) {
+    const node = makeButton(cargo, () => selectCargo(cargo), cargoList);
+    metadata(node, owner ? `On ${owner.id}` : "Unassigned");
+    cargoNodes.set(cargo, node);
     listen(node, "dragover", event => {
       if (!dragged) return;
       event.preventDefault();
@@ -286,23 +346,7 @@ export default function render({ data, parentElement, setTriggerValue }) {
       if (!dragged) return;
       event.preventDefault();
       node.classList.remove("plan-drop-target");
-      stage(vessel.id, dragged);
-    });
-  }
-
-  for (const [cargo, owner] of [...cargoById, ...data.unassigned.map(cargo => [cargo, null])]) {
-    const node = makeButton(cargo, () => stage(selected, cargo), cargoList);
-    metadata(node, owner ? `Assigned to ${owner.id}` : "Unassigned");
-    node.draggable = true;
-    cargoNodes.set(cargo, node);
-    listen(node, "dragstart", event => {
-      dragged = cargo;
-      event.dataTransfer.setData("text/plain", cargo);
-      event.dataTransfer.effectAllowed = "move";
-    });
-    listen(node, "dragend", () => {
-      dragged = null;
-      for (const vessel of vesselNodes.values()) vessel.classList.remove("plan-drop-target");
+      stage(dragged, cargo);
     });
   }
 

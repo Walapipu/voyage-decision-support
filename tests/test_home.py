@@ -126,6 +126,29 @@ class OverviewTests(unittest.TestCase):
             self.assertNotIn("Select a curve month", tce.get("data-tip"))
             self.assertIn("vs 5TC", "".join(tce.itertext()))
 
+    def test_kpi_changes_against_the_recommendation(self):
+        from xml.etree import ElementTree
+        from voyage.overview import kpi_deltas, kpis
+        from voyage.plan import DEFAULT_CONTROLS, swap_assignments
+
+        base = build_plan(None)
+        plan = build_plan(None, controls=swap_assignments(None, DEFAULT_CONTROLS, "MF-03", "MF-04"))
+        with patch("voyage.overview.is_alternative", return_value=True):
+            deltas = kpi_deltas(plan)
+            with patch("voyage.overview.st.html") as render:
+                kpis(plan)
+        gap = plan["contribution"] - base["contribution"]
+        self.assertIn(f"${abs(gap):,.0f}", deltas["contribution"][0])
+        self.assertIn("bad" if gap < 0 else "good", deltas["contribution"][0])
+        bunker = plan["bunker_cost"] - base["bunker_cost"]
+        self.assertIn("good" if bunker < 0 else "bad", deltas["bunker"][0])
+        self.assertNotIn("covered", deltas)  # both plans cover every commitment
+        grid = ElementTree.fromstring(render.call_args.args[0])
+        self.assertEqual(grid.get("class"), "kpi-grid edited")
+        self.assertIn(f'Recommended plan: ${base["contribution"]:,.0f}', grid[0].get("data-tip"))
+        with patch("voyage.overview.is_alternative", return_value=False):
+            self.assertEqual(kpi_deltas(base), {})
+
     def test_avg_tce_basis_setting(self):
         from voyage import tce_display
         plan = build_plan(None)
@@ -153,9 +176,12 @@ class OverviewTests(unittest.TestCase):
                      "Ask Shippy", "Whole plan"):
             self.assertIn(text, body)
         self.assertIn(f'${plan["voyages"][0]["contribution"]:,.0f}', body)
-        self.assertIn(f'<div class="portfolio-amount"><h4>Portfolio contribution after hire</h4>'
+        self.assertIn(f'<div class="portfolio-amount"><h4><span>Portfolio contribution after hire</span></h4>'
                       f'<strong>${plan["contribution"]:,.0f}</strong></div><small>', body)
-        self.assertIn(f'<h4>Bunker cost</h4><div class="kpi-reading"><strong>${plan["bunker_cost"]:,.0f}</strong>', body)
+        self.assertIn(f'<h4><span>Bunker cost</span></h4><div class="kpi-reading"><strong>${plan["bunker_cost"]:,.0f}</strong>', body)
+        # The recommendation shows no change figures, and its five cards share one width.
+        self.assertNotIn("<em class=\"kpi-delta", body)
+        self.assertIn('<div class="kpi-grid">', body)
         for row in [*plan["availability"], *plan["chartered"]]:
             self.assertIn(f'<th scope="row">{row["vessel_id"]}</th><td>{row["port"]}</td><td>{row["after"]}', body)
         self.assertIn("data-shippy-open", body)

@@ -16,6 +16,24 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.73", "2026-12-07 05:00", "Plan changes on the KPI cards and a vessel-first Replace", "", [
+        ("OVERVIEW", [("KPI cards", [
+            "With no vessel replaced, the five KPI cards are the same width",
+            ("After a replacement, each KPI that changed shows its difference from the recommended plan at the right of its title, in the title's size", [
+                "Green when the plan improves (more contribution, TCE, coverage or slack, less bunker cost), red when it is worse",
+                "The card's tooltip gives the recommended plan's figure",
+                "The portfolio card widens to make room for its difference",
+            ]),
+        ]), ("Replace", [
+            "Replace now picks the vessel for a cargo: cargo on the left, vessels on the right",
+            "The row you right-clicked heads the vessel list, followed by the vessels that can take the cargo and then those that cannot, each with its reason on hover",
+            "Drag a vessel onto a cargo, or select a cargo and then a vessel",
+        ]), ("Pricing", [
+            "Months without bunker prices in the data are greyed out, and the year arrows stop at the first and last years with data, so newly ingested months become pickable on their own",
+            "The month dropdown no longer shifts as it opens: it no longer swaps in a calendar loaded from a CDN",
+            "Reset to laycan month is inside the dropdown, so it is clearly a month reset; the separate reset icon is gone from the Overview (other pages keep theirs, which resets the whole selection)",
+        ])]),
+    ]),
     ("1.72", "2026-12-07 03:00", "Overview export and alignment fixes", "", [
         ("OVERVIEW", [(None, [
             ("New Export menu beside Pricing records the plan on screen", [

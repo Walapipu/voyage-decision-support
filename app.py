@@ -450,10 +450,14 @@ missing_month = st.session_state.price_period is not None and st.session_state.p
 
 
 def pricing_control():
+    # The Overview has only the month to reset, so its reset sits in the month popover. Elsewhere
+    # the icon beside the strip resets vessel, cargo, lift and month together.
+    on_overview_page = page == "Overview"
     with st.container(key="pricing_controls", horizontal=True, vertical_alignment="center", gap="small"):
-        month_picker(price_periods, ranking_basis_changed)
-        st.button("Reset page selections", icon=":material/replay:", key="reset_page",
-                  help="Reset page selections", type="tertiary", on_click=reset_page_selections, args=(page,))
+        month_picker(price_periods, ranking_basis_changed, reset_inside=on_overview_page)
+        if not on_overview_page:
+            st.button("Reset page selections", icon=":material/replay:", key="reset_page",
+                      help="Reset page selections", type="tertiary", on_click=reset_page_selections, args=(page,))
 
 
 def reset_page_selections(active_page):

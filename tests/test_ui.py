@@ -222,15 +222,22 @@ class UITests(unittest.TestCase):
             self.assertEqual(app.session_state.selected_vessel, "MF-01")
 
     def test_month_picker_shares_selection_and_recovers_from_missing_prices(self):
+        from voyage.analytics_data import periods
+
         app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
         app.radio(key="page").set_value("Voyages").run()
         app.selectbox(key="selected_cargo").set_value("CC-01").run()
         app.number_input(key="selected_lift").set_value(160000).run()
+        # Only months with prices in the data can be picked; the year arrows stop at the data's years.
+        available = set(periods())
+        for month in range(1, 13):
+            self.assertEqual(app.button(key=f"price_month_{month}").disabled, f"2026-{month:02d}" not in available)
+        self.assertTrue(app.button(key="price_year_previous").disabled)
+        self.assertTrue(app.button(key="price_year_next").disabled)
         app.button(key="price_month_4").click().run()
         self.assertEqual(app.session_state.price_period, "2026-04")
-        app.number_input(key="picker_year").set_value(2040).run()
-        self.assertEqual(app.session_state.price_period, "2026-04")
-        app.button(key="price_month_11").click().run()
+        # A month without prices can still arrive another way (the assistant, a data refresh).
+        app.session_state.price_period = "2040-11"
         for page in ("Voyages", "Reports", "Analytics", "Overview", "AI Assistant"):
             app.radio(key="page").set_value(page).run()
             self.assertFalse(app.exception, page)
@@ -238,7 +245,6 @@ class UITests(unittest.TestCase):
             self.assertTrue(any("Try another month.</p>" in h.proto.body for h in app.get("html")), page)
             self.assertFalse(app.get("plotly_chart"), page)
         self.assertTrue(app.chat_input[0].disabled)
-        app.number_input(key="picker_year").set_value(2026).run()
         app.button(key="price_month_3").click().run()
         self.assertEqual(app.session_state.price_period, "2026-03")
         self.assertFalse(app.chat_input[0].disabled)
@@ -247,6 +253,18 @@ class UITests(unittest.TestCase):
         app.button(key="price_month_auto").click().run()
         self.assertIsNone(app.session_state.price_period)
         self.assertEqual(app.session_state.selected_lift, 160000)
+
+    def test_overview_month_reset_sits_in_the_month_popover(self):
+        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=60).run()
+        self.assertFalse(any(b.key == "reset_page" for b in app.button))
+        reset = app.button(key="price_month_auto")
+        self.assertEqual(reset.label, "Reset to laycan month")
+        self.assertTrue(reset.disabled)
+        app.button(key="price_month_5").click().run()
+        self.assertEqual(app.session_state.price_period, "2026-05")
+        self.assertFalse(app.button(key="price_month_auto").disabled)
+        app.button(key="price_month_auto").click().run()
+        self.assertIsNone(app.session_state.price_period)
 
     def test_profile_and_local_logout(self):
         app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()

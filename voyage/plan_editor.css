@@ -160,7 +160,7 @@
   line-height: 1.2;
 }
 .plan-diagram button:hover { border-color: var(--linestrong); background: var(--raised); }
-.plan-diagram-cargoes button { cursor: grab; }
+.plan-diagram-vessels button { cursor: grab; }
 .plan-diagram button[aria-pressed="true"], .plan-diagram button.plan-drop-target {
   border-color: var(--blue);
   box-shadow: inset 0 0 0 1px var(--blue);
