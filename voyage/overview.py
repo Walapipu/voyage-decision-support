@@ -7,7 +7,7 @@ from html import escape
 from pathlib import Path
 
 import streamlit as st
-from voyage import laycan_display, scenario_view
+from voyage import laycan_display, scenario_view, tce_display
 
 from voyage.map_view import _coordinates, _draw, locations, route_leg
 from voyage.analytics_charts import CHECKS
@@ -21,9 +21,9 @@ from voyage.plan_insight import (NOTES_KEY, shippy_suggestions, assignment, chan
 from voyage.plan_session import active_controls, apply_plan_action, apply_plan_actions
 from voyage.voyages_view import check_reasons
 
-CONTRIBUTION_TIP = ("Each planned voyage's freight revenue minus commission, bunker fuel and port costs, "
-                    "less hire: the vessel's daily hire rate times voyage days, owned vessels included. "
-                    "The figure is the sum over all planned voyages.")
+CONTRIBUTION_TIP = ("Portfolio = Σ voyage contribution over all planned voyages\n"
+                    "Voyage contribution = freight revenue − commission − bunker cost − port costs − hire\n"
+                    "Hire = daily hire rate × voyage days, owned vessels included")
 STAGE_NAMES = {"ballast": "Ballast", "wait": "Wait", "load": "Load", "laden": "Laden", "discharge": "Discharge"}
 RULE_LABELS = {
     "any": "Any cargo",
@@ -151,10 +151,12 @@ def header(plan, pricing_control):
 
 def kpis(plan):
     tightest = plan["tightest"]
-    avg, fivetc = plan["avg_tce"], plan["fivetc"]
+    avg, fivetc = tce_display.average(plan), plan["fivetc"]
     premium = 100 * (avg - fivetc) / fivetc if avg is not None and fivetc else None
     vs = f'vs 5TC {money(fivetc)}\n{premium:+.0f}%' if premium is not None else "5TC not supplied" if plan["period"] else ""
-    tce_tip = "Select a curve month for 5TC" if not vs else ""
+    tce_tip = tce_display.tip() + ("" if vs else "\nSelect a curve month to compare with 5TC")
+    if premium is not None:
+        tce_tip += "\n5TC premium = (Avg TCE − 5TC) ÷ 5TC"
     covered = plan["committed"] - len(plan["uncovered"])
     month = datetime.strptime(plan["period"], "%Y-%m").strftime("%b %Y") if plan["period"] else "Laycan month"
     count = len(plan["voyages"])
@@ -817,15 +819,15 @@ def _whole_plan(plan, controls):
                    "Found by dropping each recommended pairing in turn and re-planning", f"Moves: {moves}"],
                   "Runner-up", f'{count(other)}, {gap["covered"]} of {gap["committed"]} commitments covered. Moves {moves}',
                   _dollars(gap["contribution"])),
-        _row_html([f'Recommended {_dollars(gap["base_contribution"])} less runner-up {_dollars(gap["contribution"])}',
-                   f'{gap["gap_pct"]:.2f}% of the recommended contribution', *fewer],
+        _row_html([f'Gap = recommended {_dollars(gap["base_contribution"])} − runner-up {_dollars(gap["contribution"])}',
+                   f'Gap % = gap ÷ recommended contribution = {gap["gap_pct"]:.2f}%', *fewer],
                   "Gap", f'Runner-up earns {gap["gap_pct"]:.2f}% less', _dollars(gap["gap_usd"]), cls="total"),
     ]
     a, b = gap["winner"], gap["runner"]
-    why = {"freight_net_usd": "Freight revenue less commission over all voyages",
-           "hire_cost_usd": f'Hire over all voyage days: {a["voyage_days"]:,.1f} against {b["voyage_days"]:,.1f}',
-           "bunker_cost_usd": f'Fuel over every leg, with {a["ballast_nm"]:,.0f} against {b["ballast_nm"]:,.0f} nm in ballast',
-           "port_cost_usd": "Port charges at every load and discharge port"}
+    why = {"freight_net_usd": "Σ (freight revenue − commission) over all voyages",
+           "hire_cost_usd": f'Σ (daily hire × voyage days): {a["voyage_days"]:,.1f} against {b["voyage_days"]:,.1f} days',
+           "bunker_cost_usd": f'Σ fuel cost over every leg, with {a["ballast_nm"]:,.0f} against {b["ballast_nm"]:,.0f} nm in ballast',
+           "port_cost_usd": "Σ port charges at every load and discharge port"}
     parts = []
     for key, label in gap["labels"].items():
         value = gap["parts"][key]
@@ -834,14 +836,14 @@ def _whole_plan(plan, controls):
                                "bad" if value < -0.5 else ""))
     terms = list(gap["parts"].values())
     sums = _dollars(terms[0]) + "".join(f' {"−" if v <= -0.5 else "+"} ${abs(v):,.0f}' for v in terms[1:])
-    parts.append(_row_html(["Freight after commission less hire, fuel and port costs", f'{sums} = {_dollars(gap["total_usd"])}'],
+    parts.append(_row_html(["Freight after commission − hire − fuel − port costs", f'{sums} = {_dollars(gap["total_usd"])}'],
                            "Total", "Equals the contribution gap", signed(gap["total_usd"]),
                            "bad" if gap["total_usd"] < -0.5 else "", cls="total"))
     for label, key, unit, places, note in (
             ("Ballast distance", "ballast_nm", "nm", 0, "Empty sailing to each loading port drives fuel and days"),
             ("Voyage days", "voyage_days", "days", 1, "Days at sea and in port drive hire and fuel")):
         parts.append(_row_html([note, f"Recommended {a[key]:,.{places}f} {unit}, runner-up {b[key]:,.{places}f} {unit}",
-                                "Shown as recommended minus runner-up"],
+                                "Shown as recommended − runner-up"],
                                label, f"{a[key]:,.{places}f} against {b[key]:,.{places}f} {unit}",
                                _amount(gap[key], unit, places)))
     moved = {m["vessel_id"] for m in gap["moves"]}
@@ -869,7 +871,7 @@ def _whole_plan(plan, controls):
                               "bad" if delta < -0.5 else "", cls="moved"))
     return (f'<h4 class="first">Runner-up plan</h4><ol class="alts whole">{"".join(summary)}</ol>'
             f'<h4>Gap by cause</h4><ol class="alts whole">{"".join(parts)}</ol>'
-            '<p>Recommended minus runner-up. Positive amounts favour the recommended plan.</p>'
+            '<p>Recommended − runner-up. Positive amounts favour the recommended plan.</p>'
             f'<h4>Runner-up assignment</h4><ol class="alts whole">{"".join(rows)}</ol>'
             '<p class="foot">Moved vessels are marked. Amounts are the runner-up voyage less the recommended one.</p>')
 

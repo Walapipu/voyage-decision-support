@@ -113,7 +113,8 @@ class OverviewTests(unittest.TestCase):
                 kpis(plan)
                 cards = ElementTree.fromstring(render.call_args.args[0])
                 tce, slack = cards[1], cards[-1]
-                self.assertEqual(tce.get("data-tip"), "Select a curve month for 5TC")
+                self.assertIn("Avg TCE = Σ voyage TCE ÷ number of voyages", tce.get("data-tip"))
+                self.assertIn("Select a curve month to compare with 5TC", tce.get("data-tip"))
                 self.assertNotIn("Select a curve month", "".join(tce.itertext()))
                 self.assertEqual(slack.get("class").strip(), ("kpi " + colour).strip())
                 self.assertEqual(slack.find(".//strong").text, value)
@@ -121,8 +122,26 @@ class OverviewTests(unittest.TestCase):
                 self.assertEqual(bool(slack.get("data-tip")), days is not None)
             kpis(build_plan("2026-03"))
             tce = ElementTree.fromstring(render.call_args.args[0])[1]
-            self.assertIsNone(tce.get("data-tip"))
+            self.assertIn("5TC premium = (Avg TCE − 5TC) ÷ 5TC", tce.get("data-tip"))
+            self.assertNotIn("Select a curve month", tce.get("data-tip"))
             self.assertIn("vs 5TC", "".join(tce.itertext()))
+
+    def test_avg_tce_basis_setting(self):
+        from voyage import tce_display
+        plan = build_plan(None)
+        voyages = plan["voyages"]
+        simple = sum(v["tce"] for v in voyages) / len(voyages)
+        weighted = (sum(float(v["row"]["voyage_cashflow_usd"]) for v in voyages)
+                    / sum(float(v["row"]["voyage_days"]) for v in voyages))
+        self.assertAlmostEqual(plan["avg_tce"], simple)
+        self.assertAlmostEqual(plan["fleet_tce"], weighted)
+        self.assertNotAlmostEqual(plan["avg_tce"], plan["fleet_tce"], places=0)
+        for basis, expected, formula in [(tce_display.SIMPLE, simple, "Σ voyage TCE ÷ number of voyages"),
+                                         (tce_display.WEIGHTED, weighted, "Σ cashflow before hire ÷ Σ voyage days")]:
+            with patch("voyage.tce_display.st") as st:
+                st.session_state = {"tce_average": basis}
+                self.assertAlmostEqual(tce_display.average(plan), expected)
+                self.assertIn(formula, tce_display.tip())
 
     def test_overview_shows_plan_kpis_and_closed_drawer(self):
         app = AppTest.from_file(APP, default_timeout=30).run()

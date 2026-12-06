@@ -11,6 +11,7 @@ from voyage.rates_view import rate_overrides_panel
 from voyage.dashboard_data import dashboard_case, candidates_case, suggested_lift
 from voyage.voyages_view import voyages_page, apply_suggested_lift, lift_edited, ranking_basis_changed
 from voyage.dashboard import apply_theme, page_heading, comparison_table, result_frame
+from voyage import tce_display
 from voyage.plan import DEFAULT_CONTROLS, build_plan
 from voyage.plan_insight import assistant_context
 from voyage.plan_session import active_conditions, active_controls, apply_plan_action
@@ -39,13 +40,13 @@ NAV_PAGES = ["Overview", "AI Assistant", "Voyages", "Analytics", "Dataset", "Rep
 DATASET_VIEWS = ["Fleet", "Freight", "Ports"]
 SELECTION_DEFAULTS = dict.fromkeys(("selected_vessel", "selected_cargo", "selected_lift", "price_period"))
 for key, value in {**SELECTION_DEFAULTS, "dark_mode":True, "map_view":"Selected",
-                   "ranking_objective":"contribution", "laycan_unit":"Days", "an_show":FEASIBLE_ONLY,
+                   "ranking_objective":"contribution", "laycan_unit":"Days", "tce_average":"Simple mean", "an_show":FEASIBLE_ONLY,
                    "dataset_view":"Fleet"}.items():
     if key not in st.session_state:
         st.session_state[key] = value
 # The Overview has no vessel, cargo or lift widgets; re-assigning keeps these values when
 # their widgets are not drawn on a run instead of letting Streamlit discard them.
-for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period", "map_view", "ranking_objective", "laycan_unit", "an_show", "dataset_view"):
+for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period", "map_view", "ranking_objective", "laycan_unit", "tce_average", "an_show", "dataset_view"):
     st.session_state[key] = st.session_state[key]
 
 # Apply chat results before Streamlit instantiates the bound selector widgets.
@@ -660,6 +661,9 @@ with (home if on_overview else content):
     elif page == "Settings":
         page_heading("Settings and assumptions")
         st.segmented_control("Laycan slack unit", ["Days", "Hours"], key="laycan_unit", required=True)
+        st.segmented_control("Overview Avg TCE", tce_display.BASES, key="tce_average", required=True,
+                             help="Simple mean: Σ voyage TCE ÷ number of voyages, each voyage counts equally. "
+                                  "Days-weighted: Σ cashflow before hire ÷ Σ voyage days, longer voyages count for more.")
         st.write("Use the moon button at the bottom of the sidebar to switch themes. Your selection persists for this browser session. Profile settings and local-session logout are in the name dropdown.")
         try:
             _, model = load_settings()

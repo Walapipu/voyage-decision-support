@@ -349,6 +349,9 @@ def build_plan(period=None, scenario=None, *, controls=DEFAULT_CONTROLS):
             "committed": len(committed),
             "contribution": sum(v["contribution"] for v in voyages),
             "avg_tce": sum(v["tce"] for v in voyages) / len(voyages) if voyages else None,
+            # Days-weighted alternative (Settings): fleet cashflow before hire ÷ fleet voyage days.
+            "fleet_tce": (sum(float(v["row"]["voyage_cashflow_usd"]) for v in voyages)
+                          / sum(float(v["row"]["voyage_days"]) for v in voyages)) if voyages else None,
             "bunker_cost": sum(v["bunker_cost"] for v in voyages),
             "tightest": tightest, "fivetc": fivetc.get(period), "chartered": chartered,
             "computed": datetime.now().astimezone(), "controls": controls}

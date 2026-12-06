@@ -16,6 +16,21 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.71", "2026-12-06 22:00", "Avg TCE basis and formula tooltips", "", [
+        ("OVERVIEW", [(None, [
+            ("Hovering Avg TCE shows how it is calculated", [
+                "Simple mean (default): Σ voyage TCE ÷ number of voyages, each voyage counting equally",
+                "With a curve month selected, it also gives the 5TC premium: (Avg TCE − 5TC) ÷ 5TC",
+            ]),
+            "Formula tooltips use symbols: Portfolio contribution after hire and the runner-up gap breakdown now read as + − × ÷ Σ instead of words",
+        ])]),
+        ("SETTINGS", [(None, [
+            ("New Overview Avg TCE option: Simple mean or Days-weighted", [
+                "Days-weighted is the fleet figure Σ cashflow before hire ÷ Σ voyage days, so longer voyages count for more",
+                "Cargill defines TCE per voyage and sets no fleet average, so the simple mean stays the default",
+            ]),
+        ])]),
+    ]),
     ("1.70", "2026-12-06 12:00", "Analytics keeps each cargo at its own lift", "", [
         ("ANALYTICS", [("Bug fixes", [
             ("A lift typed for the top-bar cargo now applies to that cargo only", [
