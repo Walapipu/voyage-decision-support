@@ -3,7 +3,7 @@
 Every figure comes from voyage.plan, which is built from the voyage engine."""
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 
 import streamlit as st
@@ -235,28 +235,39 @@ def kpis(plan):
         slack_tip = (f"Time from arrival at the loading port to laycan close. Under {threshold} leaves a tight "
                      f"arrival buffer. Exactly {threshold} is the warning threshold. Negative slack misses laycan.")
 
-    def card(label, value, note_html, tone="", tip="", delta=None):
+    def card(label, value, note_html, tone="", tip="", delta=None, compact=None):
+        # A change sits right beside the value; to make room, the card's small note moves into its tooltip.
+        # On a card too narrow for both, a long value shows its compact form (CSS container query).
+        value_html = f"<strong>{e(value)}</strong>"
         if delta:
-            tip = "\n".join(filter(None, (tip, delta[1])))
+            moved = note_html.replace("\n", " ") if note_html else ""
+            tip = "\n".join(filter(None, (tip, moved and unescape(moved), f"{label}: {value}", delta[1])))
+            note_html = ""
+            if compact:
+                # Not a <strong>: the Overview's count-up animation rewrites each strong's text.
+                value_html = (f'<strong class="kpi-full">{e(value)}</strong>'
+                              f'<b class="kpi-compact" aria-hidden="true">{e(compact)}</b>')
+                tone += " has-delta"
         attrs = (f' tabindex="0" role="group" aria-label="{e(label)}" aria-description="{e(tip)}" data-tip="{e(tip)}"'
                  if tip else "")
         note = f"<small>{note_html}</small>" if note_html else ""
-        return (f'<div class="kpi {tone}"{attrs}><h4><span>{e(label)}</span>{delta[0] if delta else ""}</h4><div class="kpi-reading">'
-                f'<strong>{e(value)}</strong>{note}</div></div>')
+        return (f'<div class="kpi {tone}"{attrs}><h4><span>{e(label)}</span></h4><div class="kpi-reading">'
+                f'<span class="kpi-value">{value_html}{delta[0] if delta else ""}</span>{note}</div></div>')
 
     lead_label = "Portfolio contribution after hire"
     lead_delta, lead_tip = deltas.get("contribution", ("", ""))
     lead_tip = "\n".join(filter(None, (CONTRIBUTION_TIP, lead_tip)))
     tiles = [
         (f'<div class="kpi lead" tabindex="0" role="group" aria-label="{lead_label}" '
-         f'aria-description="{e(lead_tip)}" data-tip="{e(lead_tip)}"><div class="portfolio-amount"><h4><span>{lead_label}</span>{lead_delta}</h4>'
-         f'<strong>${plan["contribution"]:,.0f}</strong></div><small><b class="voyage-count">{count}</b> '
+         f'aria-description="{e(lead_tip)}" data-tip="{e(lead_tip)}"><div class="portfolio-amount"><h4><span>{lead_label}</span></h4>'
+         f'<span class="kpi-value"><strong>${plan["contribution"]:,.0f}</strong>{lead_delta}</span></div><small><b class="voyage-count">{count}</b> '
          f'{"voyage" if count == 1 else "voyages"}</small></div>'),
         card("Avg TCE", money(avg) if avg is not None else "—", e(vs),
              "" if premium is None else "good-note" if premium > 0 else "bad-note", tce_tip, deltas.get("tce")),
         card("Committed cargoes covered", f"{covered} of {plan['committed']}", e(coverage),
              "good-note" if not plan["uncovered"] else "warn", delta=deltas.get("covered")),
-        card("Bunker cost", f'${plan["bunker_cost"]:,.0f}', e(f"VLSFO and MGO\n{month} curve"), delta=deltas.get("bunker")),
+        card("Bunker cost", f'${plan["bunker_cost"]:,.0f}', e(f"VLSFO and MGO\n{month} curve"), delta=deltas.get("bunker"),
+             compact=money(plan["bunker_cost"])),
         card("Tightest laycan slack", slack_value, e(pairing), slack_tone, slack_tip, deltas.get("slack")),
     ]
     # Equal card widths for the recommendation; an edited plan widens the lead card for its change.

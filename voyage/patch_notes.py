@@ -16,6 +16,18 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.74", "2026-12-07 07:00", "Pricing card, Replace colours and KPI changes beside the value", "", [
+        ("OVERVIEW", [("Bug fixes", [
+            "Pricing sits right next to Export again; the gap left by the old reset icon is gone",
+            "Reset to laycan month is in the pricing card, beside the month, without opening the dropdown; it is greyed out on laycan month",
+            ("Each KPI change sits right beside its value instead of at the top right", [
+                "A card with a change moves its small note, such as VLSFO and MGO, into its tooltip",
+                "When the card is too narrow for both, bunker cost shows a short form such as $7.96M, with the full figure in the tooltip",
+            ]),
+        ]), ("Replace", [
+            "The vessel chosen for the cargo is outlined blue, vessels that can take it green, and those that cannot stay grey",
+        ])]),
+    ]),
     ("1.73", "2026-12-07 05:00", "Plan changes on the KPI cards and a vessel-first Replace", "", [
         ("OVERVIEW", [("KPI cards", [
             "With no vessel replaced, the five KPI cards are the same width",

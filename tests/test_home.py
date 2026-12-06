@@ -146,6 +146,11 @@ class OverviewTests(unittest.TestCase):
         grid = ElementTree.fromstring(render.call_args.args[0])
         self.assertEqual(grid.get("class"), "kpi-grid edited")
         self.assertIn(f'Recommended plan: ${base["contribution"]:,.0f}', grid[0].get("data-tip"))
+        # The change sits beside the value; the bunker card's note moves into its tooltip.
+        bunker_card = grid[3]
+        self.assertEqual(bunker_card.find(".//span[@class='kpi-value']/em").get("class").split()[0], "kpi-delta")
+        self.assertIsNone(bunker_card.find(".//small"))
+        self.assertIn("VLSFO and MGO", bunker_card.get("data-tip"))
         with patch("voyage.overview.is_alternative", return_value=False):
             self.assertEqual(kpi_deltas(base), {})
 
@@ -177,8 +182,8 @@ class OverviewTests(unittest.TestCase):
             self.assertIn(text, body)
         self.assertIn(f'${plan["voyages"][0]["contribution"]:,.0f}', body)
         self.assertIn(f'<div class="portfolio-amount"><h4><span>Portfolio contribution after hire</span></h4>'
-                      f'<strong>${plan["contribution"]:,.0f}</strong></div><small>', body)
-        self.assertIn(f'<h4><span>Bunker cost</span></h4><div class="kpi-reading"><strong>${plan["bunker_cost"]:,.0f}</strong>', body)
+                      f'<span class="kpi-value"><strong>${plan["contribution"]:,.0f}</strong></span></div><small>', body)
+        self.assertIn(f'<h4><span>Bunker cost</span></h4><div class="kpi-reading"><span class="kpi-value"><strong>${plan["bunker_cost"]:,.0f}</strong></span>', body)
         # The recommendation shows no change figures, and its five cards share one width.
         self.assertNotIn("<em class=\"kpi-delta", body)
         self.assertIn('<div class="kpi-grid">', body)

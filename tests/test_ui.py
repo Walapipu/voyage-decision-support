@@ -254,16 +254,16 @@ class UITests(unittest.TestCase):
         self.assertIsNone(app.session_state.price_period)
         self.assertEqual(app.session_state.selected_lift, 160000)
 
-    def test_overview_month_reset_sits_in_the_month_popover(self):
+    def test_overview_month_reset_sits_beside_the_month(self):
         app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=60).run()
-        self.assertFalse(any(b.key == "reset_page" for b in app.button))
-        reset = app.button(key="price_month_auto")
-        self.assertEqual(reset.label, "Reset to laycan month")
-        self.assertTrue(reset.disabled)
+        keys = {b.key for b in app.button}
+        self.assertNotIn("reset_page", keys)
+        self.assertNotIn("price_month_auto", keys)  # no second reset inside the popover
+        self.assertTrue(app.button(key="price_month_reset").disabled)
         app.button(key="price_month_5").click().run()
         self.assertEqual(app.session_state.price_period, "2026-05")
-        self.assertFalse(app.button(key="price_month_auto").disabled)
-        app.button(key="price_month_auto").click().run()
+        self.assertFalse(app.button(key="price_month_reset").disabled)
+        app.button(key="price_month_reset").click().run()
         self.assertIsNone(app.session_state.price_period)
 
     def test_profile_and_local_logout(self):

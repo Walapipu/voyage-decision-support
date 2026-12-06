@@ -221,10 +221,14 @@ export default function render({ data, parentElement, setTriggerValue }) {
   function syncDiagram() {
     for (const [id, node] of cargoNodes) node.setAttribute("aria-pressed", String(id === selectedCargo));
     const carrier = selectedCargo ? cargoById.get(selectedCargo)?.id : undefined;
+    // Blue: the vessel chosen for the cargo (its current vessel until another is picked).
+    // Green: vessels that can take it. Grey: vessels that cannot.
+    const chosen = pending ? selected : carrier;
     for (const [id, node] of vesselNodes) {
-      node.setAttribute("aria-pressed", String(Boolean(pending) && id === selected));
+      node.setAttribute("aria-pressed", String(Boolean(selectedCargo) && id === chosen));
       const problem = selectedCargo && id !== carrier ? moveProblem(id, selectedCargo) : "";
       node.classList.toggle("plan-blocked-cargo", Boolean(problem));
+      node.classList.toggle("plan-feasible", Boolean(selectedCargo) && !problem);
       if (problem) node.dataset.tip = problem;
       else delete node.dataset.tip;
     }

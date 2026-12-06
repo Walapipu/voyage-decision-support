@@ -41,11 +41,11 @@ def unavailable_message():
             '<p>Try another month.</p></div>')
 
 
-def month_picker(periods, on_change, *, reset_inside=False):
+def month_picker(periods, on_change, *, laycan_inside=True):
     """Bunker-price month popover. Only months with prices in the data can be picked; the rest
     are shown disabled, and the year arrows stop at the first and last years that have data, so
-    newly ingested months become pickable on their own. reset_inside puts the return to laycan
-    months in the popover with the reset icon (the Overview), so it reads as a month reset."""
+    newly ingested months become pickable on their own. laycan_inside=False leaves out the
+    popover's Use laycan month button, for a page that puts its own reset beside the month."""
     state = st.session_state
     period = state.price_period
     available = set(periods)
@@ -93,6 +93,6 @@ def month_picker(periods, on_change, *, reset_inside=False):
                               type="primary" if value == period else "secondary", on_click=choose, args=(month,),
                               disabled=value not in available,
                               help=None if value in available else "No bunker prices for this month in the data")
-            st.button("Reset to laycan month" if reset_inside else "Use laycan month", key="price_month_auto",
-                      width="stretch", on_click=choose, args=(None,), type="tertiary",
-                      icon=":material/replay:" if reset_inside else None, disabled=reset_inside and period is None)
+            if laycan_inside:
+                st.button("Use laycan month", key="price_month_auto", width="stretch", on_click=choose, args=(None,),
+                          type="tertiary")

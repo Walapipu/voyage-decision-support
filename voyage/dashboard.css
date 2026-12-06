@@ -1195,4 +1195,17 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .kpi-delta.bad{color:var(--red);}
 /* Equal-width cards: the voyage count stacks so the lead title keeps its width. */
 .st-key-home .kpi-grid:not(.edited) .kpi.lead small{flex-direction:column;justify-content:center;gap:2px;text-align:center;padding:0 var(--s2);}
-.st-key-price_month_auto button:disabled{opacity:.45;cursor:default;}
+/* Overview month card: the month and its reset in one field, the reset beside the month. */
+.st-key-overview_head .st-key-pricing_controls{grid-template-columns:minmax(0,1fr) 34px;gap:0!important;background:var(--field);border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;}
+.st-key-overview_head .st-key-price_calendar button[data-testid="stPopoverButton"]{border:0!important;border-radius:0;background:transparent!important;}
+.st-key-price_month_reset button{width:34px;min-width:34px;min-height:36px;padding:0!important;color:var(--text2)!important;background:transparent!important;border:0!important;border-inline-start:1px solid var(--line)!important;border-radius:0!important;}
+.st-key-price_month_reset button:enabled:hover{background:var(--raised)!important;color:var(--text)!important;}
+.st-key-price_month_reset button:disabled{opacity:.4;cursor:default;}
+.st-key-price_month_reset button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;}
+.st-key-price_month_reset button [data-testid="stMarkdownContainer"]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+/* The change against the recommended plan sits right beside the KPI value, in the title size. */
+.kpi-value{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:0 6px;min-width:0;}
+.st-key-home .kpi-delta{font-size:15px;}
+.st-key-home .kpi-value .kpi-compact{display:none!important;font-size:clamp(22px,1.85vw,32px);font-weight:600;line-height:1.2;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums;}
+.st-key-home .kpi.has-delta{container:kpicard / inline-size;}
+@container kpicard (max-width:212px){.st-key-home .kpi-value .kpi-full{display:none!important;}.st-key-home .kpi-value .kpi-compact{display:inline!important;}}
