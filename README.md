@@ -12,7 +12,7 @@ See [the architecture and Mermaid diagram](docs/architecture.md) for the four la
 
 ## Run locally in VS Code
 
-Requires Python 3.12. The pinned packages (numpy 2.5.4, pandas 3.1.0) have no Python 3.11 builds, so `pip install` fails on 3.11. On Windows, create the environment with the `py` launcher so the right version is used even if another Python is the default:
+Requires Python 3.12 or later (also runs on 3.14). The pinned packages (numpy 2.5.4, pandas 3.1.0) have no Python 3.11 builds, so `pip install` fails on 3.11. On Windows, create the environment with the `py` launcher so the right version is used even if another Python is the default:
 
 ```powershell
 py -3.12 -m venv .venv
