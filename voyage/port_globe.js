@@ -69,12 +69,17 @@ const vesselTrackLevels = [
     {spacing: 3.5, minRadius: 3250},
 ];
 const vesselTracksByWater = new WeakMap();
+// A new fleet on every page load: the seed sets where the vessels sit, which way they head and how
+// densely they are spread. It is kept on the window, so reruns and zooming keep the same fleet.
+const vesselSeed = globalThis.__kingfishVesselSeed ??= (globalThis.crypto?.getRandomValues
+    ? globalThis.crypto.getRandomValues(new Uint32Array(1))[0] : Math.floor(Math.random() * 2 ** 32)) || 1;
+const vesselSpread = .85 + .45 * (Math.imul(vesselSeed, 2654435761) >>> 0) / 4294967296;
 
 function globeVesselTracks(openWater) {
     const cached = vesselTracksByWater.get(openWater);
     if (cached) return cached;
     const candidates = [];
-    let state = 9271;
+    let state = vesselSeed;
     const random = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
     for (let latitude = -72; latitude <= 72; latitude += 2) {
         const columns = Math.round(180 * Math.cos(latitude * globeRadians));
@@ -94,7 +99,7 @@ function globeVesselTracks(openWater) {
     candidates.sort((a, b) => a.order - b.order);
     const tracks = [];
     for (const {spacing, minRadius} of vesselTrackLevels) {
-        const maxDot = Math.cos(spacing * globeRadians);
+        const maxDot = Math.cos(spacing * vesselSpread * globeRadians);
         for (const candidate of candidates) {
             if (tracks.every(track => globeDot(track.anchor, candidate.anchor) <= maxDot)) {
                 tracks.push({...candidate, minRadius});

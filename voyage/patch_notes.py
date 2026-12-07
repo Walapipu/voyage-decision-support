@@ -16,6 +16,14 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.76", "2026-12-08 07:00", "One-line KPI titles and a new fleet on the globe each visit", "", [
+        ("OVERVIEW", [("KPI cards", [
+            "Every KPI title stays on one line, including Portfolio contribution after hire; cards with room to spare, such as Avg TCE, narrow to make space",
+        ])]),
+        ("VOYAGES", [("Globe", [
+            "The illustrated vessels are placed afresh on every page load: where they sail, which way they head and how many there are. They stay put while you zoom or the page reruns, and never start on or cross land",
+        ])]),
+    ]),
     ("1.75", "2026-12-08 05:00", "Replace re-plans around a busy vessel, Shippy drawer fixes and the globe's focus port", "", [
         ("VOYAGES", [("Globe", [
             "The port the globe settles on after a drag becomes the orange, selected port with its card, as the arrow buttons do; the arrows then step on from it",
