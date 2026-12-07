@@ -3,14 +3,19 @@ import streamlit as st
 
 from voyage.market import all_vessels
 from voyage.plan import (
-    DEFAULT_CONTROLS, RULES, build_plan, pin_assignment,
-    plan_voyage, set_charter_policy, set_vessel_rule, swap_assignments,
+    DEFAULT_CONTROLS, RULES, _validate_pins, build_plan,
+    plan_voyage, reassignment_controls, set_charter_policy, set_vessel_rule, swap_assignments,
 )
 from voyage.plan_insight import assistant_context
 
 
 def active_controls():
     return st.session_state.get("fleet_controls", DEFAULT_CONTROLS)
+
+
+def active_period():
+    """The Overview pricing month; None is each cargo's laycan month."""
+    return st.session_state.get("price_period")
 
 
 def active_conditions():
@@ -29,7 +34,8 @@ def _edit(period, controls, action, vessel_id=None, *, cargo_id=None, other_vess
         description = ("Charters are restricted to committed cargoes." if rule == "committed"
                        else "All charters can carry either cargo type.")
     elif action == "pin" and cargo_id:
-        updated = pin_assignment(period, controls, vessel_id, cargo_id)
+        # The cargo moves to this vessel, so a pin holding it on another vessel is released.
+        updated = _validate_pins(period, reassignment_controls(controls, vessel_id, cargo_id))
         description = f"Assigned {vessel_id} to {cargo_id}."
     elif action == "swap" and other_vessel:
         updated = swap_assignments(period, controls, vessel_id, other_vessel)
@@ -54,7 +60,7 @@ def apply_plan_actions(edits):
     """Validate every requested move before publishing the new plan to this session."""
     state = st.session_state
     updated = active_controls()
-    period = state.get("price_period")
+    period = active_period()
     descriptions = []
     for edit in edits:
         updated, description = _edit(period, updated, **edit)

@@ -82,9 +82,59 @@ def pairing_evidence(output, key):
         st.caption(f'Voyage engine: contract quantities unless a lift was given, with {months} bunkers')
 
 
+def apply_replacement(vessel_id, cargo_id):
+    """Answer action: put the vessel on the cargo in the session plan; the rest is re-planned."""
+    from voyage.plan_session import apply_plan_actions
+    try:
+        result = apply_plan_actions([dict(action="pin", vessel_id=vessel_id, cargo_id=cargo_id)])
+    except ValueError as exc:
+        reply = f"Plan unchanged. {exc}"
+    else:
+        reply = (f'{vessel_id} now carries {cargo_id}; the rest of the fleet was re-planned around it. '
+                 f'Overview covers {result["covered"]} of {result["commitments"]} committed cargoes. '
+                 f'Portfolio contribution after hire is \\${result["contribution"]:,.0f}.')
+    st.session_state.messages.append({"role": "assistant", "content": reply, "evidence": []})
+
+
+def replacement_evidence(output, key):
+    """plan_replacements: vessels that can take a cargo over in the current plan, each with an apply button."""
+    from voyage.plan import _active_assignment
+    from voyage.plan_session import active_controls, active_period
+    options, cargo = output.get("replacements", []), output["cargo_id"]
+    if not options:
+        return
+    def moves(option):
+        text = ", ".join(f'{m["vessel_id"]} → {m["to"]}' if m["to"] else f'{m["vessel_id"]} idle'
+                         for m in option["moves"])
+        dropped = ", ".join(option.get("left_unassigned", []))
+        text = "; ".join(filter(None, [text, dropped and f"{dropped} unassigned"]))
+        return text or "no other change"
+    body = "".join(
+        f'<tr class="{"lead" if i == 0 else ""}"><td><b>{escape(o["vessel_id"])}</b></td>'
+        f'<td class="num">{laycan_display.format_slack(o["laycan_slack_days"])}</td>'
+        f'<td class="num">'
+        f'{"−" if o["contribution_change_usd"] < 0 else "+"}&#36;{abs(o["contribution_change_usd"]):,.0f}</td>'
+        f'<td>{escape(moves(o))}</td></tr>' for i, o in enumerate(options))
+    st.html(f'<table class="answer-table"><thead><tr><th>Vessel</th><th class="num">Slack</th>'
+            f'<th class="num">Plan change</th><th>Re-planned</th></tr></thead><tbody>{body}</tbody></table>')
+    current = _active_assignment(active_period(), active_controls())[1]
+    with st.container(key=f"answer_{key}", horizontal=True, gap="small"):
+        for option in options[:3]:
+            vessel = option["vessel_id"]
+            if current.get(vessel) == cargo:
+                st.html(f'<span class="answer-applied">{escape(vessel)} is on {escape(cargo)}</span>')
+            else:
+                st.button(f"Use {vessel}", icon=":material/swap_horiz:", key=f"{key}_{vessel}",
+                          on_click=apply_replacement, args=(vessel, cargo))
+    st.caption(f'Voyage engine: {output["period"]} prices, plan change against the plan when asked')
+
+
 def render_evidence(evidence, key_prefix="analysis", compact=False):
     for idx, item in enumerate(evidence):
         output = item["result"]
+        if item.get("tool") == "plan_replacements" and "replacements" in output:
+            replacement_evidence(output, f"{key_prefix}_{idx}_use")
+            continue
         if item.get("tool") == "read_kingfish_guide" and "sections" in output:
             with st.expander("Operator guide excerpts"):
                 for title, body in output["sections"].items():

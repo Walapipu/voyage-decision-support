@@ -7,8 +7,10 @@ def parse_plan_request(text):
     command = re.sub(r"\b(mf|mv|cc|mc)[ -]?(\d{1,2})\b",
                      lambda m: f"{m[1].upper()}-{int(m[2]):02d}", command)
     vessel, cargo = r"(M[FV]-\d{2})", r"([CM]C-\d{2})"
-    if match := re.fullmatch(fr"(?:assign|pin) {vessel} to {cargo}", command):
+    if match := re.fullmatch(fr"(?:assign|pin|put|move) {vessel} (?:to|on|onto) {cargo}", command):
         return dict(action="pin", vessel_id=match[1], cargo_id=match[2])
+    if match := re.fullmatch(fr"(?:replace (?:the vessel (?:on|for) )?{cargo}(?:'s vessel)? with|give {cargo} to) {vessel}", command):
+        return dict(action="pin", vessel_id=match[3], cargo_id=match[1] or match[2])
     if match := re.fullmatch(fr"swap {vessel} (?:and|with) {vessel}", command):
         return dict(action="swap", vessel_id=match[1], other_vessel=match[2])
     if match := re.fullmatch(fr"unpin {vessel}", command):
@@ -26,3 +28,19 @@ def parse_plan_request(text):
     if command in {"reset plan edits", "reset the plan", "reset the fleet plan"}:
         return dict(action="reset")
     return None
+
+
+def parse_replacement_request(text):
+    """A request to replace a cargo's vessel without naming the new one, such as "help replace MC-05
+    with another vessel with laycan more than 3 days". Returns (cargo_id, min_slack_days or None)."""
+    lowered = text.lower()
+    if not re.search(r"\b(?:replac\w*|reassign\w*|swap out|another vessel|different vessel)\b", lowered):
+        return None
+    cargoes = {f"{m[1].upper()}-{int(m[2]):02d}" for m in re.finditer(r"\b(cc|mc)[ -]?0*(\d{1,2})\b", lowered)}
+    if len(cargoes) != 1 or re.search(r"\b(?:mf|mv)[ -]?\d{1,2}\b", lowered):
+        return None
+    slack = None
+    if re.search(r"\b(?:slack|laycan|buffer|margin)\b", lowered):
+        if match := re.search(r"(\d+(?:\.\d+)?)\s*(?:\+\s*)?(?:days?|d)\b", lowered):
+            slack = float(match[1])
+    return cargoes.pop(), slack

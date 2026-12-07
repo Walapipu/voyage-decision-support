@@ -421,6 +421,8 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .answer-table .num{text-align:right;}
 .answer-table tr.lead td{background:var(--field);color:var(--text);}
 .answer-table .neg{color:var(--red);}
+[data-testid="stElementContainer"]:has(.answer-applied){flex:0 0 auto!important;width:auto!important;}
+.answer-applied{display:inline-flex;align-items:center;height:28px;padding:0 var(--s1);font-size:12px;color:var(--green);white-space:nowrap;}
 
 @container home (max-width:960px){
  .st-key-home .kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
@@ -852,8 +854,10 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
  animation:kf-appear 150ms 350ms both,kf-shimmer 1.4s linear infinite;}
 /* Page change: once the incoming page starts streaming in, the outgoing page (now entirely stale) is
    removed instead of sitting above it. Only fresh content inside a page container counts: the top bar
-   redraws first on every rerun, and counting it hid the whole page for a frame on same-page reruns. */
-.stMainBlockContainer>[data-testid="stVerticalBlock"]:has(>[data-testid="stLayoutWrapper"]>:is(.st-key-home,.st-key-assistant_page,.st-key-page_content) [data-stale="false"])>[data-testid="stLayoutWrapper"]:has([data-stale="true"]):not(:has([data-stale="false"])){display:none!important;}
+   redraws first on every rerun, and counting it hid the whole page for a frame on same-page reruns.
+   The Ask Shippy drawer is exempt: it is drawn after the page, so on an Overview rerun it is briefly all
+   stale, and hiding it then replayed its slide-in (the drawer closed and reopened for a frame). */
+.stMainBlockContainer>[data-testid="stVerticalBlock"]:has(>[data-testid="stLayoutWrapper"]>:is(.st-key-home,.st-key-assistant_page,.st-key-page_content) [data-stale="false"])>[data-testid="stLayoutWrapper"]:has([data-stale="true"]):not(:has([data-stale="false"])):not(:has(>.st-key-shippy)){display:none!important;}
 /* The Navigation radio updates in the browser before Python finishes loading the next page.
    Overview is option zero. Hide its outgoing panels immediately, including their shimmer. */
 body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-home,.st-key-shippy,[data-testid="stLayoutWrapper"]:has(>:is(.st-key-home,.st-key-shippy))){display:none!important;}

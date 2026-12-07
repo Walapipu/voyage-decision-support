@@ -1070,11 +1070,11 @@ export default function render({parentElement, data, setTriggerValue}) {
             if (!snap || gesture || animation) return;
             const port = resultsMode ? nearbyMagnet(globeProjection(longitude, latitude)).port : nearestGeographicPort();
             if (!port) return;
-            centered = port.code;
-            if (closePort && closePort !== centered) {
-                infoPort = null;
-                closePort = null;
-            }
+            // The port the magnet centres is the one in focus, so it also becomes the selected
+            // (orange) port and its card shows, as with the arrow buttons; the arrows step on from it.
+            centered = selected = port.code;
+            infoPort = port;
+            if (closePort && closePort !== centered) closePort = null;
             fly(centerTarget(port, zoom, offsetRatio), 270, false);
         }, 75);
     }

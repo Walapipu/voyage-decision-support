@@ -61,6 +61,15 @@ def tool_definitions():
                    {"action": {"type": "string", "enum": list(EDIT_FIELDS)}, "vessel_id": vessel,
                     "other_vessel": vessel, "cargo_id": cargo,
                     "rule": {"type": "string", "enum": ["any", "committed", "market", "idle"]}}, ["action"]),
+        definition("plan_replacements", "Find vessels that can take over one cargo in the CURRENT Overview plan. "
+                   "Each option puts the vessel on the cargo and re-plans the rest of the fleet around it "
+                   "(the displaced vessel and cargo are reassigned, left idle or unassigned), keeping every covered "
+                   "committed cargo covered. Use this, not compare_vessels, to replace or reassign a cargo's vessel: "
+                   "compare_vessels ranks each vessel alone and ignores what it already carries. Read-only.",
+                   {"cargo_id": cargo,
+                    "min_slack_days": {"type": "number", "minimum": 0, "maximum": 60,
+                                       "description": "Only vessels arriving at least this many days before laycan closes."}},
+                   ["cargo_id"]),
         definition("get_dataset_catalog", "List actual dataset vessels, cargoes, quantities and missing inputs.", {}, []),
         definition("calculate_voyage", "Calculate one vessel/cargo voyage in Python, including feasibility, TCE and contribution.",
                    {"vessel_id": vessel, "cargo_id": cargo, "lift_tonnes": LIFT, "period": period},
@@ -90,8 +99,40 @@ def _propose_edit(action, **values):
     return {"plan_edit": {"action": action, **values}}
 
 
+def plan_replacements(cargo_id, min_slack_days=None):
+    """Replacement vessels for a cargo in the session's plan, best contribution first."""
+    from voyage.plan import _active_assignment, reassignment
+    from voyage.plan_session import active_controls, active_period
+    period, controls = active_period(), active_controls()
+    _, current = _active_assignment(period, controls)
+    carrier = next((v for v, c in current.items() if c == cargo_id), None)
+    options, excluded = [], []
+    for vessel in [v["vessel_id"] for t in ("managed_vessels", "market_vessels") for v in load_tables()[t]]:
+        if vessel == carrier:
+            continue
+        result = reassignment(period, vessel, cargo_id, controls=controls)
+        if not result["feasible"]:
+            excluded.append({"vessel_id": vessel, "reasons": result["reasons"]})
+            continue
+        if min_slack_days is not None and result["slack"] < min_slack_days:
+            excluded.append({"vessel_id": vessel, "reasons": [f"laycan slack {result['slack']:.1f} days"]})
+            continue
+        options.append({"vessel_id": vessel, "laycan_slack_days": round(result["slack"], 2),
+                        "contribution_change_usd": round(result["delta"]),
+                        "moves": [{"vessel_id": ch["vessel_id"], "from": ch["from"], "to": ch["to"]}
+                                  for ch in result["changes"] if ch["vessel_id"] != vessel],
+                        "left_unassigned": sorted({ch["from"] for ch in result["changes"] if ch["from"]}
+                                                  - {ch["to"] for ch in result["changes"]})})
+    options.sort(key=lambda o: -o["contribution_change_usd"])
+    return {"cargo_id": cargo_id, "current_vessel": carrier, "period": period or "laycan month",
+            "min_slack_days": min_slack_days, "replacements": options[:6], "more_replacements": max(0, len(options) - 6),
+            "excluded_count": len(excluded),
+            "note": "Contribution change is for the whole plan against the current plan. "
+                    "Applying one pins the vessel to the cargo (edit_fleet_plan pin)."}
+
+
 HANDLERS = {"read_kingfish_guide": read_kingfish_guide, "edit_fleet_plan": _propose_edit,
-            "get_dataset_catalog": catalog, "calculate_voyage": evaluate_voyage, "compare_vessels": _compare}
+            "get_dataset_catalog": catalog, "plan_replacements": plan_replacements, "calculate_voyage": evaluate_voyage, "compare_vessels": _compare}
 
 
 def execute_tool(name, arguments):

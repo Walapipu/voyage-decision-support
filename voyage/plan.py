@@ -391,6 +391,41 @@ def what_if(period, vessel_id, cargo_id, scenario=None, *, controls=DEFAULT_CONT
             "committed": count, "covers_all": forced[0][0] == count, "changes": _changes(base[1], forced[1])}
 
 
+def reassignment_controls(controls, vessel_id, cargo_id):
+    """Controls that put a vessel on a cargo: it is pinned there, and a pin holding the cargo on
+    another vessel is released, since the cargo moves. Other pins and rules stay."""
+    pins = {v: c for v, c in controls.pins if not (c == cargo_id and v != vessel_id)}
+    pins[vessel_id] = cargo_id
+    return replace(controls, pins=tuple(sorted(pins.items())))
+
+
+@derived
+@lru_cache(maxsize=1024)
+def reassignment(period, vessel_id, cargo_id, *, controls=DEFAULT_CONTROLS):
+    """Put a vessel on a cargo and re-plan everything else around it, against the current plan.
+
+    A straight swap fails when the cargo's current vessel cannot take the incoming vessel's cargo;
+    here the plan search places the displaced vessel and cargo instead (another vessel, another cargo,
+    idle or unassigned). Refused when no plan works with the other pins and rules, or when the move
+    would leave a committed cargo uncovered that the current plan covers."""
+    base = _active_assignment(period, controls)
+    reasons = why_not(vessel_id, cargo_id, period, controls=replace(controls, pins=()))
+    if reasons:
+        return {"feasible": False, "reasons": reasons}
+    result = optimise(period, controls=reassignment_controls(controls, vessel_id, cargo_id))
+    if result is None:
+        return {"feasible": False, "reasons": ["no plan carries it with the other pins and rules"]}
+    (covered, total), assignment = result
+    options, _, _, committed = _options(period)
+    lost = [c for c in committed if c in base[1].values() and c not in assignment.values()]
+    changes = [{**change, "slack": options[change["vessel_id"], change["to"]]["laycan_slack_days"]
+                if change["to"] else None} for change in _changes(base[1], assignment)]
+    return {"feasible": not lost,
+            "reasons": [f"{', '.join(lost)} would be left uncovered"] if lost else [],
+            "delta": total - base[0][1], "covered": covered, "committed": len(committed),
+            "slack": options[vessel_id, cargo_id]["laycan_slack_days"], "changes": changes}
+
+
 @derived
 @lru_cache(maxsize=128)
 def unassigned_cargo(period, cargo_id, scenario=None, *, controls=DEFAULT_CONTROLS):

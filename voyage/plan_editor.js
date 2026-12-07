@@ -242,7 +242,15 @@ export default function render({ data, parentElement, setTriggerValue }) {
     const incoming = data.blocked[vesselId]?.[cargoId];
     if (incoming) return `${vesselId} cannot carry ${cargoId}. ${incoming}`;
     const outgoing = destination?.cargo && origin && data.blocked[origin.id]?.[destination.cargo];
-    return outgoing ? `${origin.id} cannot carry ${destination.cargo}. ${outgoing}` : "";
+    if (!outgoing) return "";
+    // The swap fails, but the plan may still work with the rest re-planned around the move.
+    const replan = replanFor(vesselId, cargoId);
+    if (replan) return replan.feasible ? "" : replan.message;
+    return `${origin.id} cannot carry ${destination.cargo}. ${outgoing}`;
+  }
+
+  function replanFor(vesselId, cargoId) {
+    return data.replan?.[vesselId]?.[cargoId];
   }
 
   function stage(vesselId, cargoId) {
@@ -266,7 +274,14 @@ export default function render({ data, parentElement, setTriggerValue }) {
       syncDiagram();
       return;
     }
-    if (origin) {
+    const replan = origin && destination.cargo && data.blocked[origin.id]?.[destination.cargo] && replanFor(vesselId, cargoId);
+    if (replan) {
+      pending = {
+        cargo: cargoId, changes: replan.changes,
+        action: { action: "replan", vessel_id: vesselId, other_vessel: origin.id, cargo_id: cargoId },
+      };
+      message.textContent = replan.message;
+    } else if (origin) {
       pending = {
         cargo: cargoId, changes: [[vesselId, cargoId], [origin.id, destination.cargo]],
         action: { action: "swap", vessel_id: vesselId, other_vessel: origin.id },

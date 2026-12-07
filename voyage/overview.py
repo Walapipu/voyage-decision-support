@@ -15,7 +15,7 @@ from voyage.data import load_tables
 from voyage.market import all_cargoes, all_vessels
 from voyage.plan import (DEFAULT_CONTROLS, TIGHT_SLACK_DAYS, _changes, _row as plan_row, alternatives,
                          assignment_gap, best_voyage, build_plan, plan_gap_breakdown, plan_voyage,
-                         set_charter_policy, unassigned_cargo, what_if, why_not)
+                         reassignment, set_charter_policy, unassigned_cargo, what_if, why_not)
 from voyage.plan_insight import (NOTES_KEY, shippy_suggestions, assignment, changed_from_recommendation, describe, note_status,
                                  recommended_assignment, save_note, switch_candidates)
 from voyage.plan_report import plan_csv, plan_report
@@ -295,6 +295,9 @@ def _plan_action():
     if action == "switch":
         _switch_action(payload.get("vessel_id"), payload.get("other_vessel"), payload.get("cargo_id"))
         return
+    if action == "replan":  # Replace dialog: the vessel takes the cargo and the rest is re-planned
+        _switch_action(payload.get("other_vessel"), payload.get("vessel_id"), payload.get("cargo_id"))
+        return
     if action not in {"pin", "swap", "rule", "unpin", "charter_rule", "reset"}:
         return
     try:
@@ -397,6 +400,19 @@ def _plan_editor(plan, controls, tables, original, notes):
     blocked = {v: {c: check_names(reasons) for c in cargoes
                    if (reasons := why_not(v, c, plan["period"], controls=rules_only))}
                for v in vessels}
+    carrier = {c: v for v, c in assigned.items()}
+    # A straight swap fails when the cargo's current vessel cannot take the incoming vessel's cargo.
+    # Those moves are offered as a re-plan instead: the vessel is put on the cargo and the plan
+    # search places the displaced vessel and cargo (voyage.plan.reassignment).
+    replan = {}
+    for v in vessels:
+        for c in cargoes:
+            origin, displaced = carrier.get(c), assigned.get(v)
+            if (c == displaced or c in blocked[v] or not origin or not displaced
+                    or displaced not in blocked.get(origin, {})):
+                continue
+            replan.setdefault(v, {})[c] = _replan_entry(plan["period"], controls, v, c, origin, displaced,
+                                                        blocked[origin][displaced])
     st.html(_EDITOR_CSS)
     _EDITOR(
         key="overview_plan_editor",
@@ -410,9 +426,30 @@ def _plan_editor(plan, controls, tables, original, notes):
             "rules": RULE_LABELS,
             "charterRule": controls.charter_rule,
             "blocked": blocked,
+            "replan": replan,
         },
         on_action_change=_plan_action,
     )
+
+
+def _replan_entry(period, controls, vessel, cargo, origin, displaced, swap_problem):
+    """What the Replace dialog shows for a move that needs a re-plan rather than a swap."""
+    result = reassignment(period, vessel, cargo, controls=controls)
+    swap = f"{origin} cannot carry {displaced} ({swap_problem})"
+    if not result["feasible"]:
+        why = check_names(result["reasons"])
+        return {"feasible": False, "message": f"{swap}, and re-planning around {vessel} on {cargo} fails: {why}."}
+    others = [ch for ch in result["changes"] if ch["vessel_id"] != vessel]
+    moves = ", ".join(f'{ch["vessel_id"]} takes {ch["to"]}' if ch["to"] else f'{ch["vessel_id"]} goes idle'
+                      for ch in others)
+    dropped = [ch["from"] for ch in result["changes"]
+               if ch["from"] and ch["from"] not in {other["to"] for other in result["changes"]}]
+    if dropped:
+        moves += ("; " if moves else "") + ", ".join(dropped) + " returns to the available cargo pool"
+    return {"feasible": True,
+            "changes": [[ch["vessel_id"], ch["to"]] for ch in result["changes"]],
+            "message": (f"{vessel} takes {cargo}. {swap}, so the rest is re-planned: {moves}. "
+                        f"Contribution {signed(result['delta'])} against the current plan.")}
 
 
 def _restore_recommended():

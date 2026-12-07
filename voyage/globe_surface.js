@@ -297,9 +297,11 @@ function clayBeaconStyle(port, view, routeMode, routeColors = {}) {
             `${color} ${100 * index / colors.length}% ${100 * (index + 1) / colors.length}%`);
         paint = `linear-gradient(90deg, ${bands.join(", ")})`;
     }
+    // The port in focus is half as large again as a hovered one, so it reads at a glance.
+    const grow = emphasized ? 1.5 : 1;
     return {
-        radius: (secondary ? 4 : 6) + (active ? 1.5 : 0),
-        height: (secondary ? 28 : 38) + (active ? 11 : 0),
+        radius: ((secondary ? 4 : 6) + (active ? 1.5 : 0)) * grow,
+        height: ((secondary ? 28 : 38) + (active ? 11 : 0)) * grow,
         colors,
         hasRouteRoles: roles.length > 0,
         paint,

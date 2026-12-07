@@ -16,6 +16,26 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.75", "2026-12-08 05:00", "Replace re-plans around a busy vessel, Shippy drawer fixes and the globe's focus port", "", [
+        ("VOYAGES", [("Globe", [
+            "The port the globe settles on after a drag becomes the orange, selected port with its card, as the arrow buttons do; the arrows then step on from it",
+            "The selected port's beacon is half as large again, so the port in focus reads at a glance",
+        ])]),
+        ("OVERVIEW", [("Replace", [
+            ("A vessel that is busy on another cargo can now take this one when the straight swap fails", [
+                "The rest of the plan is re-planned around the move, for example MF-01 takes MC-05, MF-03 takes CC-01 and MF-04 takes MC-02",
+                "The preview lists every move and the contribution change; a move that would leave a covered committed cargo uncovered stays grey",
+            ]),
+        ]), ("Ask Shippy", [
+            "Asking a question no longer closes and reopens the drawer for a frame",
+            "Picking a / shortcut with the mouse keeps the drawer open",
+            ("Asking Shippy to replace a cargo's vessel lists the vessels that can take it in the current plan", [
+                "Each option re-plans the rest of the fleet, so a busy vessel appears only when its own cargo stays covered",
+                "A laycan buffer such as 'more than 3 days' filters the options by slack",
+                "Use buttons apply an option to the plan directly; naming the vessel, such as 'put MF-01 on MC-05', applies it at once",
+            ]),
+        ])]),
+    ]),
     ("1.74", "2026-12-07 07:00", "Pricing card, Replace colours and KPI changes beside the value", "", [
         ("OVERVIEW", [("Bug fixes", [
             "Pricing sits right next to Export again; the gap left by the old reset icon is gone",

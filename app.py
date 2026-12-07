@@ -128,6 +128,9 @@ st.html("""<script>(() => {
       // A click outside the drawer closes it instead of acting on the page. On the backdrop the
       // target is the drawer itself, at a point outside its box.
       const panel = drawer(), t = event.target, r = panel.getBoundingClientRect();
+      // Picking a slash shortcut hides the menu before the button comes up, so its click lands on the
+      // page body; that click, and any on the menu or the tooltip, belongs to the drawer.
+      if (menuPick || t.closest('.slash-menu, .kf-tip')) { menuPick = false; return; }
       const outside = t === panel ? event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom
                                   : !panel.contains(t);
       if (outside) { event.preventDefault(); event.stopPropagation(); closeShippy(); }
@@ -135,7 +138,8 @@ st.html("""<script>(() => {
   }, true);
   // Slash shortcuts: typing "/" in a chat box lists them above it; click or Tab fills one in.
   const COMMANDS = __COMMANDS__;
-  let menu = null;
+  let menu = null, menuPick = false;
+  document.addEventListener('pointerdown', () => { menuPick = false; }, true);
   const menuOpen = () => menu && !menu.hidden;
   const hideMenu = () => {
     if (!menuOpen()) return;
@@ -157,7 +161,7 @@ st.html("""<script>(() => {
       if (canPop) menu.popover = 'manual';  // top layer too, so it shows above the open drawer
       menu.addEventListener('mousedown', event => {
         const item = event.target.closest('[data-cmd]');
-        if (item) { event.preventDefault(); fill(menu.box, item.dataset.cmd + ' '); }
+        if (item) { event.preventDefault(); menuPick = true; fill(menu.box, item.dataset.cmd + ' '); }
       });
       document.body.append(menu);
     }

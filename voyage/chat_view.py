@@ -123,12 +123,34 @@ def plan_edit_reply(edits):
             f'committed cargoes. Portfolio contribution after hire is \\${result["contribution"]:,.0f}.')
 
 
+def replacement_reply(cargo_id, min_slack_days):
+    """Vessels that can take a cargo over in the current plan, answered by the engine directly."""
+    from voyage.tools import plan_replacements
+    result = plan_replacements(cargo_id, min_slack_days)
+    held = f" from {result['current_vessel']}" if result["current_vessel"] else ""
+    buffer = f" with at least {min_slack_days:g} days of laycan slack" if min_slack_days is not None else ""
+    if not result["replacements"]:
+        reply = (f"No vessel can take {cargo_id}{held}{buffer} without leaving a covered committed cargo "
+                 "uncovered. The plan is unchanged.")
+    else:
+        reply = (f"Vessels that can take {cargo_id}{held}{buffer}, best for the plan first. Each option "
+                 "re-plans the rest of the fleet, so a busy vessel is listed only when its cargo stays covered.")
+    return {"reply": reply, "evidence": [{"tool": "plan_replacements", "result": result}]}
+
+
 def shortcut(text):
     """Run a /shortcut on the engine and record it in the conversation. False when text is a normal question."""
     from voyage.commands import run_command
-    from voyage.plan_requests import parse_plan_request
+    from voyage.market import all_cargoes
+    from voyage.plan_requests import parse_plan_request, parse_replacement_request
     edit = parse_plan_request(text)
-    result = {"reply": plan_edit_reply([edit])} if edit else run_command(text, st.session_state)
+    replacement = None if edit else parse_replacement_request(text)
+    if edit:
+        result = {"reply": plan_edit_reply([edit])}
+    elif replacement and replacement[0] in all_cargoes():
+        result = replacement_reply(*replacement)
+    else:
+        result = run_command(text, st.session_state)
     if result is None:
         return False
     st.session_state.messages.extend([{"role": "user", "content": text},
