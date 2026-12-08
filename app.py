@@ -511,6 +511,39 @@ st.html("""<script>(() => {
   }, true);
   document.addEventListener('keyup', event => release(event.key), true);
   addEventListener('blur', () => { held.length = 0; combo = false; });
+})();
+(() => {
+  // Voyages ticker board. A CSS transform animation runs ahead of the page on the compositor, so
+  // pausing it on hover snapped it back a few pixels. Moving it here, frame by frame, makes hover
+  // stop it exactly where it is. It keeps its place through a rerun while the text is the same.
+  if (window.__kingfishTicker) return; window.__kingfishTicker = true;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const secondsPerLoop = 60;
+  let offset = 0, text = '', last = 0, running = false;
+  const frame = now => {
+    const board = document.querySelector('.ticker');
+    const track = board?.querySelector('.ticker-track');
+    if (!track || still.matches) { running = false; last = 0; return; }
+    if (!track.__kfDriven) {
+      track.__kfDriven = true;
+      track.style.animation = 'none';
+      if (board.textContent !== text) { text = board.textContent; offset = 0; }
+    }
+    const loop = track.scrollWidth / 2;
+    if (last && loop > 0 && !board.matches(':hover')) {
+      offset = (offset + Math.min(now - last, 100) / 1000 * loop / secondsPerLoop) % loop;
+    }
+    last = now;
+    track.style.transform = `translate3d(${-offset}px,0,0)`;
+    requestAnimationFrame(frame);
+  };
+  const wake = () => {
+    if (running || still.matches || !document.querySelector('.ticker-track')) return;
+    running = true;
+    requestAnimationFrame(frame);
+  };
+  new MutationObserver(wake).observe(document.body, {childList: true, subtree: true});
+  wake();
 })();</script>""".replace("__COMMANDS__", json.dumps(COMMANDS)), unsafe_allow_javascript=True)
 
 

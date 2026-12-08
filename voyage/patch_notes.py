@@ -33,6 +33,8 @@ PATCHES = [
         ])]),
         ("VOYAGES", [("Map", [
             "Left and Right step to the next port west or east even right after you click the map or one of its port arrows; before, they turned the globe or did nothing",
+        ]), ("Bug fixes", [
+            "Hovering the ticker board stops it exactly where it is, instead of jumping back a little; it carries on from the same spot when you move away",
         ])]),
     ]),
     ("1.76", "2026-12-08 07:00", "One-line KPI titles and a new fleet on the globe each visit", "", [
