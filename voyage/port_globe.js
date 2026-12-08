@@ -1198,7 +1198,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         listen(button, "click", () => magnify(button.dataset.zoom === "out" ? zoomOutStep : 1 / zoomOutStep));
     }
     listen(root, "keydown", e => {
-        if (e.target !== root) return;
+        if (e.target !== root || e.defaultPrevented) return;
         const delta = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[e.key];
         if (!delta) return;
         e.preventDefault();
@@ -1338,8 +1338,10 @@ export default function render({parentElement, data, setTriggerValue}) {
         const onGlobe = path.includes(root);
         const plain = !interactive(active);
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-            // Radios, sliders and the focused globe keep their own arrow keys.
-            if (onGlobe || (index < 0 && !plain)) return;
+            // Radios and sliders keep their own arrow keys. On the map, including right after a
+            // click on it or on a port arrow, they step between ports; the globe only turns when
+            // there is no port that way.
+            if (!onGlobe && index < 0 && !plain) return;
             if (pressStep(e.key === "ArrowLeft" ? -1 : 1)) e.preventDefault();
         } else if (e.key === "ArrowDown") {
             if (onGlobe || (index < 0 && !plain)) return;

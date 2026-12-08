@@ -421,14 +421,27 @@ st.html("""<script>(() => {
       }
     }
   };
-  const start = target => { chartObserver.unobserve(target); try { play(target); } catch (err) { release(target); } };
+  const start = target => { try { play(target); } catch (err) { release(target); } };
+  // Visibility is judged on the whole chart, not the layer: a held layer has shrunk to its starting
+  // shape, so its own box is tiny and would only count as on screen once scrolled deep into view.
+  const frame = layer => layer.closest('.js-plotly-plot') || layer;
+  const revealAt = 0.15;
   const inView = el => {
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    const r = frame(el).getBoundingClientRect();
+    if (!r.width || !r.height || r.right <= 0 || r.left >= innerWidth) return false;
+    const shown = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+    return shown >= Math.min(r.height, innerHeight) * revealAt;
   };
-  const chartObserver = new IntersectionObserver(entries => {
-    for (const {target, isIntersecting} of entries) if (isIntersecting && target.__kfPending) start(target);
+  const startPending = box => box.querySelectorAll(chartLayers).forEach(layer => {
+    if (layer.__kfPending) start(layer);
   });
+  const chartObserver = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      chartObserver.unobserve(target);
+      startPending(target);
+    }
+  }, {threshold: revealAt});
   let visit = 0, onAnalytics = false;
   // Runs from the MutationObserver, which fires before the browser paints Plotly's new shapes, so a
   // chart on screen starts from its first frame and one off screen is held before anyone sees it.
@@ -448,15 +461,23 @@ st.html("""<script>(() => {
       layer.__kfPending = true;
       if (inView(layer)) { start(layer); return; }
       try { hold(layer); } catch (err) {}
-      chartObserver.unobserve(layer);
-      chartObserver.observe(layer);
+      chartObserver.unobserve(frame(layer));
+      chartObserver.observe(frame(layer));
     });
   };
   new MutationObserver(watchCharts).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['d']});
-  // If the observer stays silent, a held chart that is on screen still plays within a second.
-  setInterval(() => document.querySelectorAll(chartLayers).forEach(layer => {
+  // Scrolling (Streamlit scrolls an inner panel, not the window) also checks held charts, so one
+  // plays as it comes into view even if the observer stays silent; the timer is a last resort.
+  const startVisible = () => document.querySelectorAll(chartLayers).forEach(layer => {
     if (layer.__kfPending && inView(layer)) start(layer);
-  }), 1000);
+  });
+  let scrollQueued = false;
+  document.addEventListener('scroll', () => {
+    if (scrollQueued) return;
+    scrollQueued = true;
+    requestAnimationFrame(() => { scrollQueued = false; startVisible(); });
+  }, {capture: true, passive: true});
+  setInterval(startVisible, 1000);
   watchCharts();
 })();
 (() => {

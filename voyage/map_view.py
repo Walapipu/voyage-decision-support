@@ -103,7 +103,7 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
           </div>'''
     globe = st.components.v2.component(
         "kingfish_port_globe",
-        html=f'''<div class="globe-frame"><section class="port-globe" tabindex="0" aria-label="Port globe. Drag or use arrow keys to rotate. Choose a port to find loading cargoes.">
+        html=f'''<div class="globe-frame"><section class="port-globe" tabindex="0" aria-label="Port globe. Drag to rotate. Left and Right arrows step between ports; Up and Down tilt. Choose a port to find loading cargoes.">
           {help_markup}
           <button class="globe-port-step" type="button" data-globe-control data-port-step="-1"
             aria-label="Port to the west" title="Port to the west">{_port_step_icon("M21 46 3 24 21 2")}</button>

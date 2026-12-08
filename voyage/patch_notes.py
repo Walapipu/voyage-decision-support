@@ -29,6 +29,10 @@ PATCHES = [
         ("ANALYTICS", [("Bug fixes", [
             "Where the freight revenue goes and Voyage time by stage could show plain grey bars, as if contribution were 100%, after moving between pages; the coloured segments now always show",
             "Chart animations play again on every visit to Analytics and whenever the data changes, such as after a Replace, instead of stopping after a while; a theme switch does not replay them. A chart starts from its first frame instead of showing the finished chart and then replaying",
+            "A chart further down the page plays as soon as part of it scrolls into view, instead of only once you had scrolled well past its top",
+        ])]),
+        ("VOYAGES", [("Map", [
+            "Left and Right step to the next port west or east even right after you click the map or one of its port arrows; before, they turned the globe or did nothing",
         ])]),
     ]),
     ("1.76", "2026-12-08 07:00", "One-line KPI titles and a new fleet on the globe each visit", "", [
