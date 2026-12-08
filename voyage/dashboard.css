@@ -514,18 +514,18 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .st-key-voyage_selectors [data-testid="stExpanderDetails"]{padding:var(--s1) 0 0!important;}
 .st-key-voyage_selectors .st-key-selection [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;}
 /* Single-row chat input with the send action inline. */
-[data-testid="stChatInput"]{background:var(--field)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:none!important;height:40px!important;min-height:40px!important;padding:0 var(--s1) 0 var(--s2)!important;align-items:center;transition:border-color 150ms var(--ease);}
+[data-testid="stChatInput"]{background:var(--field)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:none!important;height:auto!important;min-height:40px!important;padding:0 var(--s1) 0 var(--s2)!important;align-items:center;transition:border-color 150ms var(--ease);}
 [data-testid="stChatInput"]:focus-within{border-color:var(--blue)!important;}
 [data-testid="stChatInput"] textarea::placeholder{color:var(--text2)!important;-webkit-text-fill-color:var(--text2)!important;}
 [data-testid="stChatInput"] div{background:transparent!important;}
-[data-testid="stChatInput"]>div{width:100%!important;height:38px!important;min-height:0!important;padding:0!important;border:0!important;box-sizing:border-box;}
-[data-testid="stChatInput"]>div>div{width:100%!important;height:38px!important;min-height:0!important;display:flex!important;flex-direction:row!important;align-items:center!important;gap:var(--s1)!important;}
+[data-testid="stChatInput"]>div{width:100%!important;height:auto!important;min-height:38px!important;padding:0!important;border:0!important;box-sizing:border-box;}
+[data-testid="stChatInput"]>div>div{width:100%!important;height:auto!important;min-height:38px!important;display:flex!important;flex-direction:row!important;align-items:flex-end!important;padding-block:5px!important;box-sizing:border-box!important;gap:var(--s1)!important;}
 [data-testid="stChatInput"]>div>div>div:first-child{flex:1 1 0!important;min-width:0!important;}
 [data-testid="stChatInput"]>div>div>div:last-child{flex:0 0 28px!important;width:28px!important;gap:0!important;}
 [data-testid="stChatInput"]>div>div>div:last-child>div:first-child{display:none!important;}
 [data-testid="stChatInput"]>div>div>div:last-child>div:last-child{gap:0!important;min-width:28px!important;}
 [data-testid="stChatInput"] #stChatInputInstructions{display:none!important;}
-[data-testid="stChatInput"] textarea,[data-testid="stChatInputTextArea"]{width:100%!important;height:24px!important;min-height:24px!important;max-height:24px!important;padding:2px var(--s1)!important;font-size:13px!important;line-height:20px!important;color:var(--text)!important;-webkit-text-fill-color:var(--text)!important;background:transparent!important;caret-color:var(--blue)!important;}
+[data-testid="stChatInput"] textarea,[data-testid="stChatInputTextArea"]{width:100%!important;field-sizing:content;height:auto!important;min-height:24px!important;max-height:104px!important;overflow-y:auto!important;resize:none!important;padding:2px var(--s1)!important;font-size:13px!important;line-height:20px!important;color:var(--text)!important;-webkit-text-fill-color:var(--text)!important;background:transparent!important;caret-color:var(--blue)!important;}
 [data-testid="stChatInputSubmitButton"]{height:28px!important;width:28px!important;min-height:28px!important;padding:var(--s1)!important;color:var(--bg)!important;background:var(--text)!important;border-radius:14px!important;}
 [data-testid="stChatInputSubmitButton"]:disabled{background:var(--raised)!important;color:var(--muted)!important;}
 
@@ -899,7 +899,7 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 }
 :is(.st-key-an_costs,.st-key-an_time) .barlayer2 .point path{transform-box:fill-box;transform-origin:left center;}
 @media (prefers-reduced-motion:no-preference){
-  .analytics-chart-motion :is(.st-key-an_costs,.st-key-an_time) .barlayer2:not(.analytics-bars-revealed) .point path{transform:scaleX(0);}
+  .analytics-chart-motion :is(.st-key-an_costs,.st-key-an_time) .barlayer2.analytics-bars-pending .point path{transform:scaleX(0);}
 }
 .st-key-an_focus .waterfalllayer .point path{transform-box:fill-box;}
 :is(.st-key-an_filters,.st-key-an_filters_2){--control-height:36px;flex-wrap:wrap!important;gap:var(--s1) var(--s2)!important;padding:2px 0 var(--s1);}

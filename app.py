@@ -370,8 +370,7 @@ st.html("""<script>(() => {
     for (const {target, isIntersecting} of entries) {
       if (!isIntersecting) continue;
       chartObserver.unobserve(target);
-      const stackedBars = target.matches('.barlayer2');
-      if (stackedBars) target.classList.add('analytics-bars-revealed');
+      target.classList.remove('analytics-bars-pending');
       if (still.matches) continue;
       if (target.matches('.scatterlayer,.scatterlayer2')) {
         target.animate([{clipPath:'inset(0 100% 0 0) fill-box'}, {clipPath:'inset(0 0 0 0) fill-box'}],
@@ -409,6 +408,9 @@ st.html("""<script>(() => {
     document.querySelectorAll(chartLayers).forEach(layer => {
       if (watchedLayers.has(layer) || !layer.querySelector('.point path, .js-line, .js-fill')) return;
       watchedLayers.add(layer);
+      // Bars wait at zero width only while this class is on. Plotly can rewrite a layer's class when it
+      // redraws, which then shows the bars instead of leaving them hidden over the grey track.
+      if (layer.matches('.barlayer2')) layer.classList.add('analytics-bars-pending');
       chartObserver.observe(layer);
     });
   };

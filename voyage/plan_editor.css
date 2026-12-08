@@ -1,6 +1,6 @@
 .st-key-plan_scroll .plan-edit-row {
   /* Fixed status width so TCE and contribution line up on every row; hours labels are longer. */
-  grid-template-columns: 52px 44px minmax(65px, 1fr) 66px 86px var(--plan-status-w, 96px) 27px;
+  grid-template-columns: 52px 44px minmax(65px, 1fr) 80px 88px 100px var(--plan-status-w, 96px) 27px;
   gap: var(--s1);
 }
 .st-key-plan_scroll [class*="st-key-plan_row_"] { isolation: isolate; }
@@ -272,3 +272,13 @@
 }
 .st-key-plan_scroll:has(.slack-hours) { --plan-status-w: 128px; }
 .st-key-plan_scroll .plan-row .status .tag { white-space: nowrap; }
+
+/* A figure that differs from the recommendation: arrow beside it, recommended figure in its tooltip.
+   Every figure keeps a slot for the arrow, so changed and unchanged rows stay aligned.
+   z-index lifts a changed figure above the row's focus button so hover and focus reach it. */
+.st-key-plan_scroll .plan-edit-row > .num { padding-right: 12px; }
+.plan-row .plan-val { position: relative; z-index: 1; cursor: default; white-space: nowrap; }
+.plan-row .plan-val:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 2px; }
+.plan-arrow { position: absolute; right: 0; top: 50%; translate: 0 -50%; font-style: normal; font-size: 10px; line-height: 1; }
+.plan-arrow.good { color: var(--green); }
+.plan-arrow.bad { color: var(--red); }

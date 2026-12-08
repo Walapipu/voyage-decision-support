@@ -478,6 +478,40 @@ def _alternative_badge(plan, current, original):
             f'aria-description="{e(tip)}">Alternative plan</span>')
 
 
+def _recommended_voyages(plan):
+    """The unedited recommendation's voyages, by vessel and by cargo, for comparing an edited row."""
+    base = build_plan(plan["period"], controls=DEFAULT_CONTROLS)["voyages"]
+    return {"vessel": {v["vessel_id"]: v for v in base}, "cargo": {v["cargo_id"]: v for v in base}}
+
+
+def _plan_value(voyage, base, field, label, unit="", higher_is_better=True):
+    """A plan-table figure. On a row that differs from the recommendation it carries an arrow (green
+    when better, red when worse) and a tooltip with the recommended figure and the change in percent.
+    The row is compared with the recommended voyage of the same vessel, or else of the same cargo."""
+    value = voyage[field]
+    text = f"${value:,.0f}"
+    if not base or (voyage["vessel_id"], voyage["cargo_id"]) in {
+            (b["vessel_id"], b["cargo_id"]) for b in base["vessel"].values()}:
+        return f'<span class="num">{text}</span>'
+    old = base["vessel"].get(voyage["vessel_id"]) or base["cargo"].get(voyage["cargo_id"])
+    if old is None:
+        tip = (f"{label[0].upper()}{label[1:]}: {text}{unit}\nNot in the recommended plan: {voyage['vessel_id']} "
+               f"was idle and {voyage['cargo_id']} unassigned")
+        return f'<span class="num plan-val" tabindex="0" data-tip="{e(tip)}">{text}</span>'
+    diff = value - old[field]
+    if abs(diff) < 0.5:
+        return f'<span class="num">{text}</span>'
+    good = (diff > 0) == higher_is_better
+    pct = f" ({100 * diff / abs(old[field]):+.1f}%)".replace("-", "−") if old[field] else ""
+    tip = "\n".join([f"Recommended: {old['vessel_id']} → {old['cargo_id']}, {label} ${old[field]:,.0f}{unit}",
+                     f"This plan: {voyage['vessel_id']} → {voyage['cargo_id']}, ${value:,.0f}{unit}",
+                     f"Change: {_signed_whole(diff, unit)}{pct}"
+                     + ("" if higher_is_better else ", lower is better")])
+    arrow = "▲" if diff > 0 else "▼"
+    return (f'<span class="num plan-val" tabindex="0" data-tip="{e(tip)}" aria-description="{e(tip)}">{text}'
+            f'<i class="plan-arrow {"good" if good else "bad"}" aria-hidden="true">{arrow}</i></span>')
+
+
 def plan_table(plan, focus, chosen=None):
     """chosen is the focus the user picked; focus may also be the default first voyage."""
     with st.container(key="plan_panel"):
@@ -517,8 +551,10 @@ def plan_table(plan, focus, chosen=None):
                               on_click=_restore_recommended)
         with st.container(key="plan_scroll"):
             st.html('<div class="plan-grid plan-head plan-edit-row"><span>Vessel</span><span>Cargo</span><span>Route</span>'
-                    '<span class="num">TCE /day</span><span class="num">Contribution</span><span class="num">Status</span>'
+                    '<span class="num">TCE /day</span><span class="num">Bunker</span><span class="num">Contribution</span>'
+                    '<span class="num">Status</span>'
                     '<span aria-hidden="true"></span></div>')
+            base = _recommended_voyages(plan) if alternative else {}
             for v in plan["voyages"]:
                 vessel = v["vessel_id"]
                 picked = focus is not None and focus["vessel_id"] == v["vessel_id"]
@@ -529,7 +565,8 @@ def plan_table(plan, focus, chosen=None):
                             f'{_switch_orb(candidates.get(vessel))}<span class="cell"><b>{e(v["vessel_id"])}</b>{"" if v["owned"] else "<small>Hired</small>"}</span>'
                             f'<span class="cell"><span class="code">{e(v["cargo_id"])}</span>{"<small>Spot</small>" if v["market_cargo"] else ""}</span>'
                             f'<span class="route">{e(v["route"])}<small>{v["lift"]:,.0f} t</small></span>'
-                            f'<span class="num">${v["tce"]:,.0f}</span><span class="num">${v["contribution"]:,.0f}</span>'
+                            f'{_plan_value(v, base, "tce", "TCE", "/day")}{_plan_value(v, base, "bunker_cost", "bunker cost", higher_is_better=False)}'
+                            f'{_plan_value(v, base, "contribution", "contribution")}'
                             f'<span class="status">{_status(v)}{control}{_reason_marker(vessel, notes, current, original)}</span>'
                             f'{_row_actions(vessel)}</div>')
                     st.button(f'{"Clear" if chosen and chosen is v else "Focus"} {v["vessel_id"]} → {v["cargo_id"]}', key=f"plan_pick_{v['vessel_id']}",
@@ -545,7 +582,7 @@ def plan_table(plan, focus, chosen=None):
                 status = "Pinned idle" if vessel in pins else RULE_LABELS.get(rules.get(vessel), "Unassigned")
                 st.html(f'<div class="plan-grid plan-row plan-edit-row" data-plan-vessel="{e(vessel)}">'
                         f'<span class="cell"><b>{e(vessel)}</b><small>{label}</small></span><span>—</span>'
-                        f'<span class="route">{e(status)}</span><span></span><span></span>'
+                        f'<span class="route">{e(status)}</span><span></span><span></span><span></span>'
                         f'<span class="status">{_reason_marker(vessel, notes, current, original)}</span>'
                         f'{_row_actions(vessel)}</div>')
             _plan_editor(plan, controls, tables, original, notes)

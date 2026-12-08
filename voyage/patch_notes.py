@@ -16,6 +16,20 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.77", "2026-12-08 17:00", "Per-voyage bunker cost and changes against the recommendation", "", [
+        ("OVERVIEW", [("The plan", [
+            "A Bunker column shows each voyage's fuel cost",
+            ("After a Replace, a changed row's TCE, bunker and contribution carry an arrow: green when better than the recommended plan, red when worse", [
+                "Hover or focus a figure to see the recommended vessel and cargo, its figure, and the change in dollars and percent",
+                "Bunker cost is better when lower, so a rise shows a red up arrow",
+            ]),
+        ]), ("Ask Shippy", [
+            "The message box grows with what you type, up to five lines, before it scrolls",
+        ])]),
+        ("ANALYTICS", [("Bug fixes", [
+            "Where the freight revenue goes and Voyage time by stage could show plain grey bars, as if contribution were 100%, after moving between pages; the coloured segments now always show",
+        ])]),
+    ]),
     ("1.76", "2026-12-08 07:00", "One-line KPI titles and a new fleet on the globe each visit", "", [
         ("OVERVIEW", [("KPI cards", [
             "Every KPI title stays on one line, including Portfolio contribution after hire; cards with room to spare, such as Avg TCE, narrow to make space",
