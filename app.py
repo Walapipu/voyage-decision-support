@@ -370,55 +370,69 @@ st.html("""<script>(() => {
   ].join(',');
   const shapes = '.point path, .js-line, .js-fill';
   const signature = layer => [...layer.querySelectorAll(shapes)].map(el => el.getAttribute('d')).join('|');
+  // The shapes each chart animates, and the keyframes that hold them at their starting point.
+  const parts = target => {
+    if (target.matches('.scatterlayer,.scatterlayer2')) return [[target, {clipPath:'inset(0 100% 0 0) fill-box'}]];
+    if (target.matches('.waterfalllayer')) {
+      return [...target.querySelectorAll('.point path')].map(bar => {
+        const point = bar.closest('.point').__data__;
+        const down = point?.dir === 'decreasing' || (point?.isSum && point.s < 0);
+        bar.style.transformOrigin = down ? 'center top' : 'center bottom';
+        return [bar, {transform:'scaleY(0)'}];
+      });
+    }
+    return [...target.querySelectorAll('.trace.bars')]
+      .filter(group => group.__data__?.[0]?.trace?.meta?.grow_on_view)
+      .flatMap(group => [...group.querySelectorAll('.point path')].map(bar => [bar, {transform:'scaleX(0)'}]));
+  };
+  // While a chart waits off screen, each shape is held at its start by an animation of its own (no
+  // stylesheet), so the finished chart never flashes before it plays and nothing outlives the shape.
+  const hold = target => {
+    target.__kfHolds = parts(target).map(([el, start]) => el.animate([start, start], {duration: 1e9}));
+  };
+  const release = target => { (target.__kfHolds || []).forEach(a => a.cancel()); target.__kfHolds = null; };
   const play = target => {
     target.__kfPending = false;
+    target.__kfPlayed = performance.now();
+    release(target);
     if (still.matches) return;
     if (target.matches('.scatterlayer,.scatterlayer2')) {
       target.animate([{clipPath:'inset(0 100% 0 0) fill-box'}, {clipPath:'inset(0 0 0 0) fill-box'}],
                      {duration:750, easing:'ease-out'});
     } else if (target.matches('.waterfalllayer')) {
-      for (const bar of target.querySelectorAll('.point path')) {
+      for (const [bar, start] of parts(target)) {
         const point = bar.closest('.point').__data__;
-        const down = point?.dir === 'decreasing' || (point?.isSum && point.s < 0);
-        bar.style.transformOrigin = down ? 'center top' : 'center bottom';
-        bar.animate([{transform:'scaleY(0)'}, {transform:'scaleY(1)'}],
+        bar.animate([start, {transform:'scaleY(1)'}],
                     {duration:480, delay:(point?.i || 0) * 45, fill:'backwards', easing:'ease-out'});
       }
     } else {
       const segments = [];
-      for (const group of target.querySelectorAll('.trace.bars')) {
-        if (!group.__data__?.[0]?.trace?.meta?.grow_on_view) continue;
-        for (const bar of group.querySelectorAll('.point path')) {
-          const {x, width} = bar.getBBox();
-          if (width) segments.push({bar, x, width});
-        }
+      for (const [bar] of parts(target)) {
+        const {x, width} = bar.getBBox();
+        if (width) segments.push({bar, x, width});
       }
       if (!segments.length) return;
       const first = Math.min(...segments.map(({x}) => x));
       const last = Math.max(...segments.map(({x, width}) => x + width));
       const msPerPixel = 740 / Math.max(last - first, 1);
-      // No stylesheet hides the bars: each is at zero width only inside its own animation
-      // (fill: backwards), so nothing can leave them hidden over the grey track.
       for (const {bar, x, width} of segments) {
         bar.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
                     {delay:(x - first) * msPerPixel, duration:width * msPerPixel, fill:'backwards'});
       }
     }
   };
+  const start = target => { chartObserver.unobserve(target); try { play(target); } catch (err) { release(target); } };
   const inView = el => {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
   };
   const chartObserver = new IntersectionObserver(entries => {
-    for (const {target, isIntersecting} of entries) {
-      if (!isIntersecting || !target.__kfPending) continue;
-      chartObserver.unobserve(target);
-      try { play(target); } catch (err) { console.warn('chart motion', err); }
-    }
+    for (const {target, isIntersecting} of entries) if (isIntersecting && target.__kfPending) start(target);
   });
-  let visit = 0, onAnalytics = false, queued = 0;
+  let visit = 0, onAnalytics = false;
+  // Runs from the MutationObserver, which fires before the browser paints Plotly's new shapes, so a
+  // chart on screen starts from its first frame and one off screen is held before anyone sees it.
   const watchCharts = () => {
-    queued = 0;
     const here = !!document.querySelector('.st-key-an_costs, .st-key-an_time, .st-key-an_months');
     if (here && !onAnalytics) visit++;
     onAnalytics = here;
@@ -426,20 +440,23 @@ st.html("""<script>(() => {
       if (!layer.querySelector(shapes)) return;
       const sig = signature(layer);
       if (layer.__kfSig === sig && layer.__kfVisit === visit) return;
-      layer.__kfSig = sig; layer.__kfVisit = visit; layer.__kfPending = true;
+      const sameVisit = layer.__kfVisit === visit;
+      layer.__kfSig = sig; layer.__kfVisit = visit;
+      // Plotly often redraws once more right after the first draw (sizing); that is not new data.
+      if (sameVisit && (layer.__kfPending || performance.now() - (layer.__kfPlayed || 0) < 1500)) return;
+      release(layer);
+      layer.__kfPending = true;
+      if (inView(layer)) { start(layer); return; }
+      try { hold(layer); } catch (err) {}
       chartObserver.unobserve(layer);
       chartObserver.observe(layer);
     });
   };
-  // Batch Plotly's many DOM writes into one check per frame, so a chart that draws in several steps
-  // is armed once. A layer still pending while on screen plays even if the observer stayed silent.
-  const queue = () => { if (!queued) queued = requestAnimationFrame(watchCharts); };
-  new MutationObserver(queue).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['d']});
-  setInterval(() => {
-    document.querySelectorAll(chartLayers).forEach(layer => {
-      if (layer.__kfPending && inView(layer)) { chartObserver.unobserve(layer); try { play(layer); } catch (err) {} }
-    });
-  }, 1000);
+  new MutationObserver(watchCharts).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['d']});
+  // If the observer stays silent, a held chart that is on screen still plays within a second.
+  setInterval(() => document.querySelectorAll(chartLayers).forEach(layer => {
+    if (layer.__kfPending && inView(layer)) start(layer);
+  }), 1000);
   watchCharts();
 })();
 (() => {
