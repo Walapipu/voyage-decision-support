@@ -370,7 +370,6 @@ st.html("""<script>(() => {
     for (const {target, isIntersecting} of entries) {
       if (!isIntersecting) continue;
       chartObserver.unobserve(target);
-      target.classList.remove('analytics-bars-pending');
       if (still.matches) continue;
       if (target.matches('.scatterlayer,.scatterlayer2')) {
         target.animate([{clipPath:'inset(0 100% 0 0) fill-box'}, {clipPath:'inset(0 0 0 0) fill-box'}],
@@ -395,7 +394,9 @@ st.html("""<script>(() => {
         if (!segments.length) continue;
         const first = Math.min(...segments.map(({x}) => x));
         const last = Math.max(...segments.map(({x, width}) => x + width));
-        const msPerPixel = 740 / (last - first);
+        const msPerPixel = 740 / Math.max(last - first, 1);
+        // No stylesheet hides the bars: each one is at zero width only inside its own animation
+        // (fill: backwards), so a redraw or a missed observer can never leave them hidden.
         for (const {bar, x, width} of segments) {
           bar.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
                       {delay:(x - first) * msPerPixel, duration:width * msPerPixel, fill:'backwards'});
@@ -408,9 +409,6 @@ st.html("""<script>(() => {
     document.querySelectorAll(chartLayers).forEach(layer => {
       if (watchedLayers.has(layer) || !layer.querySelector('.point path, .js-line, .js-fill')) return;
       watchedLayers.add(layer);
-      // Bars wait at zero width only while this class is on. Plotly can rewrite a layer's class when it
-      // redraws, which then shows the bars instead of leaving them hidden over the grey track.
-      if (layer.matches('.barlayer2')) layer.classList.add('analytics-bars-pending');
       chartObserver.observe(layer);
     });
   };

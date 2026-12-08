@@ -898,9 +898,6 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
  .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));}
 }
 :is(.st-key-an_costs,.st-key-an_time) .barlayer2 .point path{transform-box:fill-box;transform-origin:left center;}
-@media (prefers-reduced-motion:no-preference){
-  .analytics-chart-motion :is(.st-key-an_costs,.st-key-an_time) .barlayer2.analytics-bars-pending .point path{transform:scaleX(0);}
-}
 .st-key-an_focus .waterfalllayer .point path{transform-box:fill-box;}
 :is(.st-key-an_filters,.st-key-an_filters_2){--control-height:36px;flex-wrap:wrap!important;gap:var(--s1) var(--s2)!important;padding:2px 0 var(--s1);}
 :is(.st-key-an_filters,.st-key-an_filters_2)>div{width:auto!important;max-width:100%;flex:0 1 auto!important;min-width:0;}
