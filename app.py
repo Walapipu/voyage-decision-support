@@ -357,62 +357,89 @@ st.html("""<script>(() => {
   untitle(); syncDrawer(); countKpis();
 })();
 (() => {
-  // A rerun can deliver new charts to a tab whose navigation handlers are already mounted.
-  if (document.documentElement.classList.contains('analytics-chart-motion')) return;
+  // Analytics chart motion: bars grow, lines draw in and the waterfall rises. A chart animates when it
+  // comes into view on each visit to Analytics and again whenever its data changes (a Replace, a filter),
+  // but not on a hover or a theme change. State lives on the layer elements, so Plotly rewriting a
+  // layer's class or reusing a layer cannot switch the motion off.
+  if (window.__kingfishChartMotion) return; window.__kingfishChartMotion = true;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const chartLayers = [
     ':is(.st-key-an_costs,.st-key-an_time) .barlayer2',
     ':is(.st-key-an_months,.st-key-an_lift) :is(.scatterlayer,.scatterlayer2)',
     '.st-key-an_focus .waterfalllayer'
   ].join(',');
-  const watchedLayers = new WeakSet();
-  const chartObserver = new IntersectionObserver(entries => {
-    for (const {target, isIntersecting} of entries) {
-      if (!isIntersecting) continue;
-      chartObserver.unobserve(target);
-      if (still.matches) continue;
-      if (target.matches('.scatterlayer,.scatterlayer2')) {
-        target.animate([{clipPath:'inset(0 100% 0 0) fill-box'}, {clipPath:'inset(0 0 0 0) fill-box'}],
-                       {duration:750, easing:'ease-out'});
-      } else if (target.matches('.waterfalllayer')) {
-        for (const bar of target.querySelectorAll('.point path')) {
-          const point = bar.closest('.point').__data__;
-          const down = point?.dir === 'decreasing' || (point?.isSum && point.s < 0);
-          bar.style.transformOrigin = down ? 'center top' : 'center bottom';
-          bar.animate([{transform:'scaleY(0)'}, {transform:'scaleY(1)'}],
-                      {duration:480, delay:(point?.i || 0) * 45, fill:'backwards', easing:'ease-out'});
-        }
-      } else {
-        const segments = [];
-        for (const group of target.querySelectorAll('.trace.bars')) {
-          if (!group.__data__?.[0]?.trace?.meta?.grow_on_view) continue;
-          for (const bar of group.querySelectorAll('.point path')) {
-            const {x, width} = bar.getBBox();
-            if (width) segments.push({bar, x, width});
-          }
-        }
-        if (!segments.length) continue;
-        const first = Math.min(...segments.map(({x}) => x));
-        const last = Math.max(...segments.map(({x, width}) => x + width));
-        const msPerPixel = 740 / Math.max(last - first, 1);
-        // No stylesheet hides the bars: each one is at zero width only inside its own animation
-        // (fill: backwards), so a redraw or a missed observer can never leave them hidden.
-        for (const {bar, x, width} of segments) {
-          bar.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
-                      {delay:(x - first) * msPerPixel, duration:width * msPerPixel, fill:'backwards'});
+  const shapes = '.point path, .js-line, .js-fill';
+  const signature = layer => [...layer.querySelectorAll(shapes)].map(el => el.getAttribute('d')).join('|');
+  const play = target => {
+    target.__kfPending = false;
+    if (still.matches) return;
+    if (target.matches('.scatterlayer,.scatterlayer2')) {
+      target.animate([{clipPath:'inset(0 100% 0 0) fill-box'}, {clipPath:'inset(0 0 0 0) fill-box'}],
+                     {duration:750, easing:'ease-out'});
+    } else if (target.matches('.waterfalllayer')) {
+      for (const bar of target.querySelectorAll('.point path')) {
+        const point = bar.closest('.point').__data__;
+        const down = point?.dir === 'decreasing' || (point?.isSum && point.s < 0);
+        bar.style.transformOrigin = down ? 'center top' : 'center bottom';
+        bar.animate([{transform:'scaleY(0)'}, {transform:'scaleY(1)'}],
+                    {duration:480, delay:(point?.i || 0) * 45, fill:'backwards', easing:'ease-out'});
+      }
+    } else {
+      const segments = [];
+      for (const group of target.querySelectorAll('.trace.bars')) {
+        if (!group.__data__?.[0]?.trace?.meta?.grow_on_view) continue;
+        for (const bar of group.querySelectorAll('.point path')) {
+          const {x, width} = bar.getBBox();
+          if (width) segments.push({bar, x, width});
         }
       }
+      if (!segments.length) return;
+      const first = Math.min(...segments.map(({x}) => x));
+      const last = Math.max(...segments.map(({x, width}) => x + width));
+      const msPerPixel = 740 / Math.max(last - first, 1);
+      // No stylesheet hides the bars: each is at zero width only inside its own animation
+      // (fill: backwards), so nothing can leave them hidden over the grey track.
+      for (const {bar, x, width} of segments) {
+        bar.animate([{transform:'scaleX(0)'}, {transform:'scaleX(1)'}],
+                    {delay:(x - first) * msPerPixel, duration:width * msPerPixel, fill:'backwards'});
+      }
+    }
+  };
+  const inView = el => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+  };
+  const chartObserver = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting || !target.__kfPending) continue;
+      chartObserver.unobserve(target);
+      try { play(target); } catch (err) { console.warn('chart motion', err); }
     }
   });
-  document.documentElement.classList.add('analytics-chart-motion');
+  let visit = 0, onAnalytics = false, queued = 0;
   const watchCharts = () => {
+    queued = 0;
+    const here = !!document.querySelector('.st-key-an_costs, .st-key-an_time, .st-key-an_months');
+    if (here && !onAnalytics) visit++;
+    onAnalytics = here;
     document.querySelectorAll(chartLayers).forEach(layer => {
-      if (watchedLayers.has(layer) || !layer.querySelector('.point path, .js-line, .js-fill')) return;
-      watchedLayers.add(layer);
+      if (!layer.querySelector(shapes)) return;
+      const sig = signature(layer);
+      if (layer.__kfSig === sig && layer.__kfVisit === visit) return;
+      layer.__kfSig = sig; layer.__kfVisit = visit; layer.__kfPending = true;
+      chartObserver.unobserve(layer);
       chartObserver.observe(layer);
     });
   };
-  new MutationObserver(watchCharts).observe(document.body, {childList: true, subtree: true});
+  // Batch Plotly's many DOM writes into one check per frame, so a chart that draws in several steps
+  // is armed once. A layer still pending while on screen plays even if the observer stayed silent.
+  const queue = () => { if (!queued) queued = requestAnimationFrame(watchCharts); };
+  new MutationObserver(queue).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['d']});
+  setInterval(() => {
+    document.querySelectorAll(chartLayers).forEach(layer => {
+      if (layer.__kfPending && inView(layer)) { chartObserver.unobserve(layer); try { play(layer); } catch (err) {} }
+    });
+  }, 1000);
   watchCharts();
 })();
 (() => {

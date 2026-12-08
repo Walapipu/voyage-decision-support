@@ -28,6 +28,7 @@ PATCHES = [
         ])]),
         ("ANALYTICS", [("Bug fixes", [
             "Where the freight revenue goes and Voyage time by stage could show plain grey bars, as if contribution were 100%, after moving between pages; the coloured segments now always show",
+            "Chart animations play again on every visit to Analytics and whenever the data changes, such as after a Replace, instead of stopping after a while; a theme switch does not replay them",
         ])]),
     ]),
     ("1.76", "2026-12-08 07:00", "One-line KPI titles and a new fleet on the globe each visit", "", [
