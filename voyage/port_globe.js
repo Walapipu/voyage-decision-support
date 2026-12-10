@@ -222,6 +222,24 @@ function neighborStep(ports, anchor, trail, direction) {
     return nearest ? {port: nearest, path: direction > 0 ? [...path, nearest.code] : [nearest.code, ...path]} : null;
 }
 
+// Erase each beacon's screen outline, a capsule from its base to its head, from the route layer,
+// so the lines read as running behind the port columns. The route context keeps its CSS-pixel transform.
+function hideRoutesBehindBeacons(context, beacons) {
+    if (!beacons.length) return;
+    context.save();
+    context.globalCompositeOperation = "destination-out";
+    context.lineCap = "round";
+    context.setLineDash([]);
+    for (const {x, y, baseX, baseY, beaconRadius} of beacons) {
+        context.beginPath();
+        context.moveTo(baseX, baseY);
+        context.lineTo(x, y + (x === baseX && y === baseY ? .01 : 0));
+        context.lineWidth = 2 * beaconRadius;
+        context.stroke();
+    }
+    context.restore();
+}
+
 function drawGlobeRoutes(canvas, context, routes, project, width, height, radius, centerY, closeUp, colors = {}) {
     const segments = [];
     const ratio = window.devicePixelRatio || 1;
@@ -667,10 +685,6 @@ export default function render({parentElement, data, setTriggerValue}) {
             atmosphere.style.setProperty("--horizon-radius", radius + "px");
             atmosphere.style.setProperty("--horizon-center-y", centerY + "px");
         }
-        if (routeMode && routeContext) {
-            routeSegments = drawGlobeRoutes(routeCanvas, routeContext, routes, project, width, height, radius, centerY,
-                                            Boolean(closePort), data.routeColors);
-        }
         if (readout) {
             const [lat, lon] = centerCoordinates();
             latReadout.textContent = Math.abs(lat).toFixed(2) + "° " + (lat < 0 ? "S" : "N");
@@ -914,6 +928,14 @@ export default function render({parentElement, data, setTriggerValue}) {
                 button.classList.toggle("is-centered", port.code === centered);
             }
             port.button.setAttribute("aria-pressed", String(port.code === closePort));
+        }
+        // Routes are drawn after the beacons are placed, so the lines can pass behind the
+        // cylinders of the ports they join: each route port's column is cut out of the route layer.
+        if (routeMode && routeContext) {
+            routeSegments = drawGlobeRoutes(routeCanvas, routeContext, routes, project, width, height, radius, centerY,
+                                            Boolean(closePort), data.routeColors);
+            hideRoutesBehindBeacons(routeContext, ports.filter(port => port.visible &&
+                (port.routeRoles?.length || port.code === selected)));
         }
         positionTip();
         drawMapLabels(project, centerY);
@@ -1403,6 +1425,9 @@ export default function render({parentElement, data, setTriggerValue}) {
     }
     const cachedTerrain = clayTerrainCache?.detailed === terrain;
     root.classList.toggle("is-ready", cachedTerrain);
+    if (!cachedTerrain && typeof clayLoaderSource === "string") {
+        root.querySelector(".globe-skeleton-world")?.style.setProperty("background-image", `url("${clayLoaderSource}")`);
+    }
     if (cachedTerrain) {
         try {
             mountSurface();
