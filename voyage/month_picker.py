@@ -37,13 +37,9 @@ if (!window.kingfishMonthPickerKeys) {
 """
 
 
-# The base case is Cargill's rule (Clarifications Round 1, 2 Nov 2026, "Bunkering time and pricing").
-PRICING_TIP = ("Base case, as Cargill specified on 2 Nov: each voyage's fuel, including fuel already on board, "
-               "is priced at its load port's bunker price location in the month its cargo's laycan opens, "
-               "even if the voyage runs into the next month. Picking a month instead prices every voyage's fuel "
-               "at that month. That is a what-if, not the base case, and freight quotes and hire stay as they are.")
-WHAT_IF_TIP = ("What-if: every voyage's fuel is priced at the month you picked. The base case prices each voyage "
-               "at its cargo's laycan month. Freight quotes and hire are unchanged.")
+PRICING_TIP = ("Laycan month: each voyage's fuel is priced in the month its cargo's laycan opens. "
+               "Choosing a month prices every voyage's fuel in that month instead.")
+WHAT_IF_TIP = "Every voyage's fuel is priced in the month you chose, not its laycan month."
 
 
 def what_if_tag():
