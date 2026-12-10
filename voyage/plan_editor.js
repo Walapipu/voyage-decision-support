@@ -466,11 +466,39 @@ export default function render({ data, parentElement, setTriggerValue }) {
       });
     }
   });
+  // Safari (and WebKit generally) sends contextmenu on the press, then light-dismisses the popover
+  // when the button is released, so the menu only stayed up while the button was held. Chrome on
+  // Windows sends it after the release. While the opening press is still down, the menu waits for
+  // its release and opens on the next task, after the browser has handled that release.
+  let pressed = false;
+  const watch = { capture: true, signal: controller.signal };
+  document.addEventListener("pointerdown", event => {
+    pressed = event.button === 2 || (event.button === 0 && event.ctrlKey);
+  }, watch);
+  document.addEventListener("pointerup", () => { pressed = false; }, watch);
+  document.addEventListener("pointercancel", () => { pressed = false; }, watch);
+  let pendingOpen = null;
   listen(panel, "contextmenu", event => {
     const trigger = actionsFrom(event.target);
     if (!trigger) return;
     event.preventDefault();
-    openMenu(trigger.dataset.planActions, event.clientX, event.clientY, trigger);
+    const open = () => openMenu(trigger.dataset.planActions, event.clientX, event.clientY, trigger);
+    pendingOpen?.abort();
+    if (!pressed) {
+      open();
+      return;
+    }
+    const waiting = pendingOpen = new AbortController();
+    const release = () => {
+      waiting.abort();
+      if (pendingOpen === waiting) pendingOpen = null;
+      setTimeout(() => { if (!controller.signal.aborted) open(); });
+    };
+    for (const type of ["pointerup", "mouseup"]) {
+      document.addEventListener(type, release, { capture: true, once: true, signal: waiting.signal });
+    }
+    // A release the page never sees (the pointer left the window) still opens the menu.
+    setTimeout(() => { if (!waiting.signal.aborted) release(); }, 1500);
   });
   listen(panel, "keydown", event => {
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
