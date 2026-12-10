@@ -1162,6 +1162,12 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
  flex-basis:188px!important;
 }
 .st-key-pricing_controls{display:grid!important;grid-template-columns:minmax(0,1fr) 32px;align-items:center;gap:var(--s1)!important;}
+/* A hand-picked month carries a What-if tag between the month and its reset; the column widens for it. */
+:is(.st-key-selection,.st-key-overview_head) [data-testid="stColumn"]:has(.st-key-pricing_controls .what-if){flex-basis:256px!important;}
+.st-key-pricing_controls:has(.what-if){grid-template-columns:minmax(0,1fr) auto 32px;}
+.tag.what-if{color:var(--amber);background:var(--amberwash);cursor:help;}
+.tag.what-if:focus-visible,.pricing-label:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+.pricing-label{cursor:help;text-decoration:underline dotted var(--muted);text-underline-offset:3px;}
 .st-key-reset_page button{
  width:32px;min-width:32px;min-height:36px;padding:0!important;
  color:var(--text2)!important;background:transparent!important;border:0!important;border-radius:var(--r-md)!important;
@@ -1222,6 +1228,7 @@ body:has(.st-key-page input[type="radio"]:checked:not([value="0"])) :is(.st-key-
 .st-key-home .kpi-grid:not(.edited) .kpi.lead small{flex-direction:column;justify-content:center;gap:2px;text-align:center;padding:0 var(--s2);}
 /* Overview month card: the month and its reset in one field, the reset beside the month. */
 .st-key-overview_head .st-key-pricing_controls{grid-template-columns:minmax(0,1fr) 34px;gap:0!important;background:var(--field);border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;}
+.st-key-overview_head .st-key-pricing_controls:has(.what-if){grid-template-columns:minmax(0,1fr) auto 34px;}
 .st-key-overview_head .st-key-price_calendar button[data-testid="stPopoverButton"]{border:0!important;border-radius:0;background:transparent!important;}
 .st-key-price_month_reset button{width:34px;min-width:34px;min-height:36px;padding:0!important;color:var(--text2)!important;background:transparent!important;border:0!important;border-inline-start:1px solid var(--line)!important;border-radius:0!important;}
 .st-key-price_month_reset button:enabled:hover{background:var(--raised)!important;color:var(--text)!important;}

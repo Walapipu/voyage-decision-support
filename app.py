@@ -24,7 +24,7 @@ from voyage.report import analytics_report
 from voyage.ui import render_evidence
 from voyage.analytics_data import periods, ranking_lift
 from voyage.analytics_view import FEASIBLE_ONLY, analytics_page
-from voyage.month_picker import month_picker, unavailable_message
+from voyage.month_picker import month_picker, unavailable_message, what_if_tag
 from voyage.profile import toggle_theme, profile_menu
 from voyage.tour import tour
 
@@ -563,6 +563,8 @@ def pricing_control():
     on_overview_page = page == "Overview"
     with st.container(key="pricing_controls", horizontal=True, vertical_alignment="center", gap="small"):
         month_picker(price_periods, ranking_basis_changed, laycan_inside=not on_overview_page)
+        if st.session_state.price_period:
+            what_if_tag()
         if on_overview_page:
             st.button("Reset to laycan month", icon=":material/replay:", key="price_month_reset", type="tertiary",
                       help="Reset to laycan month", on_click=reset_price_month,

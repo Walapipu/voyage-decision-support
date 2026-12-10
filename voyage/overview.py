@@ -11,6 +11,7 @@ from voyage import laycan_display, scenario_view, tce_display
 
 from voyage.map_view import _coordinates, _draw, locations, route_leg
 from voyage.analytics_charts import CHECKS
+from voyage.month_picker import PRICING_TIP
 from voyage.data import load_tables
 from voyage.market import all_cargoes, all_vessels
 from voyage.plan import (DEFAULT_CONTROLS, TIGHT_SLACK_DAYS, _changes, _row as plan_row, alternatives,
@@ -141,7 +142,7 @@ def header(plan, pricing_control):
                     "Alternative Plan" if is_alternative(plan) else "Recommended Plan")
             title.html(f'<div class="overview-title"><h1>{name}</h1><span class="computed">'
                        f'Computed {e(stamp)}<br>{e(prices)}</span></div>')
-        label.html('<span class="pricing-label">Pricing</span>')
+        label.html(f'<span class="pricing-label" tabindex="0" data-tip="{e(PRICING_TIP)}">Pricing</span>')
         with pricing:
             pricing_control()
         if plan is None:
