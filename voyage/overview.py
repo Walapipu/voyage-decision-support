@@ -460,6 +460,22 @@ def _restore_recommended():
         st.session_state.overview_plan_feedback = (False, str(exc))
     else:
         st.session_state.overview_plan_feedback = (True, result["message"])
+        _clear_selection()
+
+
+def _clear_selection():
+    """Restore recommended is a reset: the plan card goes back to its first voyage, and the shared
+    vessel, cargo and lift selection is cleared, so Voyages and the other pages open with nothing
+    picked. A plain row selection still carries over to them; only this reset clears it."""
+    state = st.session_state
+    state.pop("selection_from_chat", None)
+    state.selected_vessel = state.selected_cargo = state.selected_lift = None
+    state.plan_focus = None
+    state.plan_whole = False
+    state.map_view = "Selected"
+    for key in ("voyage_search", "voyage_port", "voyage_query", "voyage_globe_focus", "voyage_globe_trail",
+                "voyage_globe_resume"):
+        state.pop(key, None)
 
 
 def _alternative_badge(plan, current, original):
