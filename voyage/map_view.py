@@ -73,7 +73,10 @@ def _globe_bundle():
     elevation = b64encode((ROOT / "static/globe_elevation.png").read_bytes()).decode("ascii")
     # Natural Earth 1:50m land, rasterized from nvkelso/natural-earth-vector (public domain).
     coast = b64encode((ROOT / "static/globe_coast.png").read_bytes()).decode("ascii")
+    # The loading globe, cropped from the project's World.png render and saved as a 760 px WebP.
+    loader = b64encode((ROOT / "static/globe_loader.webp").read_bytes()).decode("ascii")
     return "\n".join([
+        f'const clayLoaderSource = "data:image/webp;base64,{loader}";',
         f'const clayCoastSource = "data:image/png;base64,{coast}";',
         f'const clayElevationSource = "data:image/png;base64,{elevation}";',
         *(_globe_asset(name) for name in ("three_globe.vendor.js", "globe_surface.js",
@@ -140,7 +143,7 @@ def render_port_globe(ports, selected, on_select, *, legs=(), details=None, focu
             <strong></strong><span class="port-location"></span><span class="port-detail"></span>
             {cargo_action}
           </div>
-          <div class="globe-skeleton" aria-hidden="true"></div>
+          <div class="globe-skeleton" aria-hidden="true"><i></i><i></i><i></i><div class="globe-skeleton-world"></div></div>
         </section></div>''',
         css=_globe_asset("port_globe.css"),
         js=_globe_bundle(),
