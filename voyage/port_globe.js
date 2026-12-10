@@ -301,6 +301,11 @@ function drawGlobeRoutes(canvas, context, routes, project, width, height, radius
 }
 
 export default function render({parentElement, data, setTriggerValue}) {
+    // Streamlit calls render again when the data changes (a new vessel, rank method or port) without
+    // running the previous render's cleanup. Shut that instance down first, or its vessel loop keeps
+    // painting the shared canvas from its own clock and the ships flicker between two positions.
+    // Its cleanup also saves the vessel clock read below, so ships keep their place and heading.
+    parentElement.globeCleanup?.();
     const root = parentElement.querySelector(".port-globe");
     const fallbackCanvas = root.querySelector(".clay-fallback");
     const sceneCanvas = root.querySelector(".clay-scene");
@@ -1461,8 +1466,10 @@ export default function render({parentElement, data, setTriggerValue}) {
         draw();
         syncVesselMotion();
     });
-    return () => {
+    function cleanup() {
+        if (cancelled) return;
         cancelled = true;
+        if (parentElement.globeCleanup === cleanup) parentElement.globeCleanup = undefined;
         stop();
         cancelAnimationFrame(riseFrame);
         cancelAnimationFrame(labelFrame);
@@ -1475,5 +1482,7 @@ export default function render({parentElement, data, setTriggerValue}) {
         webgl?.destroy();
         fallback.destroy();
         root.classList.remove("has-webgl");
-    };
+    }
+    parentElement.globeCleanup = cleanup;
+    return cleanup;
 }
