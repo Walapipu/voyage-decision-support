@@ -210,9 +210,12 @@
 .port-globe button:focus-visible { outline: 2px solid white; outline-offset: 2px; box-shadow: 0 0 0 4px #071b2b; }
 .port-globe [hidden] { display: none !important; }
 
-/* Loading: the World render sits on the map's night blue while rings diffuse out from its rim,
-   until the relief and route beacons are ready, so the flat first frame never shows. When the
-   root is marked ready the globe zooms toward the viewer and fades, revealing the live map. */
+/* Loading: the World render sits on the map's night blue under a dot grid, and a wave sweeps
+   diagonally across the grid: dots under its crest swell from 1 px to 2.5 px and brighten from
+   12% to 65%. The three <i> layers are resting, shoulder and crest dots; the two upper ones show
+   only through a moving band. The page's map slot draws the same layers before this mounts
+   (dashboard.css, keep the two in step). When the root is marked ready the globe zooms toward the
+   viewer and fades, revealing the live map. */
 .globe-skeleton {
     position: absolute;
     inset: 0;
@@ -225,39 +228,42 @@
     background: radial-gradient(circle at 50% 50%, #0c2537 0, #071b2b 60%);
     transition: opacity 520ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 520ms;
 }
-.globe-skeleton > * { grid-area: 1 / 1; }
 .globe-skeleton-world {
+    grid-area: 1 / 1;
     width: min(64cqw, 64cqh);
     aspect-ratio: 1;
     background: center / contain no-repeat;
     filter: drop-shadow(0 18px 40px rgb(0 0 0 / 45%));
     transition: transform 620ms cubic-bezier(.22, 1, .36, 1), opacity 520ms cubic-bezier(.22, 1, .36, 1);
 }
-/* Three rings start at the globe's rim and spread outward, a third of a cycle apart. */
 .globe-skeleton i {
-    width: min(64cqw, 64cqh);
-    aspect-ratio: 1;
-    border-radius: 50%;
-    border: 1.5px solid rgb(164 234 241 / 55%);
-    box-shadow: 0 0 24px rgb(164 234 241 / 18%), inset 0 0 24px rgb(164 234 241 / 12%);
-    opacity: 0;
-    animation: globe-loader-wave 2.4s cubic-bezier(.22, .61, .36, 1) infinite;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: radial-gradient(circle at 3.5px 3.5px, rgb(214 244 250 / 12%) 1px, transparent 1.6px) 0 0 / 7px 7px;
 }
-.globe-skeleton i:nth-child(2) { animation-delay: .8s; }
-.globe-skeleton i:nth-child(3) { animation-delay: 1.6s; }
-@keyframes globe-loader-wave {
-    0% { transform: scale(.96); opacity: .9; }
-    100% { transform: scale(1.7); opacity: 0; }
+.globe-skeleton i:nth-child(n + 2) {
+    mask: linear-gradient(115deg, transparent 43%, #000 50%, transparent 57%) 100% 0 / 250% 100% no-repeat;
+    animation: globe-dot-sweep 2.8s cubic-bezier(.45, .05, .55, .95) infinite;
+}
+.globe-skeleton i:nth-child(2) {
+    background-image: radial-gradient(circle at 3.5px 3.5px, rgb(190 240 248 / 35%) 1.7px, transparent 2.3px);
+}
+.globe-skeleton i:nth-child(3) {
+    background-image: radial-gradient(circle at 3.5px 3.5px, rgb(200 246 252 / 65%) 2.5px, transparent 3.1px);
+    mask-image: linear-gradient(115deg, transparent 47%, #000 50%, transparent 53%);
+}
+@keyframes globe-dot-sweep {
+    from { mask-position: 100% 0; }
+    to { mask-position: 0 0; }
 }
 .port-globe.is-ready .globe-skeleton { opacity: 0; visibility: hidden; }
 .port-globe.is-ready .globe-skeleton-world { transform: scale(1.35); opacity: 0; }
-.port-globe.is-ready .globe-skeleton i { animation: none; opacity: 0; }
+.port-globe.is-ready .globe-skeleton i { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-    .globe-skeleton i { animation: none; }
+    .globe-skeleton i:nth-child(n + 2) { display: none; }
     .globe-skeleton, .globe-skeleton-world { transition: none; }
     .port-globe.is-ready .globe-skeleton-world { transform: none; }
-}
-    .globe-skeleton { transition: none; }
 }
 
 .globe-frame { position: relative; container-type: inline-size; }

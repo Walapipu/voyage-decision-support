@@ -836,17 +836,22 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 @media(prefers-reduced-motion:reduce){.st-key-voyage_search_card{transition:none;}}
 /* The map's own HTML and CSS live in the component's shadow root, which attaches a moment after the
    page lays out. Until then its slot had no height, so the search card filled the screen and then
-   jumped down. The slot now keeps the map's height and shows the same World loader (night blue, the
-   globe and a diffusing ring) that the map's skeleton shows, so the map takes over without a seam. */
+   jumped down. The slot now keeps the map's height and shows the same World loader as the map's
+   skeleton (port_globe.css, keep the two in step): resting dots with the globe on night blue, and a
+   wave of swelling, brightening dots (::before shoulder, ::after crest) sweeping across. */
 .st-key-port_globe{position:relative;isolation:isolate;min-height:var(--route-globe-height,clamp(200px,32dvh,340px))!important;
- background:var(--globe-loader-world) center / auto 64% no-repeat,radial-gradient(circle at 50% 50%,#0c2537 0,#071b2b 60%);}
-.st-key-port_globe::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;height:64%;aspect-ratio:1;border-radius:50%;
- border:1.5px solid rgb(164 234 241 / 55%);box-shadow:0 0 24px rgb(164 234 241 / 18%),inset 0 0 24px rgb(164 234 241 / 12%);
- opacity:0;translate:-50% -50%;animation:globe-slot-wave 2.4s cubic-bezier(.22,.61,.36,1) infinite;pointer-events:none;}
-@keyframes globe-slot-wave{0%{scale:.96;opacity:.9;}100%{scale:1.5;opacity:0;}}
+ background:radial-gradient(circle at 3.5px 3.5px,rgb(214 244 250 / 12%) 1px,transparent 1.6px) 0 0 / 7px 7px,
+  var(--globe-loader-world) center / auto 64% no-repeat,radial-gradient(circle at 50% 50%,#0c2537 0,#071b2b 60%);}
+.st-key-port_globe::before,.st-key-port_globe::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+ background:radial-gradient(circle at 3.5px 3.5px,rgb(190 240 248 / 35%) 1.7px,transparent 2.3px) 0 0 / 7px 7px;
+ mask:linear-gradient(115deg,transparent 43%,#000 50%,transparent 57%) 100% 0 / 250% 100% no-repeat;
+ animation:globe-dot-sweep 2.8s cubic-bezier(.45,.05,.55,.95) infinite;}
+.st-key-port_globe::after{background-image:radial-gradient(circle at 3.5px 3.5px,rgb(200 246 252 / 65%) 2.5px,transparent 3.1px);
+ mask-image:linear-gradient(115deg,transparent 47%,#000 50%,transparent 53%);}
+@keyframes globe-dot-sweep{from{mask-position:100% 0;}to{mask-position:0 0;}}
 .st-key-port_globe.is-mounted{background:none;}
-.st-key-port_globe.is-mounted::before{content:none;}
-@media(prefers-reduced-motion:reduce){.st-key-port_globe::before{animation:none;}}
+.st-key-port_globe.is-mounted::before,.st-key-port_globe.is-mounted::after{content:none;}
+@media(prefers-reduced-motion:reduce){.st-key-port_globe::before,.st-key-port_globe::after{content:none;}}
 .st-key-search_results{gap:0!important;}
 .st-key-search_results [data-testid="stButton"] button{width:100%;justify-content:flex-start;text-align:left;min-height:40px;padding:var(--s1) var(--s1)!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;color:var(--text)!important;font-size:13px;}
 .st-key-search_results [data-testid="stButton"] button:hover{background:var(--field)!important;}
