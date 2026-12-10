@@ -216,6 +216,40 @@ st.html("""<script>(() => {
       if ((touched.get(box) || 0) < asked) box.scrollTop = box.scrollHeight;
     }, delay));
   });
+  // Overview plan lists: a selection reruns the page and redraws the list. Chrome's scroll anchoring
+  // keeps the list where it was, but Safari has none, so the redraw clamped the list upward and the
+  // selected row scrolled away. Each list remembers where the user last scrolled it, and any scroll
+  // the user did not make (a redraw clamping it) is put back. User scrolls are wheel, touch, scroll
+  // keys and dragging the scrollbar; a click on a row is not one.
+  const HELD_LISTS = ['plan_scroll', 'alt_scroll', 'alt_scroll_whole', 'unassigned_scroll'];
+  const heldTop = new Map(), heldBound = new WeakSet();
+  let userScrollAt = 0, draggingBar = false;
+  const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+  const userScrolled = () => draggingBar || performance.now() - userScrollAt < 700;
+  const holdLists = () => HELD_LISTS.forEach(key => {
+    const box = document.querySelector('.st-key-' + key);
+    if (!box) return;
+    if (!heldBound.has(box)) {
+      heldBound.add(box);
+      const mark = () => { userScrollAt = performance.now(); };
+      box.addEventListener('wheel', mark, {passive: true});
+      box.addEventListener('touchmove', mark, {passive: true});
+      box.addEventListener('pointerdown', event => {
+        // Only a press on the scrollbar itself, right of the content box, drags the list.
+        if (event.clientX > box.getBoundingClientRect().left + box.clientWidth) draggingBar = true;
+      });
+      box.addEventListener('scroll', () => {
+        if (userScrolled() || !heldTop.has(key)) heldTop.set(key, box.scrollTop);
+        else if (Math.abs(box.scrollTop - heldTop.get(key)) > 1) requestAnimationFrame(holdLists);
+      }, {passive: true});
+      if (!heldTop.has(key)) heldTop.set(key, box.scrollTop);
+    }
+    const top = heldTop.get(key);
+    if (!userScrolled() && Math.abs(box.scrollTop - top) > 1 && box.scrollHeight - box.clientHeight >= top - 1) box.scrollTop = top;
+  });
+  document.addEventListener('pointerup', () => { if (draggingBar) { draggingBar = false; userScrollAt = performance.now(); } }, true);
+  // Scroll keys count wherever focus is: the Overview's arrow-key row stepping scrolls the list into view.
+  document.addEventListener('keydown', event => { if (SCROLL_KEYS.has(event.key)) userScrollAt = performance.now(); }, true);
   // Voyages: clicking a candidate card or a specifications-table row selects that vessel through its
   // hidden per-vessel button, so the selection runs the same Streamlit callback. A drag that selected
   // text is left alone.
@@ -352,7 +386,7 @@ st.html("""<script>(() => {
     el.dataset.kfShown = head + fmt.format(start) + tail; el.textContent = el.dataset.kfShown;
     requestAnimationFrame(step);
   };
-  new MutationObserver(() => { relabel(); untitle(); syncDrawer(); followChat(); countKpis(); queueSize(); }).observe(body, {childList: true, subtree: true, characterData: true});
+  new MutationObserver(() => { relabel(); untitle(); syncDrawer(); followChat(); holdLists(); countKpis(); queueSize(); }).observe(body, {childList: true, subtree: true, characterData: true});
   new MutationObserver(syncDrawer).observe(body, {attributes: true, attributeFilter: ['class']});
   untitle(); syncDrawer(); countKpis();
 })();
