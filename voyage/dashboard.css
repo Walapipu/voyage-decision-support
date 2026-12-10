@@ -630,11 +630,12 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
 .st-key-candidates_panel,.st-key-voyage_map_panel,.st-key-matrix_panel{background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:var(--r-lg);padding:var(--s1) var(--s2) var(--s2)!important;box-sizing:border-box;}
 .st-key-candidates_panel{padding-top:var(--s2)!important;}
 .st-key-candidates_panel>[data-testid="stLayoutWrapper"],.st-key-voyage_right>[data-testid="stLayoutWrapper"],.st-key-matrix_panel>[data-testid="stLayoutWrapper"]{flex:0 0 auto!important;min-height:0;}
-.st-key-candidates_panel>[data-testid="stLayoutWrapper"]:has(>.st-key-candidates_scroll){flex:1 1 0!important;height:auto!important;min-height:0!important;overflow:hidden;}
 /* The cards scroll inside a grey well a step wider than them, so cards slide under its edge
-   instead of seeming to vanish, and the list reads as scrollable. */
-.st-key-candidates_scroll{height:100%!important;min-height:0!important;overflow:auto!important;scrollbar-width:thin;gap:var(--s1)!important;
- padding:var(--s1)!important;box-sizing:border-box;background:var(--field);border:1px solid var(--line);border-radius:calc(var(--r-lg) + var(--s1));}
+   instead of seeming to vanish, and the list reads as scrollable. The well is the clipping wrapper,
+   not the scroller, so the scrollbar track cannot square off its right-hand corners. */
+.st-key-candidates_panel>[data-testid="stLayoutWrapper"]:has(>.st-key-candidates_scroll){flex:1 1 0!important;height:auto!important;min-height:0!important;overflow:hidden;
+ box-sizing:border-box;background:var(--field);border:1px solid var(--line);border-radius:calc(var(--r-lg) + var(--s1));}
+.st-key-candidates_scroll{height:100%!important;min-height:0!important;overflow:auto!important;scrollbar-width:thin;gap:var(--s1)!important;padding:var(--s1)!important;box-sizing:border-box;}
 .st-key-candidates_scroll>*{flex-shrink:0!important;}
 .st-key-candidates_panel [data-testid="stWidgetLabel"]{display:none!important;}
 .st-key-candidates_panel [role="radiogroup"]{gap:var(--s2)!important;margin:0!important;min-height:20px!important;}
