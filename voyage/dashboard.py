@@ -1,5 +1,6 @@
 """Reference-inspired dashboard components; all displayed numbers have a source."""
 from datetime import datetime
+from base64 import b64encode
 from functools import lru_cache
 from html import escape
 from pathlib import Path
@@ -65,7 +66,13 @@ def apply_theme(dark):
 
 @lru_cache(maxsize=1)
 def _stylesheet():
-    return Path(__file__).with_name("dashboard.css").read_text(encoding="utf-8") + icon_styles()
+    return Path(__file__).with_name("dashboard.css").read_text(encoding="utf-8") + icon_styles() + _globe_slot_loader()
+
+
+def _globe_slot_loader():
+    """The World loader image for the map's slot, shown before the map component mounts (see dashboard.css)."""
+    loader = b64encode((Path(__file__).parent.parent / "static/globe_loader.webp").read_bytes()).decode("ascii")
+    return f'.st-key-port_globe{{--globe-loader-world:url("data:image/webp;base64,{loader}");}}'
 
 
 def help_icon(text, *, chart=False):

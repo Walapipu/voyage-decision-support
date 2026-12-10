@@ -834,6 +834,19 @@ body.shippy-open .st-key-shippy:not([popover]){transform:none;visibility:visible
  .st-key-voyage_search_card:has(.st-key-voyage_idle){margin-inline:auto;transform:none;}
 }
 @media(prefers-reduced-motion:reduce){.st-key-voyage_search_card{transition:none;}}
+/* The map's own HTML and CSS live in the component's shadow root, which attaches a moment after the
+   page lays out. Until then its slot had no height, so the search card filled the screen and then
+   jumped down. The slot now keeps the map's height and shows the same World loader (night blue, the
+   globe and a diffusing ring) that the map's skeleton shows, so the map takes over without a seam. */
+.st-key-port_globe{position:relative;isolation:isolate;min-height:var(--route-globe-height,clamp(200px,32dvh,340px))!important;
+ background:var(--globe-loader-world) center / auto 64% no-repeat,radial-gradient(circle at 50% 50%,#0c2537 0,#071b2b 60%);}
+.st-key-port_globe::before{content:"";position:absolute;z-index:-1;left:50%;top:50%;height:64%;aspect-ratio:1;border-radius:50%;
+ border:1.5px solid rgb(164 234 241 / 55%);box-shadow:0 0 24px rgb(164 234 241 / 18%),inset 0 0 24px rgb(164 234 241 / 12%);
+ opacity:0;translate:-50% -50%;animation:globe-slot-wave 2.4s cubic-bezier(.22,.61,.36,1) infinite;pointer-events:none;}
+@keyframes globe-slot-wave{0%{scale:.96;opacity:.9;}100%{scale:1.5;opacity:0;}}
+.st-key-port_globe.is-mounted{background:none;}
+.st-key-port_globe.is-mounted::before{content:none;}
+@media(prefers-reduced-motion:reduce){.st-key-port_globe::before{animation:none;}}
 .st-key-search_results{gap:0!important;}
 .st-key-search_results [data-testid="stButton"] button{width:100%;justify-content:flex-start;text-align:left;min-height:40px;padding:var(--s1) var(--s1)!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;color:var(--text)!important;font-size:13px;}
 .st-key-search_results [data-testid="stButton"] button:hover{background:var(--field)!important;}

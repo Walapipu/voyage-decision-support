@@ -324,6 +324,8 @@ export default function render({parentElement, data, setTriggerValue}) {
     // painting the shared canvas from its own clock and the ships flicker between two positions.
     // Its cleanup also saves the vessel clock read below, so ships keep their place and heading.
     parentElement.globeCleanup?.();
+    // The slot outside the shadow root shows a loader until the map mounts (dashboard.css); stop it.
+    parentElement.getRootNode().host?.closest(".st-key-port_globe")?.classList.add("is-mounted");
     const root = parentElement.querySelector(".port-globe");
     const fallbackCanvas = root.querySelector(".clay-fallback");
     const sceneCanvas = root.querySelector(".clay-scene");
