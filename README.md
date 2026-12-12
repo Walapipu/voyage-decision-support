@@ -4,7 +4,7 @@
 
 **Python · Streamlit · Plotly · Three.js · SQLAlchemy · OpenRouter**
 
-[Explore the optimiser](voyage/plan.py) · [Check the benchmarks](tests/test_round2.py) · [Run locally](#run-locally) · [Review the architecture](docs/architecture.md)
+[See Shippy in action](#ask-shippy) · [Explore the optimiser](voyage/plan.py) · [Check the benchmarks](tests/test_round2.py) · [Run locally](#run-locally) · [Review the architecture](docs/architecture.md)
 
 ![KingFish Overview showing the recommended fleet assignments, voyage routes, timeline and remaining time before loading windows close](docs/screenshots/overview.png)
 
@@ -33,7 +33,7 @@ Choose a cargo and load in **Voyages**. KingFish checks the contract quantity, l
 
 The [Python optimiser](voyage/plan.py) uses exact dynamic programming to assign **15 vessels across 11 candidate cargoes**. It maximises the number of committed cargoes covered first, then maximises contribution. A bitmask tracks which cargoes are already assigned, so the solver can keep the best partial plan for each set of cargoes.
 
-Pin a pairing, swap ships or restrict chartered vessels to committed cargoes. KingFish checks the edit and reoptimises the remaining assignments. The [Shippy assistant](docs/shippy_guide.md) accepts instructions such as `restrict all charters to committed cargo only`. [Validated tools](voyage/tools.py) run the calculations in Python, and the language model explains the results.
+The plan editor and **Ask Shippy** share the same session. Pin a pairing, swap ships or restrict chartered vessels to committed cargoes from either interface. KingFish checks each change and reoptimises the remaining assignments.
 
 ### 3. Stress-test the recommendation
 
@@ -42,6 +42,37 @@ Pin a pairing, swap ships or restrict chartered vessels to committed cargoes. Ki
 ![Scenarios showing fleet contribution, changes from the base plan and cargo reassignments for fuel and delay cases](docs/screenshots/scenarios.png)
 
 Use **Analytics** to investigate rankings, **Dataset** to inspect vessel, cargo and port inputs, and **Reports** to export a comparison. The model uses [fixed market rates](docs/market_rates.md) and [documented assumptions](docs/assumptions.md). Each ship can take one voyage per plan, so the objective does not account for earnings from subsequent voyages.
+
+## Ask Shippy
+
+Shippy is a conversational interface to the fleet planner. A planner can investigate a risky assignment, compare alternatives and apply a change without leaving the dashboard.
+
+> Which vessel can replace the current ship on MC-05 with at least 3 days of laycan slack?
+
+In the base plan, MF-03 has just **0.4 days** before the loading window closes. Shippy finds six replacements that meet the requested buffer. For each candidate, it reassigns the remaining ships, checks that existing commitments stay covered and ranks the options by their effect on total fleet contribution.
+
+[![Ask Shippy ranks six replacement vessels by fleet impact, lists affected assignments and offers buttons to apply a replacement](docs/screenshots/shippy.png)](docs/screenshots/shippy.png)
+
+Selecting **Use MF-01** moves MF-03 to CC-01 and MF-04 to MC-02. Overview updates immediately.
+
+| Decision metric | Original plan | After selecting MF-01 |
+| :--- | ---: | ---: |
+| Loading buffer for MC-05 | 0.4 days | 11.5 days |
+| Committed cargoes covered | 3 of 3 | 3 of 3 |
+| Fleet contribution after hire | $5,654,557 | $5,504,301 |
+
+The extra buffer on MC-05 costs **$150,256** in modelled fleet contribution. The three-day requirement applies to this cargo only. The tightest buffer elsewhere in the revised fleet is 1.6 days.
+
+### What Shippy can do
+
+- **Explain a decision.** The [assistant context](voyage/plan_insight.py) includes the selected voyage, current assignments, changes from the recommended plan, active scenario conditions and alerts about close alternatives. Suggested questions change with the plan.
+- **Edit the plan in plain language.** Try `restrict all charters to committed cargo only` or `keep MF-02 idle`. Shippy distinguishes questions from edit requests. If an edit in a batch fails validation, the [session keeps the previous plan](tests/test_plan_session.py). Use `reset plan edits` to clear the changes.
+- **Compare and navigate.** Type `/compare CC-02 164,000 t` to rank managed vessels at the same load, or `/analytics CC-03 Apr 2026` to open Analytics with the inputs filled in.
+- **Answer follow-ups.** The LLM can consult the [operator guide](docs/shippy_guide.md), request voyage calculations and explain cost differences. If commentary fails after a calculation, the [computed results remain available](tests/test_chat.py).
+
+The replacement example, recognised edit commands and slash shortcuts run locally without an API key. Open-ended conversation uses OpenRouter. Plan changes affect the current session only.
+
+[Replacement tests](tests/test_replacements.py) · [Command parser](voyage/plan_requests.py) · [Chat orchestration](voyage/chat.py) · [Calculation tools](voyage/tools.py)
 
 ## Reproduce the case results
 
@@ -94,7 +125,7 @@ python -m streamlit run app.py --server.address 127.0.0.1
 
 Copy `.streamlit/secrets.example.toml` to `.streamlit/secrets.toml` only if the local file does not exist. Add your OpenRouter key locally. The environment variables `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` override file settings. Never commit keys. For Streamlit Community Cloud, use `app.py` and Cloud Secrets.
 
-Chat messages and requested tool results go to OpenRouter and model providers. A tool-based answer can use up to three model requests. Providers may rate-limit requests and failed calls can consume quota. Use `python check_openrouter.py` to check authentication. Adding `--chat` sends a real model request.
+For model-backed requests, chat messages, relevant plan context and requested tool results go to OpenRouter and model providers. A tool-based answer can use up to three model requests. Providers may rate-limit requests and failed calls can consume quota. Use `python check_openrouter.py` to check authentication. Adding `--chat` sends a real model request.
 
 </details>
 
