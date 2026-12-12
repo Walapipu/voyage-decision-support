@@ -1,7 +1,7 @@
 """Analytics page: a fleet-by-cargo dashboard built entirely from voyage-engine rows.
 
 Filters sit in one row above the charts. The bunker month comes from the workspace strip;
-clicking a bubble in the TCE chart (or choosing a vessel and cargo in the strip) focuses one
+clicking a bubble in the TCE chart or a cell in the heat map (or choosing a vessel and cargo in the strip) focuses one
 pairing, which the heat map, line charts and the detail panel then follow.
 """
 from datetime import datetime
@@ -15,6 +15,7 @@ from voyage import laycan_display
 from voyage.charts import cost_chart
 from voyage.dashboard import e, heading, help_icon, page_heading
 from voyage.decision import OBJECTIVES
+from voyage.market import inputs_csv
 from voyage.ui import open_in_voyages
 
 CONFIG = {"displaylogo": False, "displayModeBar": "hover", "scrollZoom": False,
@@ -40,8 +41,8 @@ def _focus(rows, best):
     return best or (rows[0] if rows else None)
 
 
-def _on_pick():
-    event = st.session_state.get("an_scatter")
+def _on_pick(key="an_scatter"):
+    event = st.session_state.get(key)
     points = (event or {}).get("selection", {}).get("points", [])
     if points and points[0].get("customdata"):
         st.session_state.analytics_focus = tuple(points[0]["customdata"].split("|"))
@@ -56,14 +57,18 @@ CHART_HELP = {
               "window closes. Negative slack means a late arrival. Bubble size shows the absolute contribution. "
               "Hover for its signed value or click to focus the pairing.",
     "an_costs": "Each bar shows how much freight revenue goes to hire, bunkers, ports and commission. "
-                "The remainder is contribution. Costs above 100% mean the voyage loses money.",
+                "The remainder is contribution. Costs above 100% mean the voyage loses money. "
+                "Bars are ordered with the highest margin at the bottom.",
     "an_time": "Each segment shows days spent sailing empty, waiting, loading, sailing laden or discharging. "
-               "Compare the longest segments to see what ties up each vessel.",
+               "Compare the longest segments to see what ties up each vessel. "
+               "Time runs from the open position to discharge complete.",
     "an_months": "Follow a vessel’s line across bunker-price months. Its cargo and lift stay fixed. "
                  "A steeper change means fuel prices have a larger effect on the selected objective. "
-                 "Where lines cross, the leading vessel can change.",
-    "an_lift": "Read left to right as tonnes increase for the focused cargo. Look for the highest eligible "
-               "value of the selected objective. Dotted sections flag failed checks. The dot marks the focused lift.",
+                 "Each shaded band matches the vessel on its upper edge. Where lines cross, the order changes. "
+                 "Open markers fail a check.",
+    "an_lift": "Read left to right across the contract range as tonnes increase for the focused cargo. Look for the highest eligible "
+               "value of the selected objective. Each shaded band matches the line above it. "
+               "Dotted sections flag failed checks. The dot marks the focused lift.",
     "an_waterfall": "Start at freight revenue and follow each cost deduction to the final contribution after hire. "
                     "The largest downward step is the focused pairing’s largest cost.",
 }
@@ -84,8 +89,10 @@ def filters(basis, on_objective_change):
         if st.session_state.get("an_basis") not in options:
             st.session_state.an_basis = basis
         st.selectbox("Lift basis", options, format_func=data.BASES.get, key="an_basis", width=200)
-        _multi_filter("Vessels", data.vessel_ids(), data.vessel_ids(), "an_vessels",
-                      "Select one or more vessels to compare. Click a selected vessel again to remove it.")
+        _multi_filter("Vessels", data.vessel_ids(), data.managed_ids(), "an_vessels",
+                      "Select one or more vessels to compare. MF vessels are Cargill's managed fleet; MV vessels "
+                      "are market vessels chartered in at the assumed hire. Click a selected vessel again to remove it.")
+    with st.container(key="an_filters_2", horizontal=True, vertical_alignment="bottom", gap="small"):
         cargo = st.session_state.get("selected_cargo")
         defaults = data.committed_ids()
         if cargo and cargo not in defaults:
@@ -101,24 +108,34 @@ def kpis(s, period, objective):
     best, tight = s["best"], s["tightest"]
     slack_value, slack_tone = laycan_display.kpi(tight["laycan_slack_days"]) if tight else ("—", "")
     tiles = [
-        ("Feasible pairings", f'{s["feasible"]} of {s["count"]}', "pass every check", "" if s["feasible"] else "warn"),
+        ("Feasible pairings", f'{s["feasible"]} of {s["count"]}', "" if s["feasible"] else "warn"),
         (f"Best {label if objective == 'tce' else label.lower()}",
-         money(best[metric]) + ("/day" if unit == "USD/day" else "") if best else "—",
-         f'{best["vessel_id"]} → {best["cargo_id"]} · {best["selected_lift_tonnes"]:,.0f} t' if best else "no feasible pairing", ""),
-        ("Avg TCE, feasible", f'{money(s["avg_tce"])}/day' if s["avg_tce"] is not None else "—", "before hire", ""),
-        ("Avg bunker cost", money(s["bunker_cost"]) if s["bunker_cost"] is not None else "—", "per feasible voyage · " + (f"{_month(period)} prices" if period else "laycan-month prices"), ""),
-        ("Tightest laycan slack", slack_value,
-         f'{tight["vessel_id"]} → {tight["cargo_id"]}' if tight else "no feasible pairing", slack_tone),
+         money(best[metric]) + ("/day" if unit == "USD/day" else "") if best else "—", ""),
+        ("Avg TCE, feasible", f'{money(s["avg_tce"])}/day' if s["avg_tce"] is not None else "—", ""),
+        ("Avg bunker cost", money(s["bunker_cost"]) if s["bunker_cost"] is not None else "—", ""),
+        ("Tightest laycan slack", slack_value, slack_tone),
     ]
-    st.html('<div class="kpi-grid">' + "".join(
-        f'<div class="kpi {tone}"><h4>{e(label)}</h4><strong>{e(value)}</strong><small>{e(note)}</small></div>'
-        for label, value, note, tone in tiles) + "</div>")
+    none = "No feasible pairing"
+    details = [
+        ("Feasibility", "Every check passes"),
+        ("Best pairing", f'{best["vessel_id"]} → {best["cargo_id"]}, {best["selected_lift_tonnes"]:,.0f} t' if best else none),
+        ("TCE", "Before hire"),
+        ("Bunker cost", "Per feasible voyage at " + (f"{_month(period)} prices" if period else "laycan-month prices")),
+        ("Tightest slack", f'{tight["vessel_id"]} → {tight["cargo_id"]}' if tight else none),
+    ]
+    st.html('<div class="an-kpis"><div class="kpi-grid">' + "".join(
+        f'<div class="kpi {tone}"><h4>{e(label)}</h4><strong>{e(value)}</strong></div>' for label, value, tone in tiles)
+        + '</div><dl class="an-kpi-details">' + "".join(f"<dt>{e(a)}</dt><dd>{e(b)}</dd>" for a, b in details) + "</dl></div>")
 
 
-def panel(key, title, note=""):
+def panel(key, title, note="", tip_extra=""):
+    """A bordered chart panel. A heading with a help icon carries no caption: the tooltip holds the guidance."""
     box = st.container(border=True, key=key)
+    help_text = CHART_HELP.get(key)
+    if help_text:
+        help_text, note = f"{help_text} {tip_extra}".strip(), ""
     with box:
-        heading(title, note, help_text=CHART_HELP.get(key))
+        heading(title, note, help_text=help_text)
     return box
 
 
@@ -127,11 +144,11 @@ def detail(focus, dark):
     m = data.margin(row)
     facts = [("Lift", f'{row["selected_lift_tonnes"]:,.0f} t'), ("Freight revenue", money(row["freight_revenue_usd"])),
              ("Stressed contribution", money(row["stress_contribution_usd"])),
-             ("Contribution", money(row["voyage_contribution_usd"]) + (f" · {m:.1f}%" if m is not None else "")),
+             ("Contribution", money(row["voyage_contribution_usd"]) + (f" ({m:.1f}%)" if m is not None else "")),
              ("TCE before hire", f'{money(row["tce_usd_per_day"])}/day'), ("Voyage", f'{row["voyage_days"]:.1f} days'),
              ("Laycan slack", laycan_display.format_slack(row["laycan_slack_days"], signed=True)), ("Draft headroom", f'{row["limiting_draft_margin_m"]:.3f} m'),
              ("Deadweight margin", f'{row["deadweight_margin_tonnes"]:,.0f} t'),
-             ("Bunkers bought", f'{row["vlsfo_purchase_tonnes"]:,.0f} t VLSFO · {row["mgo_purchase_tonnes"]:,.0f} t MGO')]
+             ("Bunkers bought", f'{row["vlsfo_purchase_tonnes"]:,.0f} t VLSFO and {row["mgo_purchase_tonnes"]:,.0f} t MGO')]
     status = ('<span class="tag good">Feasible</span>' if row["ranking_eligible"] else
               f'<span class="tag bad">Fails: {e(charts.failed(row))}</span>')
     left, right = st.columns([1, 1.5], gap="medium")
@@ -169,8 +186,12 @@ def table(rows, period):
                                 slack_col: st.column_config.NumberColumn(format="%+.1f"),
                                 "Draft headroom m": st.column_config.NumberColumn(format="%.2f"),
                                 "DWT margin t": st.column_config.NumberColumn(format="localized")})
-    st.download_button("Export CSV", frame.to_csv(index=False).encode("utf-8"), file_name=f"kingfish_pairings_{period or 'laycan'}.csv",
-                       mime="text/csv", icon=":material/download:", key="an_csv", on_click="ignore")
+    with st.container(horizontal=True, gap="small", key="an_exports"):
+        st.download_button("Export CSV", frame.to_csv(index=False).encode("utf-8"), file_name=f"kingfish_pairings_{period or 'laycan'}.csv",
+                           mime="text/csv", icon=":material/download:", key="an_csv", on_click="ignore")
+        st.download_button("Inputs CSV", inputs_csv(), file_name="kingfish_inputs.csv", mime="text/csv",
+                           icon=":material/download:", key="an_inputs_csv", on_click="ignore",
+                           help="Market hire and freight in use, marked Default or Override")
 
 
 def analytics_page(ranking_panel, basis, objective, on_objective_change):
@@ -186,7 +207,8 @@ def analytics_page(ranking_panel, basis, objective, on_objective_change):
     if not vessels or not cargoes:
         st.info("Select at least one vessel and one cargo to compare.")
         return
-    rows = data.grid(period, basis, vessels, cargoes, selected_lift=selected_lift, objective=objective)
+    rows = data.grid(period, basis, vessels, cargoes, selected_lift=selected_lift,
+                     selected_cargo=state.get("selected_cargo"), objective=objective)
     summary = data.summary(rows, objective)
     kpis(summary, period, objective)
     if state.get("an_show") == FEASIBLE_ONLY:
@@ -198,39 +220,41 @@ def analytics_page(ranking_panel, basis, objective, on_objective_change):
     focus = (focus_row["vessel_id"], focus_row["cargo_id"])
     shown_vessels = [v for v in vessels if any(r["vessel_id"] == v for r in rows)]
     shown_cargoes = [c for c in cargoes if any(r["cargo_id"] == c for r in rows)]
-    basis_note = f"{selected_lift:,.12g} t" if basis == "selected" else data.BASES[basis].lower()
+    basis_note = (f'{selected_lift:,.12g} t for {state.get("selected_cargo")}, best feasible lift for the others'
+                  if basis == "selected" else data.BASES[basis].lower())
 
     with st.container(key="an_row1"):
         left, right = st.columns([1, 1.15], gap="small")
-        with left, panel("an_heat", f"{metric_label} by vessel and cargo", basis_note):
-            st.plotly_chart(charts.heatmap(rows, shown_vessels, shown_cargoes, focus, dark, objective), width="stretch", theme=None, key="an_heatmap", config=CONFIG)
+        with left, panel("an_heat", f"{metric_label} by vessel and cargo", tip_extra=f"Lift basis: {basis_note}."):
+            st.plotly_chart(charts.heatmap(rows, shown_vessels, shown_cargoes, focus, dark, objective), width="stretch", theme=None, key="an_heatmap", config=CONFIG,
+                            on_select=lambda: _on_pick("an_heatmap"), selection_mode="points")
             if not summary["feasible"]:
                 st.caption(f"None of the {len(rows)} pairings passes every check at this lift basis. Hover a cross for the failed checks, or see All pairings below.")
             else:
-                st.caption("Colour shows feasible results. Hover a cross for the failed checks. The blue outline marks the focus.")
-        with right, panel("an_tce", "TCE against laycan slack", "bubble area is contribution · click a bubble to focus it"):
+                st.caption("Colour shows feasible results. Hover a cross for the failed checks. Click a cell to focus it. The blue outline marks the focus.")
+        with right, panel("an_tce", "TCE against laycan slack"):
             st.plotly_chart(charts.scatter(rows, focus, dark), width="stretch", theme=None, key="an_scatter", config=CONFIG,
                             on_select=_on_pick, selection_mode="points")
     with st.container(key="an_row2"):
         left, right = st.columns(2, gap="small")
-        with left, panel("an_costs", "Where the freight revenue goes", "share of revenue · highest margin at the bottom"):
+        with left, panel("an_costs", "Where the freight revenue goes"):
             st.plotly_chart(charts.cost_share(rows, dark), width="stretch", theme=None, key="an_cost_share", config=CONFIG)
-        with right, panel("an_time", "Voyage time by stage", "open position to discharge complete"):
+        with right, panel("an_time", "Voyage time by stage"):
             st.plotly_chart(charts.stages(rows, dark), width="stretch", theme=None, key="an_stages", config=CONFIG)
     with st.container(key="an_row3"):
         left, right = st.columns([1.3, 1], gap="small")
-        with left, panel("an_months", "Bunker-month sensitivity", f"{metric_label} at fixed pairing lifts · open markers fail a check"):
+        with left, panel("an_months", "Bunker-month sensitivity", tip_extra=f"Shows {metric_label.lower()} at fixed pairing lifts."):
             series = data.month_series(rows, objective)
             st.plotly_chart(charts.months(series, shown_cargoes, shown_vessels, focus, dark, objective), width="stretch", theme=None,
                             key="an_month_lines", config=CONFIG)
         cargo = data.all_cargoes()[focus[1]]
-        with right, panel("an_lift", f"Lift sensitivity · {focus[1]}", "contract range · dotted where a check fails"):
+        with right, panel("an_lift", f"Lift sensitivity for {focus[1]}"):
             curves = {r["vessel_id"]: data.lift_curve(r["vessel_id"], focus[1], period,
                                                      selected_lift=r["selected_lift_tonnes"], objective=objective)
                       for r in rows if r["cargo_id"] == focus[1]}
             st.plotly_chart(charts.lift_sensitivity(curves, cargo, (*focus, focus_row["selected_lift_tonnes"]), dark, objective),
                             width="stretch", theme=None, key="an_lift_lines", config=CONFIG)
-    with panel("an_focus", f"Focus · {focus[0]} → {focus[1]}", "revenue to contribution · click another bubble to change"):
+    with panel("an_focus", f"Focus: {focus[0]} → {focus[1]}", "click another bubble to change"):
         detail(focus_row, dark)
-    with panel("an_data", "All pairings", f"{len(rows)} rows · sortable · same data as the charts"):
+    with panel("an_data", "All pairings", f"{len(rows)} rows, sortable, same data as the charts"):
         table(rows, period)

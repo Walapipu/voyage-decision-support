@@ -4,8 +4,8 @@ Each step points at an element by CSS selector and is skipped when that
 element is not on screen (for example the Voyages search card once a cargo is open). Whether a
 page's tour has been seen is kept in the browser's localStorage against an ID made when the server
 starts, so a browser refresh keeps tours dismissed but restarting the app shows them all again.
-"Replay page tour" in the profile menu shows the current page's tour on demand. Copy stays under 140 characters
-and says what the user gains, not which button to press.
+"Replay page tour" clears all saved tour visits and opens the current page's tour if it has one.
+Copy stays under 140 characters and says what the user gains, not which button to press.
 """
 import json
 import uuid
@@ -88,7 +88,8 @@ TOURS = {
 
 _ENGINE = """
 (() => {
-  if (window.kfTour) return;
+  if (window.kfTour?.replay) return;
+  window.kfTour?.close();
   const KEY = page => 'kingfish.tour.' + page;
   const seen = (page, boot) => { try { return localStorage.getItem(KEY(page)) === boot; } catch (e) { return false; } };
   const remember = (page, boot) => { try { localStorage.setItem(KEY(page), boot); } catch (e) {} };
@@ -160,7 +161,7 @@ _ENGINE = """
   };
   const next = () => state && show(state.index + 1);
 
-  const start = (page, steps, boot, force) => {
+  const start = (page, steps, boot, force = false) => {
     if (state && state.page === page && !force) return;
     close();
     if (!steps.length || (!force && seen(page, boot))) return;
@@ -196,7 +197,11 @@ _ENGINE = """
     };
     ready();
   };
-  window.kfTour = {start, close};
+  const replay = (page, steps, boot, pages) => {
+    try { pages.forEach(resetPage => localStorage.removeItem(KEY(resetPage))); } catch (e) {}
+    start(page, steps, boot, true);
+  };
+  window.kfTour = {start, close, replay};
 })();
 """
 
@@ -208,8 +213,11 @@ def _server_boot():
 
 
 def tour(page, replay=False):
-    """Start this page's tour on its first visit, or again when replay is set."""
+    """Start this page's tour on first visit. Replay first resets all page tours."""
     steps = [{"selector": s, "title": t, "body": b} for s, t, b in TOURS.get(page, [])]
-    st.html("<script>" + _ENGINE + f"window.kfTour.start({json.dumps(page)}, {json.dumps(steps)}, "
-            + f"{json.dumps(_server_boot())}, {json.dumps(bool(replay))});"
-            + "</script>", unsafe_allow_javascript=True)
+    args = [page, steps, _server_boot()]
+    if replay:
+        args.append(list(TOURS))
+    method = "replay" if replay else "start"
+    st.html(f"<script>{_ENGINE}window.kfTour.{method}({', '.join(map(json.dumps, args))});</script>",
+            unsafe_allow_javascript=True)

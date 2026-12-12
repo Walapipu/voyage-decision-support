@@ -1,0 +1,284 @@
+.st-key-plan_scroll .plan-edit-row {
+  /* Fixed status width so TCE and contribution line up on every row; hours labels are longer. */
+  grid-template-columns: 52px 44px minmax(65px, 1fr) 80px 88px 100px var(--plan-status-w, 96px) 27px;
+  gap: var(--s1);
+}
+.st-key-plan_scroll [class*="st-key-plan_row_"] { isolation: isolate; }
+.plan-edit-control { color: var(--muted); font-size: 11px; line-height: 1.3; }
+.plan-row-actions {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  inline-size: 27px;
+  block-size: 30px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 19px/1 sans-serif;
+  cursor: pointer;
+}
+.st-key-plan_scroll .plan-row-actions:disabled { visibility: hidden; }
+.plan-row-actions:hover { background: var(--raised); color: var(--text); }
+.plan-row-actions:focus-visible, .plan-editor-ui button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.plan-editor-ui button {
+  appearance: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.plan-action-menu, .plan-impose-menu, .plan-edit-dialog {
+  box-sizing: border-box;
+  border: 1px solid var(--linestrong);
+  border-radius: var(--r-md, 8px);
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .23);
+}
+.plan-action-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  inline-size: min(180px, calc(100dvw - 16px));
+  padding: var(--s1);
+  overflow: visible;
+}
+.plan-impose { position: relative; }
+.plan-impose-menu {
+  position: absolute;
+  inset-inline-start: 100%;
+  inset-block-start: 0;
+  inline-size: min(196px, calc(100dvw - 16px));
+  max-block-size: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: var(--s1);
+}
+.plan-impose-menu.plan-impose-left { inset-inline-start: auto; inset-inline-end: 100%; }
+.plan-action-menu button {
+  display: flex;
+  gap: var(--s1);
+  justify-content: space-between;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 32px;
+  padding: var(--s1) var(--s1);
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.plan-action-menu button[hidden] { display: none; }
+.plan-action-menu button:hover, .plan-action-menu button[aria-expanded="true"] { background: var(--raised); }
+.plan-action-menu button[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.plan-action-menu button[aria-disabled="true"]:hover { background: transparent; }
+.plan-action-menu button[aria-current="true"]::after { content: "✓"; color: var(--blue); }
+.plan-action-menu strong {
+  display: block;
+  margin-block-start: var(--s1);
+  padding: var(--s1) var(--s1) 2px;
+  border-block-start: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+.plan-extra-actions:not(:empty) { margin-block-start: 3px; padding-block-start: 3px; border-block-start: 1px solid var(--line); }
+.plan-edit-dialog {
+  inline-size: min(590px, calc(100dvw - 24px));
+  max-block-size: calc(100dvh - 24px);
+  padding: var(--s2);
+  overflow: auto;
+}
+.plan-edit-dialog::backdrop { background: rgb(6 15 26 / .55); }
+.plan-edit-dialog header, .plan-edit-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1);
+}
+.plan-edit-dialog h2 {
+  margin: 0;
+  padding: 0;
+  font-size: 19px;
+  line-height: 1.25;
+  color: var(--text);
+}
+.plan-edit-dialog p { margin: var(--s1) 0 var(--s2); color: var(--text2); font-size: 13px; line-height: 1.4; }
+.plan-edit-dialog [data-close] {
+  flex: 0 0 auto;
+  inline-size: 30px;
+  block-size: 30px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 23px;
+  line-height: 1;
+}
+.plan-edit-dialog [data-close]:hover { background: var(--raised); }
+.plan-diagram-head, .plan-diagram {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: clamp(34px, 12vw, 90px);
+}
+.plan-diagram-head {
+  padding: var(--s1) var(--s1);
+  border-block-end: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.plan-diagram-scroll {
+  max-block-size: min(49dvh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block-end: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+.plan-diagram { position: relative; padding: var(--s1); }
+.plan-diagram canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
+.plan-diagram-vessels, .plan-diagram-cargoes {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s1);
+  min-inline-size: 0;
+}
+.plan-diagram button {
+  min-block-size: 42px;
+  padding: var(--s1) var(--s1);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.2;
+}
+.plan-diagram button:hover { border-color: var(--linestrong); background: var(--raised); }
+.plan-diagram-vessels button { cursor: grab; }
+.plan-diagram-vessels button.plan-feasible { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.plan-diagram button[aria-pressed="true"], .plan-diagram button.plan-drop-target {
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.plan-diagram button.plan-blocked-cargo { border-style: dashed; color: var(--muted); }
+.plan-diagram button small {
+  display: block;
+  margin-block-start: 2px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-family: sans-serif;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.plan-edit-dialog footer { padding-block-start: var(--s1); }
+.plan-edit-dialog .plan-edit-preview { margin: 0 0 var(--s1); overflow-wrap: anywhere; }
+.plan-edit-footer-actions { flex-wrap: wrap; }
+.plan-edit-footer-actions button {
+  padding: var(--s1) var(--s1);
+  border: 1px solid var(--linestrong);
+  border-radius: 6px;
+  background: var(--field);
+  font-size: 13px;
+}
+.plan-edit-footer-actions button:hover { background: var(--raised); }
+.plan-note-dialog { inline-size: min(440px, calc(100dvw - 24px)); }
+.plan-note-dialog label {
+  display: block;
+  margin-block-end: var(--s1);
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.plan-note-dialog textarea {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 96px;
+  padding: var(--s1);
+  border: 1px solid var(--linestrong);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  resize: vertical;
+}
+.plan-note-dialog textarea::placeholder { color: var(--muted); }
+.plan-note-dialog textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: -1px; }
+.plan-note-dialog footer { display: flex; align-items: center; justify-content: space-between; gap: var(--s1); flex-wrap: wrap; padding-block-start: var(--s2); }
+.plan-note-dialog footer p { margin: 0; color: var(--muted); font-size: 12px; }
+.plan-edit-footer-actions [data-note-save],
+.plan-edit-footer-actions [data-apply]:enabled {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--onblue);
+}
+.plan-edit-footer-actions [data-apply]:disabled { opacity: .55; cursor: default; }
+/* Switch orb chip: the swap icon and replacement vessel apply the switch */
+.plan-switch-chip:has(.plan-switch-apply) { padding: 0; }
+.plan-switch-apply {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: 0;
+  padding: 2px var(--s1);
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease);
+}
+.plan-switch-apply:hover { background: var(--greenwash); }
+.plan-switch-apply:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.plan-switch-apply:disabled { cursor: progress; opacity: .7; }
+/* Alternative plan marker and restore button in the plan card header */
+.st-key-plan_status { flex-wrap: nowrap !important; min-width: 0; }
+.st-key-plan_status [data-testid="stElementContainer"]:has(.plan-note) { flex: 0 1 auto !important; min-width: 0 !important; }
+.st-key-plan_status [data-testid="stElementContainer"]:has(.st-key-plan_restore),
+.st-key-plan_status .st-key-plan_restore { flex: 0 0 auto !important; width: auto !important; }
+.st-key-plan_status .plan-note small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-key-plan_status .plan-note small:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.st-key-plan_restore button {
+  min-height: 28px !important;
+  padding: 0 var(--s1) !important;
+  color: var(--text2) !important;
+}
+.st-key-plan_restore button p { font-size: 12px; }
+.st-key-plan_restore button:hover { color: var(--text) !important; }
+.st-key-plan_restore button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 410px) {
+  .plan-impose-menu, .plan-impose-menu.plan-impose-left {
+    position: static;
+    inline-size: auto;
+    max-block-size: 45dvh;
+    margin: 2px 0;
+    box-shadow: none;
+  }
+}
+.st-key-plan_scroll:has(.slack-hours) { --plan-status-w: 128px; }
+.st-key-plan_scroll .plan-row .status .tag { white-space: nowrap; }
+
+/* A figure that differs from the recommendation: arrow beside it, recommended figure in its tooltip.
+   Every figure keeps a slot for the arrow, so changed and unchanged rows stay aligned.
+   z-index lifts a changed figure above the row's focus button so hover and focus reach it. */
+.st-key-plan_scroll .plan-edit-row > .num { padding-right: 12px; }
+.plan-row .plan-val { position: relative; z-index: 1; cursor: default; white-space: nowrap; }
+.plan-row .plan-val:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 2px; }
+.plan-arrow { position: absolute; right: 0; top: 50%; translate: 0 -50%; font-style: normal; font-size: 10px; line-height: 1; }
+.plan-arrow.good { color: var(--green); }
+.plan-arrow.bad { color: var(--red); }

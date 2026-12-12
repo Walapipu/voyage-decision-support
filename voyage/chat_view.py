@@ -4,7 +4,10 @@ from html import escape
 
 import streamlit as st
 
+from voyage.jump_nav import jump_anchor, jump_rail
 from voyage.month_picker import unavailable_message
+from voyage.plan import controls_summary
+from voyage.plan_session import active_controls
 from voyage.ui import render_evidence
 
 
@@ -96,7 +99,7 @@ def selection_label():
     parts = [state.get("selected_vessel"), state.get("selected_cargo"),
              f"{lift:,.0f} t" if lift else None, state.get("price_period")]
     chosen = [p for p in parts if p]
-    return "Voyage inputs" + (" · " + " · ".join(chosen) if chosen else "")
+    return "Voyage inputs" + (": " + ", ".join(chosen) if chosen else "")
 
 
 def ask(text):
@@ -110,10 +113,44 @@ def ask(text):
     st.session_state.force_comparison = False
 
 
+def plan_edit_reply(edits):
+    from voyage.plan_session import apply_plan_actions
+    try:
+        result = apply_plan_actions(edits)
+    except ValueError as exc:
+        return f"Plan unchanged. {exc}"
+    return (f'{result["message"]} Overview covers {result["covered"]} of {result["commitments"]} '
+            f'committed cargoes. Portfolio contribution after hire is \\${result["contribution"]:,.0f}.')
+
+
+def replacement_reply(cargo_id, min_slack_days):
+    """Vessels that can take a cargo over in the current plan, answered by the engine directly."""
+    from voyage.tools import plan_replacements
+    result = plan_replacements(cargo_id, min_slack_days)
+    held = f" from {result['current_vessel']}" if result["current_vessel"] else ""
+    buffer = f" with at least {min_slack_days:g} days of laycan slack" if min_slack_days is not None else ""
+    if not result["replacements"]:
+        reply = (f"No vessel can take {cargo_id}{held}{buffer} without leaving a covered committed cargo "
+                 "uncovered. The plan is unchanged.")
+    else:
+        reply = (f"Vessels that can take {cargo_id}{held}{buffer}, best for the plan first. Each option "
+                 "re-plans the rest of the fleet, so a busy vessel is listed only when its cargo stays covered.")
+    return {"reply": reply, "evidence": [{"tool": "plan_replacements", "result": result}]}
+
+
 def shortcut(text):
     """Run a /shortcut on the engine and record it in the conversation. False when text is a normal question."""
     from voyage.commands import run_command
-    result = run_command(text, st.session_state)
+    from voyage.market import all_cargoes
+    from voyage.plan_requests import parse_plan_request, parse_replacement_request
+    edit = parse_plan_request(text)
+    replacement = None if edit else parse_replacement_request(text)
+    if edit:
+        result = {"reply": plan_edit_reply([edit])}
+    elif replacement and replacement[0] in all_cargoes():
+        result = replacement_reply(*replacement)
+    else:
+        result = run_command(text, st.session_state)
     if result is None:
         return False
     st.session_state.messages.extend([{"role": "user", "content": text},
@@ -127,6 +164,14 @@ def shortcut(text):
     return True
 
 
+def _question_label(text, number):
+    """Make a short, single-line navigation label for a user question."""
+    snippet = " ".join(text.split())
+    if len(snippet) > 72:
+        snippet = snippet[:71].rstrip() + "…"
+    return f"{number}. {snippet}" if snippet else f"Question {number}"
+
+
 def render_chat(controls=None, suggestions=(), compact=False, missing_month=False):
     from voyage.chat import chat_reply
 
@@ -134,14 +179,25 @@ def render_chat(controls=None, suggestions=(), compact=False, missing_month=Fals
         if key not in st.session_state:
             st.session_state[key] = value
     generation = st.session_state.get('chat_generation', 0)
+    messages = st.session_state.messages
+    pending = st.session_state.pending
+    rail_key = f"shippy-{'drawer' if compact else 'full'}-{generation}"
+    questions = [(index, message["content"]) for index, message in enumerate(messages)
+                 if message["role"] == "user"]
+    if pending:
+        questions.append((len(messages), pending))
+    entries = {index: (f"{rail_key}-{index}", _question_label(text, number))
+               for number, (index, text) in enumerate(questions, start=1)} if len(questions) >= 4 else {}
     # Remount the scrolling panel as well as the composer on New chat.
     # Streamlit's stick-to-bottom autoscroll fights the first upward scroll (a rubber-band), so it is
     # off; the page script scrolls to the newest message only when a message is added.
     with st.container(height=400, border=False, key=f"chat_scroll_{generation}", autoscroll=False):
-        if not st.session_state.messages and not st.session_state.pending:
+        if not messages and not pending:
             name = escape(st.session_state.get('profile_name', 'Yi Heng'))
             st.html(f'<div class="chat-welcome"><h2>Hello, {name}.</h2><p>Ask about a voyage, cargo or fuel plan</p></div>')
-        for message_index, message in enumerate(st.session_state.messages):
+        for message_index, message in enumerate(messages):
+            if message_index in entries:
+                jump_anchor(entries[message_index][0])
             with st.chat_message(message["role"]):
                 st.markdown(message["content"])
                 if message.get("notice"):
@@ -150,9 +206,11 @@ def render_chat(controls=None, suggestions=(), compact=False, missing_month=Fals
                     st.warning("The answer reached its response limit and may be incomplete.")
                 render_evidence(message.get("evidence", []), key_prefix=f"reply_{message_index}", compact=compact)
         retry = False
-        if st.session_state.pending:
+        if pending:
+            if len(messages) in entries:
+                jump_anchor(entries[len(messages)][0])
             with st.chat_message("user"):
-                st.markdown(st.session_state.pending)
+                st.markdown(pending)
             if st.session_state.chat_error:
                 st.error(st.session_state.chat_error)
                 retry = st.button("Retry question")
@@ -161,6 +219,8 @@ def render_chat(controls=None, suggestions=(), compact=False, missing_month=Fals
                     st.session_state.chat_error = None
                     st.rerun()
             progress = st.empty()
+    if entries:
+        jump_rail(list(entries.values()), label="Jump to a question", key=rail_key)
     with st.container(key="composer"):
         if missing_month:
             unavailable_message()
@@ -183,11 +243,17 @@ def render_chat(controls=None, suggestions=(), compact=False, missing_month=Fals
         # Explicit UI selection, not fabricated tool evidence. The model still runs tools.
         selection = {key: st.session_state.get(key) for key in
                      ('selected_vessel', 'selected_cargo', 'selected_lift', 'price_period')}
-        context = {"role": "system", "content": f'Current UI selections: {selection}. None means unselected; no complete voyage is selected unless vessel, cargo and lift are all present. Do not invent missing selections. Answer conceptual voyage and freight questions normally; redirect unrelated questions to KingFish support. Ask for missing inputs unless the user wants to optimise lift within the cargo tolerance. An unset price month uses the laycan opening month. Run tools for numeric answers; UI selections are not calculation results.' + (f' Recommended plan from the voyage engine: {st.session_state.plan_context}' if st.session_state.get('plan_context') else '')}
+        summary = st.session_state.get("plan_context")
+        plan_context = (f"Active session fleet plan from the voyage engine: {summary}" if summary else
+                        f"Active fleet controls: {controls_summary(active_controls())}.")
+        context = {"role": "system", "content": f'Current UI selections: {selection}. None means unselected; no complete voyage is selected unless vessel, cargo and lift are all present. Do not invent missing selections. Answer conceptual voyage and freight questions normally; redirect unrelated questions to KingFish support. Ask for missing inputs unless the user wants to optimise lift within the cargo tolerance. An unset price month uses the laycan opening month. Run tools for numeric answers; UI selections are not calculation results. {plan_context}'}
         try:
             with progress, st.spinner("Shipping…"):
                 answer = chat_reply(history + [context, question], force_comparison=st.session_state.get("force_comparison", False))
             if generation == st.session_state.get('chat_generation', 0):
+                edits = answer.pop("plan_edits", [])
+                if edits:
+                    answer["content"] = plan_edit_reply(edits)
                 st.session_state.messages.extend([question, {"role": "assistant", **answer}])
                 selection = selection_from_evidence(answer.get("evidence", []))
                 if selection:

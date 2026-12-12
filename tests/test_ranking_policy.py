@@ -70,6 +70,11 @@ class RankingPolicyTests(unittest.TestCase):
 
     def test_max_loadable_lift_rounds_down_to_100_t(self):
         self.assertEqual(max_loadable_lift(lambda x: x <= 170_655, 160_000, 180_000), 170_600)
+        # Limits where stopping the bisection within 100 t and rounding down again lost a step:
+        self.assertEqual(max_loadable_lift(lambda x: x <= 170_657, 167_400, 204_600), 170_600)
+        for limit in range(170_001, 170_100, 7):
+            self.assertEqual(max_loadable_lift(lambda x, l=limit: x <= l, 167_400, 204_600), 170_000)
+        self.assertEqual(max_loadable_lift(lambda x: x <= 167_450, 167_400, 204_600), 167_400)  # below the first step
         self.assertEqual(max_loadable_lift(lambda x: True, 160_000, 180_000), 180_000)
         self.assertIsNone(max_loadable_lift(lambda x: False, 160_000, 180_000))
 

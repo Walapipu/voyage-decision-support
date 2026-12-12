@@ -7,3 +7,5 @@ __pycache__/
 .streamlit/secrets.toml
 *.log
 
+data/rate_overrides.json
+data/rate_overrides.tmp

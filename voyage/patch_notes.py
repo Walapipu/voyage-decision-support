@@ -16,6 +16,414 @@ import streamlit as st
 
 # (version, pushed at, title, intro, sections). sections: [(SECTION, [(subsection or None, [items])])]
 PATCHES = [
+    ("1.77", "2026-12-08 17:00", "Per-voyage bunker cost and changes against the recommendation", "", [
+        ("OVERVIEW", [("The plan", [
+            "A Bunker column shows each voyage's fuel cost",
+            ("After a Replace, a changed row's TCE, bunker and contribution carry an arrow: green when better than the recommended plan, red when worse", [
+                "Hover or focus a figure to see the recommended vessel and cargo, its figure, and the change in dollars and percent",
+                "Bunker cost is better when lower, so a rise shows a red up arrow",
+            ]),
+        ]), ("Ask Shippy", [
+            "The message box grows with what you type, up to five lines, before it scrolls",
+        ])]),
+        ("ANALYTICS", [("Bug fixes", [
+            "Where the freight revenue goes and Voyage time by stage could show plain grey bars, as if contribution were 100%, after moving between pages; the coloured segments now always show",
+            "Chart animations play again on every visit to Analytics and whenever the data changes, such as after a Replace, instead of stopping after a while; a theme switch does not replay them. A chart starts from its first frame instead of showing the finished chart and then replaying",
+            "A chart further down the page plays as soon as part of it scrolls into view, instead of only once you had scrolled well past its top",
+        ])]),
+        ("VOYAGES", [("Map", [
+            "Left and Right step to the next port west or east even right after you click the map or one of its port arrows; before, they turned the globe or did nothing",
+        ]), ("Bug fixes", [
+            "Hovering the ticker board stops it exactly where it is, instead of jumping back a little; it carries on from the same spot when you move away",
+        ])]),
+    ]),
+    ("1.76", "2026-12-08 07:00", "One-line KPI titles and a new fleet on the globe each visit", "", [
+        ("OVERVIEW", [("KPI cards", [
+            "Every KPI title stays on one line, including Portfolio contribution after hire; cards with room to spare, such as Avg TCE, narrow to make space",
+        ])]),
+        ("VOYAGES", [("Globe", [
+            "The illustrated vessels are placed afresh on every page load: where they sail, which way they head and how many there are. They stay put while you zoom or the page reruns, and never start on or cross land",
+        ])]),
+    ]),
+    ("1.75", "2026-12-08 05:00", "Replace re-plans around a busy vessel, Shippy drawer fixes and the globe's focus port", "", [
+        ("VOYAGES", [("Globe", [
+            "The port the globe settles on after a drag becomes the orange, selected port with its card, as the arrow buttons do; the arrows then step on from it",
+            "The selected port's beacon is half as large again, so the port in focus reads at a glance",
+        ])]),
+        ("OVERVIEW", [("Replace", [
+            ("A vessel that is busy on another cargo can now take this one when the straight swap fails", [
+                "The rest of the plan is re-planned around the move, for example MF-01 takes MC-05, MF-03 takes CC-01 and MF-04 takes MC-02",
+                "The preview lists every move and the contribution change; a move that would leave a covered committed cargo uncovered stays grey",
+            ]),
+        ]), ("Ask Shippy", [
+            "Asking a question no longer closes and reopens the drawer for a frame",
+            "Picking a / shortcut with the mouse keeps the drawer open",
+            ("Asking Shippy to replace a cargo's vessel lists the vessels that can take it in the current plan", [
+                "Each option re-plans the rest of the fleet, so a busy vessel appears only when its own cargo stays covered",
+                "A laycan buffer such as 'more than 3 days' filters the options by slack",
+                "Use buttons apply an option to the plan directly; naming the vessel, such as 'put MF-01 on MC-05', applies it at once",
+            ]),
+        ])]),
+    ]),
+    ("1.74", "2026-12-07 07:00", "Pricing card, Replace colours and KPI changes beside the value", "", [
+        ("OVERVIEW", [("Bug fixes", [
+            "Pricing sits right next to Export again; the gap left by the old reset icon is gone",
+            "Reset to laycan month is in the pricing card, beside the month, without opening the dropdown; it is greyed out on laycan month",
+            ("Each KPI change sits right beside its value instead of at the top right", [
+                "A card with a change moves its small note, such as VLSFO and MGO, into its tooltip",
+                "When the card is too narrow for both, bunker cost shows a short form such as $7.96M, with the full figure in the tooltip",
+            ]),
+        ]), ("Replace", [
+            "The vessel chosen for the cargo is outlined blue, vessels that can take it green, and those that cannot stay grey",
+        ])]),
+    ]),
+    ("1.73", "2026-12-07 05:00", "Plan changes on the KPI cards and a vessel-first Replace", "", [
+        ("OVERVIEW", [("KPI cards", [
+            "With no vessel replaced, the five KPI cards are the same width",
+            ("After a replacement, each KPI that changed shows its difference from the recommended plan at the right of its title, in the title's size", [
+                "Green when the plan improves (more contribution, TCE, coverage or slack, less bunker cost), red when it is worse",
+                "The card's tooltip gives the recommended plan's figure",
+                "The portfolio card widens to make room for its difference",
+            ]),
+        ]), ("Replace", [
+            "Replace now picks the vessel for a cargo: cargo on the left, vessels on the right",
+            "The row you right-clicked heads the vessel list, followed by the vessels that can take the cargo and then those that cannot, each with its reason on hover",
+            "Drag a vessel onto a cargo, or select a cargo and then a vessel",
+        ]), ("Pricing", [
+            "Months without bunker prices in the data are greyed out, and the year arrows stop at the first and last years with data, so newly ingested months become pickable on their own",
+            "The month dropdown no longer shifts as it opens: it no longer swaps in a calendar loaded from a CDN",
+            "Reset to laycan month is inside the dropdown, so it is clearly a month reset; the separate reset icon is gone from the Overview (other pages keep theirs, which resets the whole selection)",
+        ])]),
+    ]),
+    ("1.72", "2026-12-07 03:00", "Overview export and alignment fixes", "", [
+        ("OVERVIEW", [(None, [
+            ("New Export menu beside Pricing records the plan on screen", [
+                "Plan report (HTML): plan status, pricing month, the five KPIs, every voyage, idle vessels and unassigned cargoes, desk edits (charter policy, rules, pins and swaps) with each change from the recommendation and its contribution effect, trader notes, market inputs and the method",
+                "Voyages (CSV): one row per voyage with the plan status and pricing on every line; opens cleanly in Excel",
+                "Both follow the current month and any edits, and Avg TCE follows the Settings basis",
+            ]),
+        ]), ("Bug fixes", [
+            "TCE /day and Contribution stay aligned on every plan row when laycan slack reads in hours: the status column has one fixed width, wider in hours",
+        ])]),
+        ("GLOBAL", [("Bug fixes", [
+            "The expand sidebar button on the collapsed rail is the same 40 × 36 card as the rail icons and centred with them",
+        ])]),
+    ]),
+    ("1.71", "2026-12-06 22:00", "Avg TCE basis and formula tooltips", "", [
+        ("OVERVIEW", [(None, [
+            ("Hovering Avg TCE shows how it is calculated", [
+                "Simple mean (default): Σ voyage TCE ÷ number of voyages, each voyage counting equally",
+                "With a curve month selected, it also gives the 5TC premium: (Avg TCE − 5TC) ÷ 5TC",
+            ]),
+            "Formula tooltips use symbols: Portfolio contribution after hire and the runner-up gap breakdown now read as + − × ÷ Σ instead of words",
+        ])]),
+        ("SETTINGS", [(None, [
+            ("New Overview Avg TCE option: Simple mean or Days-weighted", [
+                "Days-weighted is the fleet figure Σ cashflow before hire ÷ Σ voyage days, so longer voyages count for more",
+                "Cargill defines TCE per voyage and sets no fleet average, so the simple mean stays the default",
+            ]),
+            "Fixed: the Avg TCE toggle was unthemed in dark mode. Every toggle in Settings now shares the themed style, and the option has the themed ? help icon",
+        ])]),
+    ]),
+    ("1.70", "2026-12-06 12:00", "Analytics keeps each cargo at its own lift", "", [
+        ("ANALYTICS", [("Bug fixes", [
+            ("A lift typed for the top-bar cargo now applies to that cargo only", [
+                "Before, choosing a cargo in the top bar priced every cargo in the Cargoes filter at that cargo's lift, so other cargoes could fail the quantity check or show different figures",
+                "Every other cargo keeps its best feasible lift, so its figures are the same with or without a top-bar cargo",
+                "The heat map's lift basis note names the cargo the selected lift belongs to",
+            ]),
+        ])]),
+    ]),
+    ("1.69", "2026-12-05 21:00", "Scenario conditions in the plan card", "", [
+        ("OVERVIEW", [("Scenarios", [
+            ("A fourth plan card view, Scenarios, sits after Unassigned", [
+                "Add a condition for one vessel, managed or market, or for the whole fleet: a fuel price change, a port cost change and extra days before arrival at the load port, waiting at the load port, slower loading or waiting at discharge",
+                "Each condition has Edit and Remove buttons; a vessel's condition can also be applied to the whole fleet",
+                "A vessel's own condition replaces the whole-fleet values only for the fields it sets",
+                "A delay before arrival is sailed as extra ballast at the vessel's economical ballast speed, so laycan is checked again",
+            ]),
+            "The fleet is re-planned under the conditions with the active rules and pins, lifts searched again, and compared with the current plan: contribution after hire, commitments covered, assignments that change and each affected vessel's voyage with any failed check",
+            "Cargill's Round 2 stress tests follow as a table: fuel -20% to +20%, 1 to 5 days waiting at the load port or at discharge, and fuel +10% with one day at the load port, each saying when the delay occurs",
+            "Shippy's context includes the active conditions and the re-planned result",
+        ])]),
+    ]),
+    ("1.68", "2026-12-05 19:00", "Market vessels in Analytics", "", [
+        ("ANALYTICS", [("UI/UX", [
+            "The Vessels filter lists the market vessels (MV) after the managed fleet; only the four managed vessels are selected at first",
+            "Cargoes move to their own row, ahead of Feasible only",
+            "Rank the selected cargo is a plain disclosure line instead of a card",
+        ])]),
+    ]),
+    ("1.67", "2026-12-05 18:30", "Shippy suggestions follow the plan", "", [
+        ("OVERVIEW", [("Ask Shippy", [
+            ("Suggestions react to the plan", [
+                "After the selected voyage, the questions lead with what needs attention: an uncovered committed cargo, an edited plan, the nearest switch alert, the tightest laycan or an unassigned market cargo",
+                "They update when new data, pins, rules or an applied switch change the plan",
+            ]),
+            "Shippy's context now includes the switch alerts, how an edited plan compares with the recommendation, and the market cargoes left unassigned, so it can answer those questions",
+        ])]),
+    ]),
+    ("1.66", "2026-12-05 16:00", "Ballast arcs and a sharper switch search", "", [
+        ("VOYAGES", [("Route map", [
+            "Ballast legs are drawn as arcs again: the data pack's ballast distances are great-circle estimates, so the line now matches the distance the calculation uses. Laden legs keep their sea lanes",
+        ])]),
+        ("OVERVIEW", [("Bug fixes", [
+            "The switch search re-checks each ship's largest legal lift at every stress level, so a ship that needs a slightly smaller lift after a discharge delay no longer counts as dropping out (CC-01: MF-03 now holds through 30 days instead of switching at 4.54)",
+            "The fleet plan's switch point is reported to within 0.01 points (+23.11% fuel on the 9-voyage plan)",
+        ])]),
+        ("DOCUMENTS", [("Assumptions", [
+            "Market hire is described as the common March 5TC of USD 18,900/day with no fuel-efficiency adjustment (Clarifications Round 2, answer 9)",
+        ])]),
+    ]),
+    ("1.65", "2026-12-05 05:30", "Sea-lane routes and a steadier globe", "", [
+        ("VOYAGES", [("Route map", [
+            ("Sea lanes", ["Ballast and laden legs follow precomputed shipping lanes round land instead of straight arcs, on the globe and the Overview map",
+                           "Lanes come from the Eurostat MARNET network; the passage chosen for each leg is the one closest to the distance used in the calculation, and loaded Capesizes never use Panama",
+                           "Calculation distances are unchanged"]),
+            "Selecting a port, opening a cargo, stepping between ports and recentring all frame the port the same way, pulled back just enough to show the start of its legs",
+        ]), ("Bug fixes", [
+            "Country and port labels no longer jump between sizes during camera flights or wheel zoom; they ease and fade instead",
+            "Wheel zoom after selecting a port no longer makes the globe bob",
+            "The loading skeleton no longer shows three long bars",
+            "Illustrative vessels no longer flicker or overlap, and the Illustrative routes label is removed",
+            "Failing figures in the check tooltip are underlined as well as bold",
+        ])]),
+        ("OVERVIEW", [("Fleet plan", [
+            "Portfolio contribution after hire has a tooltip explaining what is deducted",
+        ])]),
+        ("GLOBAL", [("Bug fixes", [
+            "Holding Tab and pressing Shift goes to the previous tab, wrapping from Overview to Settings",
+        ])]),
+    ]),
+    ("1.64", "2026-12-05 03:30", "Dataset tab, keyboard shortcuts and one-click switches", "", [
+        ("GLOBAL", [("Navigation", [
+            "Fleet, Freight and Ports are combined into one Dataset tab with a button for each view",
+            "The sidebar is grouped with dividers: Overview, AI Assistant, Voyages and Analytics; then Dataset and Reports; then Documents and Settings",
+            ("Keyboard shortcuts", ["Hold Shift and press Tab for the next tab; hold Tab and press Shift for the previous tab, which wraps from Overview to Settings",
+                                    "Help in the profile menu lists every shortcut with keycaps"]),
+        ]), ("UI/UX", [
+            "The profile menu is 25% narrower",
+            "The laycan month picker drops the box around its arrows, lines them up with Jan and Apr, and uses larger year and month text",
+            "Dot separators are replaced with plain wording across every tab, and faded notes beside ? icons are folded into their tooltips",
+        ]), ("Bug fixes", [
+            "The laycan month picker now loads its calendar view instead of falling back to the plain list",
+        ])]),
+        ("OVERVIEW", [("Fleet plan", [
+            "Clicking the swap in a switch alert applies it and re-plans the rest; the plan is then marked Alternative plan with a Restore recommended button",
+            "Clicking a vessel in the fleet timeline focuses it, as in the plan card",
+            "Up and Down move through the plan rows",
+            "The select-a-row hint above the plan is removed",
+        ]), ("Bug fixes", [
+            "Opening a row menu after a rerun no longer raises a page error",
+        ])]),
+        ("VOYAGES", [("UI/UX", [
+            "The globe shows a skeleton with a left-to-right ripple while loading, then the route columns rise from left to right",
+            "Left and Right step between ports, Space opens the shown port, and Down moves to the search box and then the ranking menu",
+            "KPI figures match the Overview size, with fuel and stage days in a panel beside them",
+            "The red check tooltip puts the failing figures in bold",
+            "How to use is shorter",
+        ])]),
+        ("ANALYTICS", [("UI/UX", [
+            "Feasible only turns blue when active",
+            "KPI figures match the Overview size, with their details in a panel beside them",
+            "Heat-map cells are clickable and focus the pairing, in step with the TCE bubbles",
+            "The filter labels sit on one line, and waterfall amounts sit inside their columns where they fit",
+        ])]),
+    ]),
+    ("1.63", "2026-12-05 00:10", "Switch alerts, trader reasons and rate overrides", "", [
+        ("OVERVIEW", [("Fleet plan", [
+            ("Switch alerts", ["A pulsing green dot marks a planned voyage whose vessel could change if fuel moves within ±20% or a delay of up to 5 days occurs",
+                               "Click the dot to see the swap icon and the vessel that would take over, with the gap and what changes the decision"]),
+            ("Trader reasons", ["Record reason… in the plan row menu saves why you chose differently from the recommendation",
+                                "It is greyed out until that vessel's assignment differs from the recommendation, and noted rows show Reason noted"]),
+        ]), ("Alternatives", [
+            "Individual and Whole plan views: Whole plan shows the runner-up plan, its gap in dollars and percent, and the gap split into freight, hire, fuel and port costs with ballast distance and days",
+            "Hovering any option explains why it passes or fails, with the figures behind each failed check",
+        ])]),
+        ("VOYAGES", [("UI/UX", [
+            "When ranking by TCE, a ? beside the lead explains that the near-tie gap is measured on contribution after hire",
+            "The three main cards and the first vessel card fit without scrolling on 14-inch and 16-inch laptops",
+        ])]),
+        ("SETTINGS", [("Market rates", [
+            "Market hire by vessel and freight by cargo can be overridden, pre-filled with the defaults, with Save and Reset to defaults",
+        ])]),
+        ("REPORTS", [("Exports", [
+            "Reports and CSV exports include the inputs in use, each marked Default or Override, and any trader reasons",
+        ])]),
+        ("GLOBAL", [("UI/UX", [
+            "Spacing uses one four-step scale that adapts to the screen: 6, 12, 18 and 24 px on 14-inch laptops, 8, 16, 24 and 32 px on 16-inch laptops, and 10, 20, 30 and 40 px on large monitors",
+        ])]),
+    ]),
+    ("1.62", "2026-12-04 22:11", "Cargill Round 2 engine", "", [
+        ("GLOBAL", [("Engine", [
+            "Market vessel hire is the common March 5TC rate, $18,900/day, so fuel efficiency is counted once, in each voyage's bunker cost",
+            "The largest legal lift is found in whole 100 t steps, so it no longer falls up to 199 t short",
+            "Fuel price, loading delay, discharge delay and delay before arrival can be applied to a single voyage or to the whole fleet plan",
+            "Rankings flag a near tie when the contribution gap is 1% or less, split the gap into freight, hire, fuel and port costs, and find the change that would switch the leader",
+        ]), ("Bug fixes", [
+            "Ranking by stressed contribution measures the near-tie gap on stressed contribution, so the flag and the percentage match the ranking",
+            "An unknown vessel or cargo is named in the error instead of a fixed list of IDs",
+        ])]),
+        ("OVERVIEW", [("Fleet plan", [
+            "Market vessels can still be chartered for either cargo type by default, or for committed cargoes only",
+            "Scenarios, the runner-up plan and switch points respect the charter policy, vessel rules and pinned assignments",
+        ])]),
+    ]),
+    ("1.61", "2026-12-04 01:43", "Drag the navigation rail and reset page selections", "", [
+        ("GLOBAL", [("Navigation and selectors", [
+            "Click a line in the Voyages or Shippy rail to jump, or hold and drag it to scroll. The separate menu button has been removed",
+            "The reset arrow beside Laycan month clears the shared voyage selections and restores the current page's filters. It preserves fleet plan edits and chat history",
+        ])]),
+        ("VOYAGES", [("Section navigation", [
+            "The rail opens wide enough for Specifications and feasibility to fit on one line. All three destinations have the same row height",
+        ])]),
+    ]),
+    ("1.60", "2026-12-04 01:07", "Refine voyage search, chart fills and tour replay", "", [
+        ("VOYAGES", [("Search and map", [
+            "Find a voyage uses a 36 px heading. The search controls sit midway between the globe and the bottom of the landing page",
+            "A blue gradient fades below the map and a faint white rim follows the horizon. The route card has rounded corners and the illustrative vessels caption has been removed",
+            "The right-hand rail links to Find a Voyage, Specifications and feasibility, and Voyage details",
+        ])]),
+        ("ANALYTICS", [("Charts", [
+            "Bunker-month and lift sensitivity shade the area below each vessel's line. The colors follow the lines through crossings",
+            "Freight revenue and voyage time start with stationary gray tracks. Each colored segment fills from left to right in sequence",
+        ])]),
+        ("GLOBAL", [("Profile", [
+            "Profile actions align their icons and text on the left. Replay page tour closes the menu, resets all page tours and starts the current tour when available",
+        ])]),
+    ]),
+    ("1.59", "2026-12-04 00:30", "Keep ships and country names anchored on the globe", "", [
+        ("VOYAGES", [("Globe", [
+            "Illustrative ships follow persistent offshore tracks when you pan and zoom. Zooming in gradually reveals finer tracks",
+            "Country names stay at fixed geographic centers. Island groups share a single label, and small countries including Singapore and Taiwan have compact regional labels",
+        ])]),
+    ]),
+    ("1.58", "2026-12-04 00:00", "Raised country lettering and fewer ships", "", [
+        ("VOYAGES", [("Globe", [
+            "Country names hover above the terrain in curved, extruded lettering that follows the globe as you rotate and zoom",
+            "The globe shows about one fifth as many illustrative vessels. Each ship still follows a clear offshore track",
+        ])]),
+    ]),
+    ("1.57", "2026-12-03 22:46", "Navigate voyage details and long Shippy conversations", "", [
+        ("VOYAGES", [("Voyage details", [
+            "The fuel plan, opening-fuel ledger and port draft checks follow the app theme. Sorting and data downloads remain available",
+            "Use the right-hand rail to reach the map, specifications, diagnostics, economics, timeline or methodology. Choosing a collapsed diagnostic opens it",
+            "Small orange rectangles move offshore on the globe. These illustrative vessels stay clear of mapped land and stop moving when reduced motion is enabled",
+        ])]),
+        ("ASK SHIPPY", [("Conversation navigation", [
+            "Long conversations have a right-hand rail for returning to earlier questions in the drawer and the full assistant view",
+        ])]),
+    ]),
+    ("1.56", "2026-12-03 22:22", "Keep the Voyages globe in perspective", "", [
+        ("VOYAGES", [("Globe", [
+            "The globe opens at the first loading port in the search list, currently Dampier, Australia. Country names are three times larger",
+            "The selected port is orange. Other route cylinders keep their legend colors, including pink for the laden destination",
+            "Route previews and fitted routes share an angled view through zoom, drag and recenter. Terrain detail stays consistent while dragging",
+        ])]),
+        ("ASK SHIPPY", [("Readability", [
+            "Tables in Shippy answers and operator guide excerpts use the chat theme for readable headers and cells in dark and light mode",
+        ])]),
+    ]),
+    ("1.55", "2026-12-03 21:38", "Ask Shippy about fleet rules and voyage results", "", [
+        ("ASK SHIPPY", [("Operator guide", [
+            "Shippy can explain the four vessel rules, the two All charters policies and what happens when a rule conflicts with an assignment pin",
+            "Shippy can look up how to release plan edits, preview alternatives, investigate unassigned cargo, interpret lift and laycan displays, and read the Voyages map",
+        ])]),
+    ]),
+    ("1.54", "2026-12-03 20:28", "Keep the voyage map focused on relevant ports", "", [
+        ("VOYAGES", [("Ballast and laden legs", [
+            "The crosshair returns to the selected port at the current zoom, even after panning to another route endpoint",
+            "Nearby selected and route ports attract the camera while panning or zooming. Other map pins stay available to inspect",
+            "Colored route cylinders fade to transparent at the tip like the gray pins, including ports with multiple route colors",
+        ])]),
+    ]),
+    ("1.53", "2026-12-03 19:52", "Match port arrows to map direction", "", [
+        ("VOYAGES", [("Port globe", [
+            "The left arrow visits the nearest unvisited port to the west and the right arrow visits the nearest unvisited port to the east. The opposite arrow takes you back one hop",
+        ])]),
+    ]),
+    ("1.52", "2026-12-03 19:38", "Explore neighboring ports and voyage routes", "", [
+        ("VOYAGES", [("Port globe", [
+            "Voyages opens at the Krishnapatnam coast. Scroll out for the wider globe",
+            "The arrows visit the nearest unvisited port by great-circle distance. Reversing direction retraces the previous hop",
+            "Country names float over the land in translucent white on the port and route maps",
+        ]), ("Voyage results", [
+            "Pan and zoom freely once cargo results are open. The port card shows route details and the cargo-opening action disappears",
+            "Endpoint cylinders and route lines use the legend colors. Ports serving several roles show color bands",
+        ])]),
+    ]),
+    ("1.51", "2026-12-03 19:09", "Sharper coasts and port-to-port navigation", "", [
+        ("VOYAGES", [("Globe", [
+            "Both zoom levels share the slate land and sea palette. A 4096-pixel Natural Earth coastline mask sharpens the wide view, and closer views show denser pentagonal columns",
+            "After a drag or zoom, the nearest port settles in the center even if all ports started offscreen. The centered cylinder turns orange, and every cylinder fades at the tip and has a larger clickable area",
+            "Escape and Back step through previous views, including from cargo results back to the port preview. Side navigation uses larger bare chevrons",
+            "Hover or focus the question mark for guidance beside the icon, or tap it on a touchscreen",
+        ])]),
+    ]),
+    ("1.50", "2026-12-03 18:39", "Preview ports on the orbital globe", "", [
+        ("VOYAGES", [("Globe", [
+            "The opening map shows a smooth slate globe below a starry navy sky. Zooming in raises five-sided land columns using the elevation map",
+            "Port dots and cylinders are twice their previous size. Teal cargo beacons glow. A stronger magnetic pull helps centre nearby ports",
+            "Click a port once to preview it. Click the same teal beacon again or choose View cargoes to open its cargo results. Gray ports stay in preview",
+            "Back, recenter and zoom sit at the lower left, with coordinates and zoom at the lower right. Help stays at the upper left",
+        ])]),
+    ]),
+    ("1.49", "2026-12-03 18:04", "Port close-ups on the Voyages globe", "", [
+        ("VOYAGES", [("Explore ports", [
+            "Select a port for an angled close-up of the coastline. Nearby terrain gains finer relief as the camera approaches, and the laden route glows pink in the close-up",
+            "The side chevrons move between ports. Back to globe returns to the opening map. Dragging or scrolling near a port gently draws it toward the centre",
+            "Teal beacons mark ports with open loading cargoes. Gray beacons mark the other ports. The sky is navy",
+        ]), ("Map controls", [
+            "Open How to use with the question mark at the upper left. The taller opening map moves Find a voyage lower, and the zoom icons are centred in their buttons",
+        ])]),
+    ]),
+    ("1.48", "2026-12-03 17:38", "Edit the fleet plan and explore ports in relief", "", [
+        ("OVERVIEW", [("Fleet plan", [
+            "Charters can carry both committed and market cargoes by default. The planner covers as many commitments as possible before maximising contribution after hire",
+            "Right-click a plan row or open its actions menu to replace an assignment, swap two ships or impose a rule. The assignment diagram supports dragging and clicking",
+            "Alternatives opens with both charter policies, their commitment coverage and their contribution after hire. Infeasible options include the reason",
+        ])]),
+        ("ASK SHIPPY", [("Plan edits", [
+            "Ask Shippy to assign cargo, swap vessels, impose or release rules, or restore the recommended plan. Overview reflects edits for the current session",
+        ])]),
+        ("VOYAGES", [("Port globe", [
+            "The sculpted plaster globe uses raised terrain and pulsing port beacons. Hover for a port name and select a beacon to frame the port and see its details",
+        ])]),
+    ]),
+    ("1.47", "2026-12-03 06:21", "A taller horizon for voyage search", "", [
+        ("VOYAGES", [("Port globe", [
+            "The taller opening map shows the curved upper edge of the globe, one zoom step back from its earlier view. Find a voyage and How to use sit below it",
+            "Land uses `#9c7c38` with 20% thinner dark-gold outlines",
+        ])]),
+        ("GLOBAL", [("Month picker", [
+            "Overview and Voyages use the same month button size. The year number sits between the navigation arrows",
+        ])]),
+    ]),
+    ("1.46", "2026-12-03 06:05", "From port search to a voyage route", "", [
+        ("VOYAGES", [("Port globe", [
+            "Explore from a wider view on a square, edge-to-edge navy map with navy port markers and dark gold borders",
+            "Ports without loading cargoes show a message beneath the centred search. Ports with cargo move the search left and the globe into the route panel",
+            "The ranked voyage globe shows the laden leg and candidate ballast legs. Hover over an endpoint for its role, vessels and ballast speeds",
+            "How to use sits higher, with the Search instructions first",
+        ])]),
+        ("GLOBAL", [("Layout", ["Aligned the laycan month button with the other voyage selectors"])]),
+    ]),
+    ("1.45", "2026-12-03 05:48", "A new month picker and port globe", "", [
+        ("GLOBAL", [("Month picker", [
+            "Browse twelve months at a time with year arrows. Use laycan month sits below the grid",
+            "The Overview date button has room for its full label and wraps onto a new row on smaller screens",
+        ])]),
+        ("VOYAGES", [("Port globe", [
+            "Gold land rises above a black sea with softly lit borders. Hover over a hot-pink port to see its name and pulse",
+            "Click a port to centre it and see its loading cargoes. Use the zoom buttons to separate nearby ports",
+        ])]),
+    ]),
+    ("1.44", "2026-12-03 05:30", "Explore voyage ports on a globe", "Choose a port directly from the map", [
+        ("VOYAGES", [("Port search", [
+            "Drag the full-width globe to rotate it, zoom to separate nearby ports and select a dot to see its loading cargoes",
+            "The Find a voyage heading sits directly above the search field. The landing page opens with the map",
+        ])]),
+    ]),
     ("1.43", "2026-12-03 05:03", "Month picking and voyage search", "Choose bunker prices by month and year", [
         ("GLOBAL", [("Navigation", [
             "Page titles use the Recommended Plan heading size",

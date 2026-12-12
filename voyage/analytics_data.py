@@ -1,4 +1,4 @@
-"""Managed fleet analytics using the same lift, objective and eligibility rules as the cargo ranking."""
+"""Fleet analytics (managed vessels, plus market vessels on request) using the same lift, objective and eligibility rules as the cargo ranking."""
 from functools import lru_cache
 
 from voyage.data import derived, load_tables
@@ -10,6 +10,13 @@ QUANTITY = {"nominal": "nominal_quantity_tonnes", "min": "minimum_quantity_tonne
 
 
 def vessel_ids():
+    """Managed vessels, then the market vessels that could be chartered in at the assumed hire."""
+    tables = load_tables()
+    return [v["vessel_id"] for v in tables["managed_vessels"] + tables["market_vessels"]]
+
+
+def managed_ids():
+    """The default selection: Cargill's four managed vessels."""
     return [v["vessel_id"] for v in load_tables()["managed_vessels"]]
 
 
@@ -37,13 +44,17 @@ def ranking_lift(cargo_id, basis, selected_lift=None):
 @derived
 @lru_cache(maxsize=256)
 def _ranked(cargo_id, lift, period, objective):
-    return compare_vessels(cargo_id, lift, period, objective=objective)["rows"]
+    return compare_vessels(cargo_id, lift, period, objective=objective, include_market=True)["rows"]
 
 
-def grid(period, basis="best", vessels=None, cargoes=None, feasible_only=False, *, selected_lift=None, objective="contribution"):
+def grid(period, basis="best", vessels=None, cargoes=None, feasible_only=False, *, selected_lift=None,
+         selected_cargo=None, objective="contribution"):
+    """Rows for every vessel and cargo. The selected lift is one cargo's tonnage: on the "selected"
+    basis it applies to selected_cargo only, and every other cargo uses its best feasible lift."""
     rows = []
     for cargo_id in cargoes or cargo_ids():
-        lift = ranking_lift(cargo_id, basis, selected_lift)
+        own = basis != "selected" or cargo_id == selected_cargo
+        lift = ranking_lift(cargo_id, basis if own else "best", selected_lift)
         rows.extend(row for row in _ranked(cargo_id, lift, period, objective)
                     if (not vessels or row["vessel_id"] in vessels) and (not feasible_only or row["ranking_eligible"]))
     return rows
@@ -52,7 +63,8 @@ def grid(period, basis="best", vessels=None, cargoes=None, feasible_only=False, 
 @derived
 @lru_cache(maxsize=2048)
 def _at_lift(vessel_id, cargo_id, lift, period, objective):
-    return compare_vessels(cargo_id, lift, period, objective=objective, vessel_ids=[vessel_id])["rows"][0]
+    return compare_vessels(cargo_id, lift, period, objective=objective, vessel_ids=[vessel_id],
+                          include_market=True)["rows"][0]
 
 
 def month_series(rows, objective):

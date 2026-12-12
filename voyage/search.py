@@ -66,14 +66,14 @@ def _results(tables):
         port = ports[code]
         count = len(cargoes)
         results.append({"kind": "port", "id": code, "port_code": code,
-                        "label": f'{port["port_name"]}, {port["country"]} ({code}) · {count} open cargo{"" if count == 1 else "es"}',
+                        "label": f'{port["port_name"]}, {port["country"]} ({code}): {count} open cargo{"" if count == 1 else "es"}',
                         "terms": " ".join([port["port_name"], port["country"], port["region"], code,
                                            *(c["commodity"].replace("_", " ") for c in cargoes)])})
     for cargo in sorted(tables["committed_cargoes"] + tables["market_cargoes"], key=lambda c: c["cargo_id"]):
         load, discharge = ports[cargo["load_port"]], ports[cargo["discharge_port"]]
         commodity = cargo["commodity"].replace("_", " ")
         results.append({"kind": "cargo", "id": cargo["cargo_id"], "port_code": cargo["load_port"],
-                        "label": f'{cargo["cargo_id"]} · {commodity} · {load["port_name"]} → {discharge["port_name"]} · {_laycan(cargo)}',
+                        "label": f'{cargo["cargo_id"]}: {commodity}, {load["port_name"]} → {discharge["port_name"]}, {_laycan(cargo)}',
                         "terms": " ".join([cargo["cargo_id"], commodity, cargo["counterparty_id"], load["port_name"],
                                            load["country"], cargo["load_port"], discharge["port_name"], cargo["discharge_port"]])})
     return results

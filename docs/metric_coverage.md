@@ -34,7 +34,7 @@ The five reference KPI slots are retained. Unsupported operational metrics are s
 | Market vessel/cargo comparison and missing commercial inputs | Hire offers and freight quotes are stated assumptions derived from the pack's FFA references; see Market rate assumptions. |
 | Bunker-price and port-delay sensitivity | Analytics and chat can rank by stressed contribution using a defined bunker-price, port-charge and load-port delay case. |
 | Threshold where a recommendation switches | Pending. |
-| Fleet allocation/employment recommendation | Overview plan allocates the four owned vessels across committed and market cargoes and charters in market vessels where that covers a committed cargo more profitably. The Alternatives panel prices dropping each pairing, swapping two owned vessels and every other use of a focused vessel or cargo. |
+| Fleet allocation/employment recommendation | Overview allocates owned and chartered vessels across committed and market cargoes. It maximises commitment coverage first, then fleet contribution after hire. Charter policy, vessel rules, pins and swaps update the plan. Alternatives evaluate dropped pairings, swaps and other uses of a focused vessel or cargo using the active plan controls. |
 | Export results | Comparison CSV and methodology downloads available in Reports. |
 
 Break-even or target-TCE freight estimates, interactive sliders and portfolio optimisation algorithms are optional extensions in the brief. They should not displace the required scenario/threshold work.

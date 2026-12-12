@@ -13,6 +13,7 @@ class ModellingPolicy:
     laycan_policy: str = "exclude_late"
     port_draft_policy: str = "exclude"
     port_draft_margin_m: str = "0.30"
+    near_tie_pct: str = "1.0"
 
     def __post_init__(self):
         if self.fuel_policy not in ("planning_purchase", "opening_rob_only"):
@@ -24,6 +25,9 @@ class ModellingPolicy:
         margin = Decimal(self.port_draft_margin_m)
         if not margin.is_finite() or margin < 0:
             raise ValueError("Port draft margin must be finite and nonnegative")
+        near = Decimal(self.near_tie_pct)
+        if not near.is_finite() or near < 0:
+            raise ValueError("Near-tie threshold must be finite and nonnegative")
 
 
 def load_policy():

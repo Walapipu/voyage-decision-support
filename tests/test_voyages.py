@@ -1,13 +1,15 @@
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
+from voyage import map_view, voyages_view
 from voyage.dashboard_data import candidates_case, suggested_lift, _reference_period
 from voyage.decision import compare_vessels
 
 
 def open_voyages():
-    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py")).run()
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30).run()
     next(r for r in app.radio if r.label == "Navigation").set_value("Voyages").run()
     return app
 
@@ -17,12 +19,52 @@ def html(app):
 
 
 class VoyagesTests(unittest.TestCase):
+    def test_reset_page_clears_workspace_and_reopens_globe_landing(self):
+        app = open_voyages()
+        app.selectbox(key="selected_vessel").set_value("MF-02").run()
+        app.selectbox(key="selected_cargo").set_value("CC-02").run()
+        app.number_input(key="selected_lift").set_value(164000).run()
+        app.button(key="price_month_3").click().run()
+        app.selectbox(key="ranking_objective").set_value("tce").run()
+        app.radio(key="voyage_filter").set_value("feasible").run()
+        app.selectbox(key="voyage_search").set_value("port:BRIGI").run()
+        old_stage = app.session_state.voyage_globe_stage
+        self.assertEqual(app.session_state.price_period, "2026-03")
+        self.assertTrue(app.session_state.voyage_globe_trail)
+
+        app.button(key="reset_page").click().run()
+
+        self.assertFalse(app.exception)
+        for key in ("selected_vessel", "selected_cargo", "selected_lift", "price_period",
+                    "voyage_port", "voyage_query", "voyage_globe_focus", "voyage_globe_trail"):
+            self.assertIsNone(app.session_state.get(key), key)
+        self.assertEqual(app.selectbox(key="ranking_objective").value, "contribution")
+        self.assertIsNone(app.selectbox(key="voyage_search").value)
+        self.assertNotEqual(old_stage, app.session_state.voyage_globe_stage)
+        self.assertIn("Find a voyage", html(app))
+
+        app.selectbox(key="voyage_search").set_value("port:BRIGI").run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state.voyage_globe_focus, "BRIGI")
+
+    def test_globe_includes_country_labels_for_small_islands(self):
+        countries = map_view._countries()
+        labels = [feature["properties"] for feature in countries["features"]] + countries["labelPoints"]
+        for name, lon, lat in (("Singapore", 103.82, 1.37), ("Taiwan", 120.87, 23.65)):
+            with self.subTest(name=name):
+                matches = [label for label in labels if label["NAME"] == name]
+                self.assertEqual(len(matches), 1)
+                self.assertAlmostEqual(matches[0]["LABEL_X"], lon, places=2)
+                self.assertAlmostEqual(matches[0]["LABEL_Y"], lat, places=2)
+
     def test_candidates_rank_lead_and_market_context(self):
         cc = candidates_case("CC-02", 164000, "2026-03")
         self.assertEqual([r["vessel_id"] for r in cc["rows"]][:2], ["MF-02", "MF-01"])
         self.assertEqual(cc["feasible_count"], 7)  # chartered market vessels are candidates for a committed cargo
         self.assertEqual(len(cc["rows"]), 15)
-        self.assertEqual(len(candidates_case("MC-07", 166000, "2026-03")["rows"]), 4)  # owned fleet only for market cargo
+        # Round 2, answer 6, compares a market vessel on a market cargo (MV-06 on MC-02), so the
+        # single-cargo ranking lists all 15 vessels, whatever the fleet plan's charter policy.
+        self.assertEqual(len(candidates_case("MC-07", 166000, "2026-03")["rows"]), 15)
         best, runner = cc["rows"][0], cc["rows"][1]
         self.assertAlmostEqual(cc["lead"]["usd"], best["voyage_contribution_usd"] - runner["voyage_contribution_usd"])
         self.assertEqual(cc["baltic"]["route"], "C5")
@@ -67,7 +109,7 @@ class VoyagesTests(unittest.TestCase):
         self.assertIn("Best per vessel", body)  # suggested lift: each vessel at its own best lift
         self.assertIn("Best lift <span class=\"num\">170,600</span> t", body)  # MF-01's own best, not the winner's
         self.assertIn("Highest contribution after hire", body)
-        self.assertIn("Voyage timeline · MF-04", body)
+        self.assertIn("Voyage timeline for MF-04", body)
         self.assertIn("Fuel diagnostic and port draft checks", [panel.label for panel in app.expander])
         displayed = json.loads(app.json[-1].value)["result"]
         self.assertEqual((displayed["vessel_id"], displayed["selected_lift_tonnes"]), ("MF-04", 169100))
@@ -90,7 +132,7 @@ class VoyagesTests(unittest.TestCase):
         self.assertEqual(app.session_state.selected_lift, 165000)
         body = html(app)
         self.assertNotIn("Best per vessel", body)
-        self.assertIn("CC-01 · 165,000 t", body)  # a typed lift applies to every vessel
+        self.assertIn("CC-01 with 165,000 t", body)  # a typed lift applies to every vessel
         app.button(key="use_suggested_lift").click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state.selected_lift, 169100)
@@ -117,7 +159,7 @@ class VoyagesTests(unittest.TestCase):
         body = html(app)
         for text in ("$21,612/day", "$186,749", "+2.78 days", "Laycan missed", "Baltic C5", "+$44,987"):
             self.assertIn(text, body)
-        self.assertIn("Focused: MF-02 (top ranked) · top 3 of 15 on map", body)
+        self.assertIn("Focused: MF-02 (top ranked), top 3 of 15 on map", body)
 
     def test_select_vessel_and_feasible_filter(self):
         app = open_voyages()
@@ -149,6 +191,59 @@ class VoyagesTests(unittest.TestCase):
 
 
 class SearchTests(unittest.TestCase):
+    def click_globe_port(self, port):
+        class State(dict):
+            __getattr__, __setattr__ = dict.get, dict.__setitem__
+
+        state = State(port_globe=State(port=port), voyage_port=None, voyage_query="iron",
+                      selected_cargo=None, selected_lift=None)
+        with patch.object(voyages_view.st, "session_state", state):
+            voyages_view._on_globe_port()
+        return state
+
+    def test_globe_port_with_one_cargo_selects_it_at_suggested_lift(self):
+        state = self.click_globe_port("BRIGI")
+        self.assertEqual((state.selected_cargo, state.selected_lift), ("CC-03", 167900))  # Round 2 lift search: largest legal multiple of 100 t
+        self.assertIsNone(state.voyage_port)
+        self.assertIsNone(state.voyage_query)
+        self.assertEqual(state.voyage_globe_focus, "BRIGI")
+
+    def test_globe_port_opens_port_browsing_with_multiple_or_no_load_cargoes(self):
+        ports = (
+            ("AUPHE", "Port Hedland", ["open_cargo_CC-02", "open_cargo_MC-07"]),
+            ("CNQDG", "Qingdao", []),
+        )
+        app = open_voyages()
+        for code, name, cargo_buttons in ports:
+            with self.subTest(port=code):
+                state = self.click_globe_port(code)
+                self.assertEqual(state.voyage_port, code)
+                self.assertIsNone(state.voyage_query)
+                self.assertIsNone(state.selected_cargo)
+                self.assertIsNone(state.selected_lift)
+                app.session_state.voyage_port = state.voyage_port
+                app.run()
+                self.assertFalse(app.exception)
+                if cargo_buttons:
+                    self.assertIn(f"Open cargoes at {name}", html(app))
+                else:
+                    self.assertTrue(any(c.value == f"No open cargoes load at {name}." for c in app.caption))
+                    self.assertNotIn(f"Open cargoes at {name}", html(app))
+                self.assertNotIn("<h3>How to use</h3>", html(app))
+                self.assertEqual(len(app.get("bidi_component")), 1)
+                self.assertEqual(json.loads(app.get("bidi_component")[0].proto.json)["showingResults"], bool(cargo_buttons))
+                self.assertEqual(sorted(b.key for b in app.button if b.key and b.key.startswith("open_cargo_")),
+                                 cargo_buttons)
+
+    def test_unknown_or_empty_globe_selection_does_not_change_search(self):
+        for port in ("XXXXX", None):
+            with self.subTest(port=port):
+                state = self.click_globe_port(port)
+                self.assertEqual(state.voyage_query, "iron")
+                self.assertIsNone(state.voyage_port)
+                self.assertIsNone(state.selected_cargo)
+                self.assertIsNone(state.selected_lift)
+
     def test_search_matches_every_word_across_fields(self):
         from voyage.search import search
         labels = lambda q: [r["id"] for r in search(q)]
@@ -167,24 +262,83 @@ class SearchTests(unittest.TestCase):
         self.assertIn("CC-01", ids("qingdoa"))  # transposed letters
         self.assertEqual(ids("principal-02"), ["CC-02"])  # a literal hit still wins over looser ones
 
-    def test_empty_voyages_page_explains_each_control(self):
+    def test_voyages_guide_is_inside_the_globe_component(self):
+        with patch.object(map_view.st.components.v2, "component", wraps=map_view.st.components.v2.component) as register:
+            app = open_voyages()
+            for cargo_id in (None, "CC-01"):
+                if cargo_id:
+                    app.selectbox(key="selected_cargo").set_value(cargo_id).run()
+                self.assertFalse(app.exception)
+                globe = next(call.kwargs["html"] for call in reversed(register.call_args_list)
+                             if call.args[0] == "kingfish_port_globe")
+                self.assertIn('class="globe-atmosphere"', globe)
+                self.assertIn('class="decorative-vessels"', globe)
+                self.assertNotIn("Illustrative vessels", globe)
+                self.assertIn('aria-describedby="voyage-globe-help"', globe)
+                self.assertIn('<div class="globe-help-tooltip" id="voyage-globe-help" role="tooltip">', globe)
+                self.assertNotIn('<dialog', globe)
+                self.assertEqual('data-open-port' in globe, cargo_id is None)
+                for name in ("Cargo", "Rank by", "Lift", "Vessel", "Date", "Map", "Search"):
+                    self.assertIn(f"<dt>{name}</dt>", globe)
+                self.assertNotIn("<h3>How to use</h3>", html(app))
+
+    def test_empty_voyages_page_titles_the_search_before_the_widget(self):
         app = open_voyages()
-        body = html(app)
-        self.assertIn("<h3>How to use</h3>", body)
-        for name in ("Cargo", "Rank by", "Lift", "Vessel", "Date", "Search"):
-            self.assertIn(f"<dt>{name}</dt>", body)
-        app.selectbox(key="selected_cargo").set_value("CC-01").run()
-        self.assertFalse(app.exception)
-        self.assertIn("<dt>Rank by</dt>", html(app))  # the same guide sits behind the results popover
-        self.assertNotIn("<h3>How to use</h3>", html(app))
+        elements = list(app)
+        title = next(i for i, el in enumerate(elements)
+                     if el.type == "html" and "<h3>Find a voyage</h3>" in el.proto.body)
+        search = next(i for i, el in enumerate(elements)
+                      if el.type == "selectbox" and el.key == "voyage_search")
+        self.assertLess(title, search)
+        payload = json.loads(app.get("bidi_component")[0].proto.json)
+        picker = app.selectbox(key="voyage_search")
+        self.assertIn(f"({payload['initialPort']})", picker.options[0])
+        self.assertEqual(payload["initialPort"], "AUDAM")
+        self.assertIsNone(picker.value)
+        self.assertIsNone(app.session_state.selected_cargo)
 
     def test_pick_port_with_one_cargo_selects_it_at_suggested_lift(self):
         app = open_voyages()
         app.selectbox(key="voyage_search").set_value("port:BRIGI").run()
         self.assertFalse(app.exception)
         self.assertEqual(app.session_state.selected_cargo, "CC-03")
-        self.assertEqual(app.session_state.selected_lift, 167800)
+        self.assertEqual(app.session_state.selected_lift, 167900)  # MV-06 legal max 167,930 t, rounded down
         self.assertEqual(app.selectbox(key="voyage_search").value, "port:BRIGI")
+        payload = json.loads(app.get("bidi_component")[0].proto.json)
+        self.assertEqual(payload["focusPort"], "BRIGI")
+        self.assertTrue(next(p["hasCargo"] for p in payload["ports"] if p["code"] == "BRIGI"))
+
+    def test_back_restores_port_preview_and_previous_search_after_opening_cargo(self):
+        class State(dict):
+            __getattr__, __setattr__ = dict.get, dict.__setitem__
+
+        camera = {"view": {"centered": "BRIGI", "closePort": "BRIGI"}, "history": [{"centered": "AUPHE"}]}
+        state = State(voyage_port="AUPHE", selected_cargo=None, selected_lift=None,
+                      port_globe=State(port={"code": "BRIGI", "camera": camera}))
+        with patch.object(voyages_view.st, "session_state", state):
+            voyages_view._on_globe_port()
+            self.assertEqual(state.selected_cargo, "CC-03")
+            voyages_view._on_globe_back()
+        self.assertEqual(state.voyage_port, "AUPHE")
+        self.assertIsNone(state.selected_cargo)
+        self.assertEqual(state.voyage_globe_resume, camera)
+        self.assertFalse(state.voyage_globe_trail)
+
+    def test_globe_back_clears_voyage_choices_and_keeps_pricing_period(self):
+        class State(dict):
+            __getattr__, __setattr__ = dict.get, dict.__setitem__
+
+        for focus in ("BRIGI", None):
+            with self.subTest(globe_focus=focus):
+                state = State(voyage_globe_focus=focus, selected_cargo="CC-03",
+                              selected_lift=167800, selected_vessel="MF-01", price_period="2026-03")
+                with patch.object(voyages_view.st, "session_state", state):
+                    voyages_view._on_globe_back()
+                for key in ("voyage_globe_focus", "voyage_port", "voyage_query", "voyage_search",
+                            "selected_cargo", "selected_lift"):
+                    self.assertIsNone(state[key])
+                self.assertEqual(state.selected_vessel, "MF-01")
+                self.assertEqual(state.price_period, "2026-03")
 
     def test_free_text_search_lists_results_and_opens_one(self):
         app = open_voyages()
@@ -196,7 +350,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(sorted(b.key for b in app.button if b.key and b.key.startswith("open_")),
                          sorted(f'open_{r["kind"]}_{r["id"]}' for r in search("iron")))
         app.button(key="open_cargo_CC-03").click().run()
-        self.assertEqual((app.session_state.selected_cargo, app.session_state.selected_lift), ("CC-03", 167800))
+        self.assertEqual((app.session_state.selected_cargo, app.session_state.selected_lift), ("CC-03", 167900))
         self.assertIsNone(app.session_state.voyage_query)
 
     def test_enter_on_free_text_runs_server_search(self):
@@ -241,7 +395,32 @@ class SearchTests(unittest.TestCase):
         self.assertIn("top 3 of 15 on map", html(app))
         app.button(key="pick_MF-03").click().run()
         self.assertFalse(app.exception)
-        self.assertIn("Focused: MF-03 · top 3 of 15 on map", html(app))  # the picked vessel is drawn as well
+        components = app.get("bidi_component")
+        maps = [component for component in components if component.proto.component_name.endswith("kingfish_port_globe")]
+        self.assertEqual(len(maps), 1)
+        rail = next(component for component in components if component.proto.component_name.endswith("kingfish_jump_rail"))
+        self.assertEqual(json.loads(rail.proto.json)["entries"], [
+            ["voyages_grid", "Find a Voyage"],
+            ["matrix_panel", "Specifications and feasibility"],
+            ["voyage_details", "Voyage details"],
+        ])
+        payload = json.loads(maps[0].proto.json)
+        self.assertEqual(payload["focusVessel"], "MF-03")
+        self.assertEqual(len(payload["legs"]), 5)
+        self.assertCountEqual([leg["kind"] for leg in payload["legs"] if leg["kind"] in ("ballast", "laden")],
+                              ["ballast", "laden"])
+        ports_by_code = {port["code"]: port for port in payload["ports"]}
+        self.assertIn("laden", ports_by_code["AUPHE"]["routeRoles"])
+        self.assertIn("laden", ports_by_code["CNLYG"]["routeRoles"])
+        selected_origin = next(port for port in payload["ports"] if "MF-03" in port["detail"])
+        self.assertIn("ballast", selected_origin["routeRoles"])
+        self.assertIn("(Ballast)", selected_origin["detail"])
+        self.assertTrue(any("other" in port["routeRoles"] for port in payload["ports"]))
+        self.assertTrue(any(not port["routeRoles"] for port in payload["ports"]))
+        self.assertEqual(payload["routeColors"]["laden"], "#ffbcdf")
+        for kind in {leg["kind"] for leg in payload["legs"]}:
+            self.assertIn(f'class="{kind}" style="--route-color:{payload["routeColors"][kind]}"', html(app))
+        self.assertIn("Focused: MF-03, top 3 of 15 on map", html(app))  # the picked vessel is drawn as well
 
     def test_top_bar_cargo_change_ends_a_search(self):
         app = open_voyages()

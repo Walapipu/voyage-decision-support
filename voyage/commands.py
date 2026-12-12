@@ -16,7 +16,7 @@ CHECK_NAMES = {"quantity": "lift outside range", "laycan": "misses laycan", "dea
 
 COMMANDS = [
     ("/voyages", "MF-01 CC-01 200k t", "Fill the voyage inputs and open Voyages"),
-    ("/compare", "CC-02 · MF-01 · MF-01 MF-03 CC-01", "Compare vessels for a cargo, or one vessel across cargoes"),
+    ("/compare", "CC-02, MF-01, or MF-01 MF-03 CC-01", "Compare vessels for a cargo, or one vessel across cargoes"),
     ("/analytics", "CC-03 Apr 2026", "Fill the inputs and open Analytics"),
     ("/help", "", "List these shortcuts"),
 ]
@@ -78,11 +78,11 @@ def _status(row):
 
 
 def help_text(note=None):
-    lines = [f"`{name}{' ' + example if example else ''}` · {what}" for name, example, what in COMMANDS]
+    lines = [f"`{name}{' ' + example if example else ''}`: {what}" for name, example, what in COMMANDS]
     lead = (note + "\n\n") if note else ""
     return lead + "**Shortcuts**\n\n" + "\n\n".join(lines) + (
-        "\n\nVessels MF-01 to MF-04, cargoes CC-01 to CC-03. Lifts like `200k t` or `164,000 t`; "
-        "months like `Apr 2026`. A missing lift uses the cargo's contract quantity.")
+        "\n\nUse MF or MV vessel IDs and CC or MC cargo IDs. Enter lifts as `200k t` or `164,000 t` "
+        "and months as `Apr 2026`. Comparing a named cargo without a lift uses its contract quantity.")
 
 
 def _selection(found, state):
@@ -102,7 +102,7 @@ def _open_page(page, found, state):
                          f'{selection["selected_lift"]:,.0f} t' if selection["selected_lift"] else None,
                          _month(selection["price_period"])) if p]
     note = "" if selection["selected_cargo"] else " Pick a cargo there to evaluate the fleet."
-    return {"reply": f"Opened **{page}** · {' · '.join(parts)}.{note}", "selection": selection, "page": page}
+    return {"reply": f"Opened **{page}** with {', '.join(parts)}.{note}", "selection": selection, "page": page}
 
 
 def _compare_vessels(found, state):
@@ -110,13 +110,14 @@ def _compare_vessels(found, state):
     lift = found["lift"] or _nominal(cargo)
     period = found["period"] or state.get("price_period")
     subset = found["vessels"] if len(found["vessels"]) > 1 else None
-    result = compare_vessels(cargo, lift, period, vessel_ids=subset)
+    result = compare_vessels(cargo, lift, period, vessel_ids=subset,
+                             include_market=any(v.startswith("MV-") for v in found["vessels"]))
     if subset:
         result["scope"] = f'{", ".join(found["vessels"])} for one cargo at one lift. Feasible voyages first, then contribution.'
     rows = result["rows"]
     result["analysis"] = analyst_facts(rows)
     best = next((r for r in rows if r["feasible"]), None)
-    head = f'**{cargo} at {lift:,.0f} t · {_month(rows[0]["bunker_price_period"])} bunkers.** '
+    head = f'**{cargo} at {lift:,.0f} t with {_month(rows[0]["bunker_price_period"])} bunkers.** '
     if best:
         head += (f'{best["vessel_id"]} has the highest contribution, {_money(best["voyage_contribution_usd"])} '
                  f'at {_money(best["tce_usd_per_day"])}/day TCE. ')
@@ -147,7 +148,7 @@ def _compare_cargoes(found, state):
     rows.sort(key=lambda r: (not r["feasible"], -r["voyage_contribution_usd"]))
     best = next((r for r in rows if r["feasible"]), None)
     who = vessels[0] if len(vessels) == 1 else ", ".join(vessels)
-    head = f'**{who} across {len(cargoes)} committed cargo{"" if len(cargoes) == 1 else "es"} · {_month(period)} bunkers.** '
+    head = f'**{who} across {len(cargoes)} committed cargo{"" if len(cargoes) == 1 else "es"} with {_month(period)} bunkers.** '
     head += (f'Best fit is {best["vessel_id"]} on {best["cargo_id"]}: {_money(best["voyage_contribution_usd"])} contribution at '
              f'{_money(best["tce_usd_per_day"])}/day TCE.' if best else f"No pairing passes every check.")
     failing = [f'{r["vessel_id"]} on {r["cargo_id"]} ({_status(r)})' for r in rows if not r["feasible"]]

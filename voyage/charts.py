@@ -19,7 +19,7 @@ def style_chart(fig, dark, height=280):
 def earnings_chart(rows, dark=True):
     frame = result_frame(rows)
     frame = frame[frame["feasible"]].sort_values("voyage_contribution_usd", ascending=False)
-    fig = make_subplots(rows=1, cols=2, subplot_titles=["TCE before hire · USD/day", "Contribution after hire · USD"], horizontal_spacing=.18)
+    fig = make_subplots(rows=1, cols=2, subplot_titles=["TCE before hire, USD/day", "Contribution after hire, USD"], horizontal_spacing=.18)
     for col, metric in enumerate(["tce_usd_per_day", "voyage_contribution_usd"], 1):
         colours = [profit_tone(v if col == 2 else (1 if v > 0 else -1 if v < 0 else 0), dark)[0]
                    for v in (frame["profit_margin_pct"] if col == 2 else frame[metric])]
@@ -28,6 +28,12 @@ def earnings_chart(rows, dark=True):
     fig.update_annotations(font_size=11)
     fig.update_yaxes(tickprefix="$", tickformat="~s")
     return style_chart(fig, dark)
+
+
+def _amount(value):
+    sign = "-" if value < 0 else ""
+    value = abs(value)
+    return f"{sign}${value / 1e6:.2f}M" if value >= 1e6 else f"{sign}${value / 1e3:.0f}k" if value >= 1e3 else f"{sign}${value:,.0f}"
 
 
 def cost_chart(row, dark=True):
@@ -40,9 +46,12 @@ def cost_chart(row, dark=True):
         increasing=dict(marker_color="#38bdf8"), decreasing=dict(marker_color="#ef7182"),
         totals=dict(marker_color=profit_tone(margin, dark)[0]),
         connector=dict(line=dict(color="#6a8296", width=1)),
+        text=[_amount(v) for v in (row["freight_revenue_usd"], *[-cost for cost in costs], row["voyage_contribution_usd"])],
+        textposition="auto", insidetextanchor="middle", constraintext="none",
+        insidetextfont=dict(color="#0b0b0b", size=11), outsidetextfont=dict(color="#a3a9b5" if dark else "#4b5565", size=11),
         hovertemplate="%{x}<br>$%{y:,.2f}<extra></extra>"))
     fig.update_yaxes(tickprefix="$", tickformat="~s")
-    fig.update_layout(title=dict(text=f"{row['vessel_id']} · revenue to contribution", font_size=13))
+    fig.update_layout(title=dict(text=f"{row['vessel_id']}: revenue to contribution", font_size=13))
     return style_chart(fig, dark)
 
 

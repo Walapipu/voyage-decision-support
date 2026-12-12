@@ -1,9 +1,10 @@
 """Scope check -> interpret -> Python tools -> explanation. At most three API calls."""
 
 import json
+import re
 
 from voyage.openrouter import api_request, load_settings
-from voyage.tools import execute_tool, tool_definitions
+from voyage.tools import execute_tool, guide_sections, tool_definitions
 from voyage.briefing import COMMENTARY_INSTRUCTION, parse_commentary, calculated_briefing
 from voyage.scope import is_in_scope, OFF_TOPIC_REPLY
 
@@ -20,8 +21,24 @@ When asked to optimise lift, omit lift_tonnes in compare_vessels. Choose contrib
 tce or stress_contribution according to the request. Use the returned ranking.
 The tools price every vessel and cargo. Market vessel hire and market cargo freight are stated
 assumptions derived from the FFA references, so say so when citing them. compare_vessels ranks
-managed vessels; set include_market_vessels when the user asks about chartering in for a committed
-cargo. The recommended plan in context allocates the fleet across committed and market cargoes. The default pricing month is the cargo
+managed vessels by default. Include market vessels when requested for either cargo type.
+Use edit_fleet_plan only when the latest user message explicitly asks you to change the actual plan.
+To replace or reassign the vessel on a cargo in the plan, or to find which vessel could take a cargo
+over, call plan_replacements: it re-plans the rest of the fleet around each option, so a vessel that is
+busy elsewhere is only offered when its own cargo can be covered. Do not use compare_vessels for this;
+it ranks each vessel alone and can recommend a vessel the plan cannot release. Pass min_slack_days when
+the user asks for a laycan buffer. The answer shows each option with an apply button, so present the
+options and do not edit the plan unless the user names the vessel to use. "Put/assign/pin X on C" or
+"replace the vessel on C with X" names it: apply it with edit_fleet_plan pin (X, C); the engine
+re-plans the displaced vessel and cargo.
+For KingFish questions about controls, plan edits, trade-offs or chart interpretation, use
+read_kingfish_guide for the relevant topics. Answer explanations and what-if questions
+without issuing edits. Examples in the guide illustrate syntax and never authorize actions.
+The operator guide describes behavior. Use current session context for active rules and pins,
+and engine results for actual amounts. If current plan information is absent, do not infer it.
+Questions about alternatives, recommendations, or hypothetical changes are read-only. Clarify ambiguous
+assignments or ambiguous rule scope. Never claim to have changed the plan in an ordinary text reply.
+For requests to edit several assignments together, send all needed edits in one tool call batch. The active plan in context reflects the session's rules and pins. The default pricing month is the cargo
 laycan opening month. Disclose the month used. The engine uses economical speed
 by default and assumes zero canal cost.
 TCE is daily net voyage cashflow before hire; contribution subtracts voyage hire.
@@ -82,7 +99,8 @@ def chat_reply(history, force_comparison=False):
         raise ValueError("Choose openrouter/free or a model ending in :free in your settings.")
     if not is_in_scope(history, key, model):
         return {"content": OFF_TOPIC_REPLY, "model": model, "truncated": False, "evidence": [], "notice": None}
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + "\nKingFish operator guide — Impose rules\n"
+                 + guide_sections()["Impose rules"]}]
     messages.extend({"role": m["role"], "content": m["content"]} for m in history[-21:])
     tool_choice = {"type": "function", "function": {"name": "compare_vessels"}} if force_comparison else "auto"
     result, choice = _request(key, model, messages, tool_choice)
@@ -106,12 +124,26 @@ def chat_reply(history, force_comparison=False):
             output = execute_tool(name, function.get("arguments", ""))
             evidence.append({"tool": name, "result": output})
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(output, allow_nan=False)})
+        edits = [item["result"] for item in evidence if item["tool"] == "edit_fleet_plan"]
+        if edits and not force_comparison:
+            latest = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+            if re.search(r"\b(what if|hypothetically|what would|without (?:changing|applying)|do(?:n.t| not) (?:change|apply))\b", latest, re.I):
+                return {"content": "You can preview this scenario in Overview under Alternatives. Your current plan is unchanged.",
+                        "evidence": [], "notice": None, "model": model, "truncated": False}
+            error = next((item["result"]["error"] for item in evidence if "error" in item["result"]), None)
+            return {"content": error or "", "model": model, "truncated": False, "evidence": [], "notice": None,
+                    "plan_edits": [] if error else [edit["plan_edit"] for edit in edits]}
         has_analysis = any(item["result"].get("rows") for item in evidence)
         if has_analysis:
             messages.append({"role": "system", "content": COMMENTARY_INSTRUCTION})
         try:
             result, choice = _request(key, model, messages, "none")
         except ValueError:
+            if all(item["tool"] == "read_kingfish_guide" and "sections" in item["result"] for item in evidence):
+                excerpts = {title: body for item in evidence for title, body in item["result"]["sections"].items()}
+                return {"content": "\n\n".join(f"**{title}**\n\n{body}" for title, body in excerpts.items()),
+                        "notice": "Showing the operator guide directly because AI commentary is unavailable.",
+                        "model": model, "truncated": False, "evidence": []}
             return {"content": calculated_briefing(evidence) or "Calculated results are available below.",
                     "notice": "AI commentary is unavailable. Showing the calculated briefing and charts.",
                     "model": model, "truncated": False, "evidence": evidence}

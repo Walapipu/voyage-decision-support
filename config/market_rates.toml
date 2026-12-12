@@ -2,11 +2,15 @@
 # they are our stated assumptions, derived from the pack's FFA references.
 # Restart the app after editing. See docs/assumptions.md for the reasoning.
 
-# Market vessels: hire offer = 5TC for the delivery month, adjusted for fuel use.
-# A vessel burning less than the pack-average Capesize earns its saving as a
-# premium; one burning more takes a discount. Valued at the SGSIN delivery-month price.
+# Market vessels: hire offer = 5TC for the delivery month (March 2026: $18,900/day), the
+# same for every similar Capesize. Clarifications - Round 2 (2 Dec 2026), answer 9: "A common
+# March hire for similar Capesizes is a reasonable starting assumption ... Explain any
+# vessel-specific adjustment so that position or efficiency is counted once."
+# Fuel efficiency is already counted once, in each voyage's own bunker cost, so it is not
+# priced into hire as well. Set true to restore the earlier fuel-adjusted offers (premium for
+# a vessel burning less than the pack average, discount for one burning more).
 hire_index = "5TC_USD_PER_DAY"
-hire_fuel_adjustment = true
+hire_fuel_adjustment = false
 hire_rounding_usd = 50
 
 # Market cargoes: quote = the freight that gives a pack-average Capesize a target daily

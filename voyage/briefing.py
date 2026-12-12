@@ -50,7 +50,7 @@ def calculated_briefing(evidence, commentary=None):
         facts = output.get("analysis") or analyst_facts(rows, ranking)
         row = next(r for r in rows if r["vessel_id"] == facts["focus_vessel"])
         extra = commentary if idx == 0 and commentary else {}
-        scope = f'{row["cargo_id"]} · {row["selected_lift_tonnes"]:,.0f} t · bunker month {row["bunker_price_period"]}'
+        scope = f'{row["cargo_id"]} at {row["selected_lift_tonnes"]:,.0f} t, bunker month {row["bunker_price_period"]}'
         if facts["feasible_count"]:
             margin = f'{facts["focus_margin_pct"]:.1f}%' if facts["focus_margin_pct"] is not None else "unavailable"
             pick = "leads on contribution among options feasible under the working assumptions" if len(rows) > 1 else "passes the checks under the working assumptions"
