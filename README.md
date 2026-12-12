@@ -1,16 +1,40 @@
-# Voyage Decision Support
+# KingFish | Capesize freight planning
 
-Streamlit chat and calculator for the frozen Capesize case. OpenRouter interprets a question, Python tools calculate the voyage, and a second model call explains it. The model writes an analyst briefing; an interactive Plotly dashboard in the same reply reads Python results directly.
+**Which vessel should carry each cargo, and what does the next-best choice cost?** KingFish compares voyage earnings, checks operational constraints and assigns vessels to cargoes using a fixed dataset from a Cargill case project.
 
-KingFish Home starts with voyage KPIs and the interactive TCE map, followed by vessel search and the assistant. Select a vessel, committed cargo and lift to model a voyage. Pricing defaults to the cargo's laycan opening month. The moon button switches themes, and the sidebar collapses to an icon rail. See [asset credits](docs/asset_credits.md) for map and icon sources.
+[Calculation engine](voyage/engine.py) · [Fleet allocation](voyage/plan.py) · [Validation tests](tests/test_engine.py) · [Architecture](docs/architecture.md)
 
-Ask the assistant to compare a cargo and lift for earnings, cost drivers and voyage-duration charts. The assistant starts with a centred greeting and empty voyage selections; New chat clears them. Profit margins use a red-to-green scale around break-even.
+## Try a decision
 
-See [metric coverage](docs/metric_coverage.md) for the reference-to-project audit. Unsupported live operational KPIs are marked unavailable. TCE, contribution, cost drivers and commercial constraints are added explicitly. Analytics ranks vessels by contribution, TCE or stressed contribution, with an optional search over permitted lifts.
+> Compare the managed vessels for CC-02 at 164,000 tonnes.
 
-See [the architecture and Mermaid diagram](docs/architecture.md) for the four layers, assumptions and current boundaries.
+1. **Check feasibility.** The engine checks cargo quantity, loading dates, vessel draft and deadweight.
+2. **Compare earnings.** Time charter equivalent (TCE) measures daily earnings before hire. Contribution shows how much remains after hire. A vessel can lead on one measure and trail on the other.
+3. **Check the fleet impact.** Force a vessel–cargo pairing or exclude it, then compare the revised assignments and total contribution with the original plan.
 
-## Run locally in VS Code
+## How it works
+
+| Component | Implementation |
+| --- | --- |
+| [Voyage calculations](voyage/engine.py) | Python decimal arithmetic for voyage time, fuel, revenue and costs. A [regression test](tests/test_engine.py) checks the supplied reference at its published precision. |
+| [Fleet planning](voyage/plan.py) | Searches feasible assignments, prioritising coverage of committed cargoes and then total contribution. Reuses charter options for repeated sets of uncovered cargoes. |
+| [Assistant](voyage/tools.py) | Validates tool inputs before running Python calculations. The model explains results and the dashboard plots the underlying numbers directly. |
+| [Interface](app.py) | Streamlit, Plotly and an [interactive route map](voyage/route_map.html). The calculator works without an API key. |
+
+The case uses fixed prices and assumptions. See [metric coverage](docs/metric_coverage.md), [market rates](docs/market_rates.md), [data sources](docs/data_sources.md) and [asset credits](docs/asset_credits.md).
+
+## Run locally
+
+From the repository root on macOS or Linux, run the following commands.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+### Windows PowerShell
 
 Requires Python 3.11+ (developed with 3.12).
 
@@ -29,6 +53,8 @@ Open http://localhost:8501 or use **Terminal > Run Task > Start Streamlit chatbo
 
 ## Verify
 
+On macOS or Linux, run `python -m unittest discover -s tests -v` in the activated environment. On Windows, use the commands below.
+
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe check_openrouter.py
@@ -41,7 +67,7 @@ Tests mock model replies and do not use API quota. The connection check authenti
 
 The catalog contains 15 vessels and 11 cargoes. Calculations currently cover four managed vessels and three committed cargoes. Python checks quantity, laycan, draft and deadweight, and returns TCE before hire and contribution after hire. Source files are preserved in `data/raw/`; the app can read the same tables from a SQL database instead (see `docs/data_sources.md`). The single supplied validation row is regression tested; MF-02's comparison is derived, not a second official reference.
 
-The Overview plan allocates owned and chartered vessels across committed and market cargoes, using the stated market rate assumptions. Recommendation-switch thresholds are not yet modelled. See the assumptions for the 2 November methodology. No live prices replace frozen data.
+The Overview plan allocates owned and chartered vessels across committed and market cargoes, using the stated market rate assumptions. This version compares specified alternatives without automatically calculating switch thresholds. For the calculation rules, see the [case assumptions](docs/assumptions.md). No live prices replace frozen data.
 
 ## Secrets and deployment
 
