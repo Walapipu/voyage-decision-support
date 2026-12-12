@@ -1,92 +1,110 @@
-# KingFish | Capesize freight planning
+# KingFish · Capesize freight planner
 
-**Which vessel should carry each cargo, and what does the next-best choice cost?** KingFish compares voyage earnings, checks operational constraints and assigns vessels to cargoes using a fixed dataset from a Cargill case project.
+**Which vessel should carry each cargo, and when would a change in fuel prices reverse that decision?** KingFish answers both questions for a Cargill freight planning case. It checks whether ships can make their loading windows, assigns cargoes across the fleet and shows how much each alternative would earn.
 
-[Calculation engine](voyage/engine.py) · [Fleet allocation](voyage/plan.py) · [Validation tests](tests/test_engine.py) · [Architecture](docs/architecture.md)
+**Python · Streamlit · Plotly · Three.js · SQLAlchemy · OpenRouter**
 
-## Try a decision
+[Explore the optimiser](voyage/plan.py) · [Check the benchmarks](tests/test_round2.py) · [Run locally](#run-locally) · [Review the architecture](docs/architecture.md)
 
-> Compare the managed vessels for CC-02 at 164,000 tonnes.
+![KingFish Overview showing the recommended fleet assignments, voyage routes, timeline and remaining time before loading windows close](docs/screenshots/overview.png)
 
-1. **Check feasibility.** The engine checks cargo quantity, loading dates, vessel draft and deadweight.
-2. **Compare earnings.** Time charter equivalent (TCE) measures daily earnings before hire. Contribution shows how much remains after hire. A vessel can lead on one measure and trail on the other.
-3. **Check the fleet impact.** Force a vessel–cargo pairing or exclude it, then compare the revised assignments and total contribution with the original plan.
+*The base plan covers all 3 committed cargoes across 9 voyages, with $5,654,557 in modelled contribution after vessel hire. The tightest loading window has just 0.4 days to spare. These results use fixed case assumptions and prices.*
 
-## How it works
+## When does the best vessel change?
 
-| Component | Implementation |
-| --- | --- |
-| [Voyage calculations](voyage/engine.py) | Python decimal arithmetic for voyage time, fuel, revenue and costs. A [regression test](tests/test_engine.py) checks the supplied reference at its published precision. |
-| [Fleet planning](voyage/plan.py) | Uses bitmask dynamic programming to maximise committed cargo coverage first and total contribution second. Recalculates assignments under [fuel, cost and delay scenarios](voyage/scenarios.py). |
-| [Assistant](voyage/tools.py) | Validates tool inputs before running Python calculations. The model explains results and the dashboard plots the underlying numbers directly. |
-| [Interface](app.py) | Streamlit, Plotly and an [interactive route map](voyage/route_map.html) and a [3D globe](voyage/port_globe.js). The calculator works without an API key. |
+For cargo **MC-02**, the answer depends on the price of fuel. Both vessels remain feasible, but their operating costs respond differently.
 
-The case uses fixed prices and assumptions. See [metric coverage](docs/metric_coverage.md), [market rates](docs/market_rates.md), [data sources](docs/data_sources.md) and [asset credits](docs/asset_credits.md).
+| Fuel price | MF-01 contribution | MV-06 contribution | Better choice |
+| :--- | ---: | ---: | :--- |
+| Base price | $1,045,414 | $1,035,916 | **MF-01** by $9.5k |
+| 10% higher | $912,965 | $936,576 | **MV-06** by $23.6k |
+
+The [switch-point calculation](voyage/decision.py) puts the crossover at approximately **2.9% above the base fuel price**. This comparison uses each vessel’s largest permitted load. The fleet optimiser then considers the other cargoes competing for those ships. Figures are rounded independently.
+
+## From a single voyage to a fleet plan
+
+### 1. Screen the vessels
+
+Choose a cargo and load in **Voyages**. KingFish checks the contract quantity, loading window (laycan), deadweight and port draft for each vessel. Compare daily earnings before hire, known as time charter equivalent (TCE), with total contribution after hire. The 3D globe traces the route from the vessel’s starting position through loading and discharge.
+
+![Voyages comparing ships for CC-02 at 164,000 tonnes alongside the 3D route globe and feasibility checks](docs/screenshots/voyages.png)
+
+### 2. Allocate the fleet
+
+The [Python optimiser](voyage/plan.py) uses exact dynamic programming to assign **15 vessels across 11 candidate cargoes**. It maximises the number of committed cargoes covered first, then maximises contribution. A bitmask tracks which cargoes are already assigned, so the solver can keep the best partial plan for each set of cargoes.
+
+Pin a pairing, swap ships or restrict chartered vessels to committed cargoes. KingFish checks the edit and reoptimises the remaining assignments. The [Shippy assistant](docs/shippy_guide.md) accepts instructions such as `restrict all charters to committed cargo only`. [Validated tools](voyage/tools.py) run the calculations in Python, and the language model explains the results.
+
+### 3. Stress-test the recommendation
+
+**Overview → Scenarios** reruns the fleet plan across 19 stress tests. Apply fuel or port cost changes to one vessel or the entire fleet. A delay before arrival can close a loading window, while a delay at discharge can require extra fuel that changes the ship’s draft. The [scenario engine](voyage/scenarios.py) rechecks feasibility and reports changes to earnings, assignments and cargo coverage.
+
+![Scenarios showing fleet contribution, changes from the base plan and cargo reassignments for fuel and delay cases](docs/screenshots/scenarios.png)
+
+Use **Analytics** to investigate rankings, **Dataset** to inspect vessel, cargo and port inputs, and **Reports** to export a comparison. The model uses [fixed market rates](docs/market_rates.md) and [documented assumptions](docs/assumptions.md). Each ship can take one voyage per plan, so the objective does not account for earnings from subsequent voyages.
+
+## Reproduce the case results
+
+Run the app and open **Voyages**. Select **CC-02**, enter **164000** tonnes and keep the default pricing. **MF-02** ranks first. The [Round 2 tests](tests/test_round2.py) check the engine against the following Cargill reference values before the interface rounds them for display.
+
+| Metric | Reference | KingFish display |
+| :--- | ---: | ---: |
+| Empty / loaded distance | 2,525 / 3,525 nm | 2,525 / 3,525 nm |
+| Voyage duration | 29.1246 days | 29.12 days |
+| Fuel cost | $453,201.46 | $453,201 |
+| TCE before hire | $21,612.05/day | $21,612/day |
+| Contribution after hire | $186,748.50 | $186,749 |
+
+Two further checks show how the engine handles different outcomes.
+
+- **Alternative vessel** — MF-01 ranks second for the same load and matches the [original validation example](data/raw/data/validation_example.csv).
+- **Infeasible cargo** — Select MC-06 at 154,800 tonnes. All 15 vessels fail the discharge draft constraint at Mangalore.
 
 ## Run locally
 
-Use Python 3.12 or later.
-
-From the repository root on macOS or Linux, run the following commands.
+Use **Python 3.12 or later**. The planner, calculator and visualisations run without an API key.
 
 ```bash
+git clone https://github.com/Walapipu/voyage-decision-support.git
+cd voyage-decision-support
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m streamlit run app.py
+python -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-### Windows PowerShell
+Open [localhost:8501](http://localhost:8501).
 
-Requires Python 3.12 or later (also runs on 3.14). The pinned packages (numpy 2.5.4, pandas 3.1.0) have no Python 3.11 builds, so `pip install` fails on 3.11. On Windows, create the environment with the `py` launcher so the right version is used even if another Python is the default:
+<details>
+<summary>Windows PowerShell</summary>
+
+From the cloned repository root, run these commands using an installed Python 3.12 interpreter or adjust the version accordingly.
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\\.venv\\Scripts\\Activate.ps1
+python -m pip install -r requirements.txt
+python -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Copy `.streamlit/secrets.example.toml` to `.streamlit/secrets.toml` only if missing. Add your key locally. Do not overwrite a saved key or commit it. `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` environment variables can override the file.
+</details>
 
-```powershell
-.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
+<details>
+<summary>Optional AI assistant and privacy</summary>
+
+Copy `.streamlit/secrets.example.toml` to `.streamlit/secrets.toml` only if the local file does not exist. Add your OpenRouter key locally. The environment variables `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` override file settings. Never commit keys. For Streamlit Community Cloud, use `app.py` and Cloud Secrets.
+
+Chat messages and requested tool results go to OpenRouter and model providers. A tool-based answer can use up to three model requests. Providers may rate-limit requests and failed calls can consume quota. Use `python check_openrouter.py` to check authentication. Adding `--chat` sends a real model request.
+
+</details>
+
+## Tests and technical references
+
+The merged version passed **260 Python tests and 2 JavaScript tests**. The Python suite mocks model replies. The [globe tests](tests/globe-geography.test.cjs) require Node.js.
+
+```bash
+python -m unittest discover -s tests -v
+node --test tests/globe-geography.test.cjs
 ```
 
-Open http://localhost:8501 or use **Terminal > Run Task > Start Streamlit chatbot**. The Voyage calculator needs no API calls. Example chat: **Compare the managed vessels for CC-02 at 164,000 tonnes.**
-
-## Reproduce Cargill's validation case
-
-No API key is needed for this. Start the app, open **Voyages**, choose cargo **CC-02** and set the lift to **164000**. MF-02 ranks first and should match Cargill's Round 2 feasible case:
-
-| Field | Cargill (Clarifications - Round 2) | KingFish |
-|---|---|---|
-| Ballast / laden distance | 2,525 / 3,525 nm | 2,525 / 3,525 nm |
-| Voyage duration | 29.1246 days | 29.12 days |
-| Bunker expense | USD 453,201.46 | $453,201 |
-| TCE before hire | USD 21,612.05/day | $21,612/day |
-| Contribution after hire | USD 186,748.50 | $186,749 |
-
-MF-01 ranks second on the same screen and matches `data/raw/validation_example.csv` (CHECK-01; 33.5 days, TCE $16,681, contribution $141,762). For the rejection case, choose cargo **MC-06** at **154800**: Feasible (0) of 15, every vessel failing the port draft at Mangalore. The Overview shows the recommended plan ($5,654,557 over 9 voyages at laycan-month prices), and its Scenarios view runs Cargill's fuel and delay stress tests. **Export CSV** and **Inputs CSV** on the Voyages page download the ranked results and their inputs.
-
-## Verify
-
-On macOS or Linux, run `python -m unittest discover -s tests -v` in the activated environment. On Windows, use the commands below.
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe check_openrouter.py
-.\.venv\Scripts\python.exe check_openrouter.py --chat
-```
-
-Tests mock model replies and do not use API quota. The connection check authenticates; `--chat` sends one real free-model request. Chat checks relevance first. An off-topic question uses one request and returns a fixed freight-support greeting; a conceptual answer uses up to two requests, and a tool-based answer uses up to three. Free providers can be rate limited or unavailable; failed requests may consume quota too.
-
-## Scope
-
-The catalog and voyage calculator cover 15 vessels and 11 cargoes. Python checks quantity, laycan, draft and deadweight, and returns TCE before hire and contribution after hire. Source files are preserved in `data/raw/`. The app can read the same tables from a SQL database. The single supplied validation row is regression tested. See [data sources](docs/data_sources.md).
-
-The Overview plan allows owned and chartered vessels to carry either cargo type by default. The planner covers as many commitments as possible, then maximises total contribution after hire using the stated market rates. Use the plan editor or Shippy to restrict charters, set vessel rules, pin assignments or swap voyages. Right-click a Plan row or use its actions button. In Ask Shippy, try `impose committed cargo only on MF-02` for one vessel or `restrict all charters to committed cargo only` for the whole charter fleet. The plan, alternatives and unassigned cargo explanations update with session edits. See the [modelling assumptions](docs/assumptions.md). The case uses fixed prices, not live market feeds.
-
-## Secrets and deployment
-
-The local secrets file, virtual environment and logs are ignored by Git. Only the blank example is committed. API calls run server-side. Chat and requested tool results are sent to OpenRouter/model providers.
-
-Future Streamlit Community Cloud deployment can use this repository, branch `main`, entry point `app.py`, and Cloud Secrets. The app is currently local, not publicly deployed.
+[Voyage engine](voyage/engine.py) · [Allocation tests](tests/test_allocation.py) · [Scenario tests](tests/test_scenarios.py) · [CSV and SQL data sources](docs/data_sources.md) · [Metric coverage](docs/metric_coverage.md) · [Asset credits](docs/asset_credits.md)
