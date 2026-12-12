@@ -1,6 +1,6 @@
 # KingFish · Capesize freight planner
 
-**Which vessel should carry each cargo, and when would a change in fuel prices reverse that decision?** KingFish answers both questions for a Cargill freight planning case. It checks whether ships can make their loading windows, assigns cargoes across the fleet and shows how much each alternative would earn.
+**Which vessel should carry each cargo, and when would a change in fuel prices reverse that decision?** KingFish answers both questions for a Cargill freight planning case. Planners can ask **Shippy** to change a charter rule in plain English and see the entire fleet reoptimised against loading windows, vessel capacity and port limits.
 
 **Python · Streamlit · Plotly · Three.js · SQLAlchemy · OpenRouter**
 
@@ -45,7 +45,23 @@ Use **Analytics** to investigate rankings, **Dataset** to inspect vessel, cargo 
 
 ## Ask Shippy
 
-Shippy is a conversational interface to the fleet planner. A planner can investigate a risky assignment, compare alternatives and apply a change without leaving the dashboard.
+**Shippy reoptimises the entire fleet from a natural-language instruction.** It translates a planner’s request into constraints, checks them against existing rules and passes them to the [dynamic programming optimiser](voyage/plan.py). The updated plan appears in Overview with the change in earnings and cargo coverage.
+
+### Change a fleet-wide policy
+
+> Restrict all charters to committed cargo only
+
+In the Cargill case, this one instruction changed assignments for **7 vessels**. Five switched cargoes and two became idle. All three committed cargoes remained covered.
+
+| Fleet metric | Original plan | Restricted charters |
+| :--- | ---: | ---: |
+| Assigned voyages | 9 | 7 |
+| Committed cargoes covered | 3 of 3 | 3 of 3 |
+| Contribution after hire | $5,654,557 | $4,697,193 |
+
+The restriction reduced modelled contribution by **$957,364**. Type `reset plan edits` to restore the original assignments under the default pricing assumptions. The [session tests](tests/test_plan_session.py) check that the change appears in both chat and Overview and that reset restores the original result.
+
+### Replace one vessel and replan the rest
 
 > Which vessel can replace the current ship on MC-05 with at least 3 days of laycan slack?
 
